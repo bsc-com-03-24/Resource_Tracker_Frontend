@@ -1,7 +1,6 @@
 'use client';
 
 import { FormEvent, useState } from 'react';
-import Link from 'next/link';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { login, dashboardFor } from '../../lib/auth';
 
@@ -128,12 +127,7 @@ export default function LoginForm() {
         {submitting ? 'Logging in...' : 'Log in'}
       </button>
 
-      <p className="mt-4 text-center text-sm text-stone-600">
-        New here?{' '}
-        <Link href="/register" className="font-medium text-teal-800 underline">
-          Create an account
-        </Link>
-      </p>
+      
     </form>
   );
 }
