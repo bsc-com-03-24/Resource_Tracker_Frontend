@@ -3,6 +3,7 @@ export type Role = "team_lead" | "line_manager" | "department_manager" | "direct
 export type RequestStatus = "pending" | "approved" | "rejected" | "fulfilled" | "cancelled";
 export type Priority = "low" | "medium" | "high" | "urgent";
 
+
 export interface User {
   id: string;
   name: string;
@@ -13,6 +14,10 @@ export interface User {
   title: string;
   avatarUrl?: string;
 }
+export type LoginResult =
+    | { ok: true; user: User }
+    | { ok: false; message: string };
+
 
 export interface Team {
   id: string;
@@ -21,6 +26,18 @@ export interface Team {
   leadId: string;
   memberIds: string[];
 }
+
+export async function login(
+    username: string,
+    password: string
+): Promise<LoginResult> {
+    try {
+        const res = await fetch(`${API_URL}/api/auth/login`, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            credentials: 'include',
+            body: JSON.stringify({ username, password }),
+        });
 
 export interface Department {
   id: string;
