@@ -96,3 +96,12 @@ export interface DashboardSummary {
   inventoryItemCount: number;
   lowStockItemCount: number;
 }
+
+export interface AuditLog{
+  id: string;
+  userId: string;
+  action: string;
+  requestId?: string;
+  timestamp: string;
+  details?: string;
+}

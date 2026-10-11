@@ -5,6 +5,7 @@ import type {
   ResourceRequest,
   Team,
   User,
+  AuditLog,
 } from "./types";
 
 export const departments: Department[] = [
@@ -88,3 +89,17 @@ export const inventory: InventoryItem[] = [
   { id: "item-004", name: "Field backpack", category: "Field equipment", description: "Weather resistant field backpack", quantityAvailable: 17, quantityAllocated: 4, unit: "unit", departmentId: "dept-community", location: "Community Depot", updatedAt: "2026-10-04T15:00:00.000Z" },
   { id: "item-005", name: "Safety vest", category: "Safety", description: "High visibility vest", quantityAvailable: 3, quantityAllocated: 18, unit: "unit", departmentId: "dept-operations", location: "Central Store", updatedAt: "2026-10-08T08:00:00.000Z" },
 ];
+
+export const auditTrail: AuditLog[] = [
+  { id: "audit-001", userId: "user-7", action: "Request created",   requestId: "request-001", timestamp: "2026-10-01T09:00:00.000Z", details: "Laptop refresh × 4" },
+  { id: "audit-002", userId: "user-2", action: "Priority changed",  requestId: "request-001", timestamp: "2026-10-01T10:20:00.000Z", details: "Not set → High" },
+  { id: "audit-003", userId: "user-2", action: "Request approved",  requestId: "request-001", timestamp: "2026-10-01T11:00:00.000Z" },
+  { id: "audit-004", userId: "user-5", action: "Request created",   requestId: "request-006", timestamp: "2026-10-06T09:00:00.000Z", details: "Clinic chairs × 20" },
+  { id: "audit-005", userId: "user-2", action: "Request rejected",  requestId: "request-006", timestamp: "2026-10-07T11:00:00.000Z", details: "Budget already allocated" },
+  { id: "audit-006", userId: "user-1", action: "Request cancelled", requestId: "request-011", timestamp: "2026-10-04T14:00:00.000Z" },
+  { id: "audit-007", userId: "user-1", action: "Login",                                        timestamp: "2026-10-08T08:45:00.000Z" },
+  { id: "audit-008", userId: "user-2", action: "Request fulfilled", requestId: "request-004", timestamp: "2026-10-08T15:00:00.000Z" },
+  { id: "audit-009", userId: "user-2", action: "Feedback added",    requestId: "request-006", timestamp: "2026-10-07T11:01:00.000Z", details: "Budget already allocated for this quarter." },
+
+];
+
