@@ -1,36 +1,105 @@
-This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).
+# Resource Tracker Frontend
+
+## About the Project
+
+Resource Tracker is a web application for managing resource requests within an organization. It will allow teams to submit requests and managers to review, approve, or reject them.
+
+This repository contains the frontend of the application.
+
+## Technologies Used
+
+* Next.js
+* React
+* TypeScript
+* Tailwind CSS
+* ESLint
+* Prettier
+
+## Project Structure
+
+```text
+app/
+  (team-lead)/
+  (line-manager)/
+  (department-manager)/
+  (managing-director)/
+  layout.tsx
+  page.tsx
+  globals.css
+
+components/
+  ui/
+  dashboard/
+  inventory/
+  layout/
+  notifications/
+  requests/
+
+hooks/
+lib/
+mocks/
+types/
+public/
+```
+
+* `app/` contains the pages and layouts.
+* `components/` contains reusable UI and feature components.
+* `hooks/` contains custom React hooks.
+* `lib/` contains helper functions and shared utilities.
+* `mocks/` contains sample data used during development.
+* `types/` contains shared TypeScript types.
+* `public/` contains static files such as images and icons.
 
 ## Getting Started
 
-First, run the development server:
+Make sure Node.js and npm are installed.
+
+Clone the repository, open the project folder in your terminal, and install the dependencies:
+
+```bash
+npm install
+```
+
+Start the development server:
 
 ```bash
 npm run dev
-# or
-yarn dev
-# or
-pnpm dev
-# or
-bun dev
 ```
 
-Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
+Open http://localhost:3000 in your browser.
 
-You can start editing the page by modifying `app/page.tsx`. The page auto-updates as you edit the file.
 
-This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
+## Working on the Project
 
-## Learn More
+* Use TypeScript when writing application code.
+* Follow the project's ESLint and Prettier configurations.
+* Keep reusable components in the appropriate folders.
+* Test your changes before opening a pull request.
+* Coordinate changes to shared files with the rest of the team.
 
-To learn more about Next.js, take a look at the following resources:
 
-- [Next.js Documentation](https://nextjs.org/docs) - learn about Next.js features and API.
-- [Learn Next.js](https://nextjs.org/learn) - an interactive Next.js tutorial.
+Planned Pages
 
-You can check out [the Next.js GitHub repository](https://github.com/vercel/next.js) - your feedback and contributions are welcome!
+The application will have dashboards and pages for the following roles:
 
-## Deploy on Vercel
+Team Lead
+Line Manager
+Department Manager
+Managing Director
 
-The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
+Other planned pages include:
 
-Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
+Login
+Registration
+User Profile
+Resource Requests
+Inventory
+Audit Log
+Components
+
+## Documentation
+
+* [Next.js](https://nextjs.org/docs)
+* [React](https://react.dev/)
+* [TypeScript](https://www.typescriptlang.org/docs/)
+* [Tailwind CSS](https://tailwindcss.com/docs)
