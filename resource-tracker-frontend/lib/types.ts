@@ -1,4 +1,4 @@
-export type Role = "team_lead" | "line_manager" | "department_manager" | "directing_manager";
+export type Role = "team_lead" | "line_manager" | "department_manager" | "managing_director";
 
 export type RequestStatus = "pending" | "approved" | "rejected" | "fulfilled" | "cancelled";
 export type Priority = "low" | "medium" | "high" | "urgent";
@@ -14,10 +14,6 @@ export interface User {
   title: string;
   avatarUrl?: string;
 }
-export type LoginResult =
-    | { ok: true; user: User }
-    | { ok: false; message: string };
-
 
 export interface Team {
   id: string;
@@ -26,18 +22,6 @@ export interface Team {
   leadId: string;
   memberIds: string[];
 }
-
-export async function login(
-    username: string,
-    password: string
-): Promise<LoginResult> {
-    try {
-        const res = await fetch(`${API_URL}/api/auth/login`, {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            credentials: 'include',
-            body: JSON.stringify({ username, password }),
-        });
 
 export interface Department {
   id: string;
@@ -97,7 +81,7 @@ export interface DashboardSummary {
   lowStockItemCount: number;
 }
 
-export interface AuditLog{
+export interface AuditEntry {
   id: string;
   userId: string;
   action: string;
@@ -105,3 +89,5 @@ export interface AuditLog{
   timestamp: string;
   details?: string;
 }
+
+export type AuditLog = AuditEntry;

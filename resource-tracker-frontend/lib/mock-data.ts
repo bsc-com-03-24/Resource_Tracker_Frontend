@@ -20,7 +20,7 @@ export const users: User[] = [
   { id: "user-3", name: "Mphatso Mbewe", email: "mphatso@example.com", role: "department_manager", teamId: "team-facilities", departmentId: "dept-operations", title: "Operations Manager" },
   { id: "user-4", name: "Lina Zulu", email: "lina@example.com", role: "department_manager", teamId: "team-platform", departmentId: "dept-technology", title: "Technology Manager" },
   { id: "user-5", name: "Grace Chirwa", email: "grace@example.com", role: "department_manager", teamId: "team-outreach", departmentId: "dept-community", title: "Community Services Manager" },
-  { id: "user-6", name: "Peter Nkhoma", email: "peter@example.com", role: "directing_manager", teamId: "team-logistics", departmentId: "dept-operations", title: "Director of Resources" },
+  { id: "user-6", name: "Peter Nkhoma", email: "peter@example.com", role: "managing_director", teamId: "team-logistics", departmentId: "dept-operations", title: "Director of Resources" },
   { id: "user-7", name: "Aisha Kayira", email: "aisha@example.com", role: "team_lead", teamId: "team-platform", departmentId: "dept-technology", title: "Platform Team Lead" },
   { id: "user-8", name: "David Jere", email: "david@example.com", role: "team_lead", teamId: "team-outreach", departmentId: "dept-community", title: "Outreach Team Lead" },
 ];
