@@ -14,6 +14,24 @@ export type LoginResult =
   | { ok: true; user: User }
   | { ok: false; message: string };
 
+const roles: Role[] = [
+  'team_lead',
+  'line_manager',
+  'department_manager',
+  'managing_director',
+];
+
+function isUser(value: unknown): value is User {
+  if (typeof value !== 'object' || value === null) return false;
+
+  const user = value as Record<string, unknown>;
+  return (
+    typeof user.id === 'number' &&
+    typeof user.name === 'string' &&
+    roles.some((role) => role === user.role)
+  );
+}
+
 // Base URL of the backend API, set in .env.local (e.g. http://localhost:8000).
 const API_URL = process.env.NEXT_PUBLIC_API_URL ?? '';
 
@@ -36,8 +54,17 @@ export async function login(
       return { ok: false, message: 'Something went wrong on our side. Try again.' };
     }
 
-    const data = await res.json();
-    return { ok: true, user: data.user as User };
+    const data: unknown = await res.json();
+    if (
+      typeof data !== 'object' ||
+      data === null ||
+      !('user' in data) ||
+      !isUser(data.user)
+    ) {
+      return { ok: false, message: 'The server returned an invalid account.' };
+    }
+
+    return { ok: true, user: data.user };
   } catch {
     return {
       ok: false,
