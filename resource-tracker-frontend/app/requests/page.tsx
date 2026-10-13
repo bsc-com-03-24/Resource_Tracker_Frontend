@@ -17,7 +17,8 @@ import RequestDetails from "@/components/requests/RequestDetails";
 
 type Mode = "view" | "create" | "edit";
 
-const priorityRank = { low: 1, medium: 2, high: 3, critical: 4 } as const;
+// TODO: replace with the logged-in user's department and team once auth exists
+const currentUser = { department: "Engineering", team: "Development Team" };
 
 export default function RequestsPage() {
   const [requests, setRequests] = useState<ResourceRequest[]>([]);
@@ -50,8 +51,6 @@ export default function RequestsPage() {
 
     const list = requests.filter((r) => {
       if (filters.status !== "all" && r.status !== filters.status) return false;
-      if (filters.priority !== "all" && r.priority !== filters.priority) return false;
-      if (filters.department !== "all" && r.department !== filters.department) return false;
       if (!q) return true;
       return [r.id, r.itemDescription, r.vendor, r.department, r.project, r.team, r.requester]
         .join(" ")
@@ -59,18 +58,11 @@ export default function RequestsPage() {
         .includes(q);
     });
 
-    list.sort((a, b) => {
-      switch (filters.sort) {
-        case "oldest":
-          return +new Date(a.createdAt) - +new Date(b.createdAt);
-        case "priority":
-          return priorityRank[b.priority] - priorityRank[a.priority];
-        case "price":
-          return b.price * b.quantity - a.price * a.quantity;
-        default:
-          return +new Date(b.createdAt) - +new Date(a.createdAt);
-      }
-    });
+    list.sort((a, b) =>
+      filters.sort === "oldest"
+        ? +new Date(a.createdAt) - +new Date(b.createdAt)
+        : +new Date(b.createdAt) - +new Date(a.createdAt)
+    );
 
     return list;
   }, [requests, filters]);
@@ -110,20 +102,26 @@ export default function RequestsPage() {
     }
   }
 
+  const formOpen = mode === "create" || (mode === "edit" && selected);
+
   return (
     <main className="mx-auto max-w-6xl space-y-6 p-4 sm:p-6">
       <div className="flex items-center justify-between gap-2">
-        <h1 className="text-2xl font-semibold">My Requests</h1>
-        <button
-          onClick={() => {
-            setSelectedId(null);
-            setMode("create");
-            setActionError(null);
-          }}
-          className="rounded-md bg-blue-600 px-4 py-2 text-sm text-white hover:bg-blue-700"
-        >
-          + New request
-        </button>
+        <h1 className="text-2xl font-semibold">
+          {mode === "create" ? "New Request" : mode === "edit" ? "Edit Request" : "My Requests"}
+        </h1>
+        {!formOpen && (
+          <button
+            onClick={() => {
+              setSelectedId(null);
+              setMode("create");
+              setActionError(null);
+            }}
+            className="rounded-md bg-teal-950 px-4 py-2 text-sm text-white hover:bg-teal-900"
+          >
+            + New request
+          </button>
+        )}
       </div>
 
       {loading && <p className="text-sm text-gray-500">Loading requests...</p>}
@@ -137,7 +135,35 @@ export default function RequestsPage() {
         </div>
       )}
 
-      {!loading && !loadError && (
+      {/* Create and edit use the full-width form from the prototype */}
+      {!loading && !loadError && mode === "create" && (
+        <RequestForm
+          initial={currentUser}
+          submitLabel="Submit Request"
+          onSubmit={handleCreate}
+          onCancel={() => setMode("view")}
+        />
+      )}
+
+      {!loading && !loadError && mode === "edit" && selected && (
+        <RequestForm
+          key={selected.id}
+          initial={{
+            itemDescription: selected.itemDescription,
+            vendor: selected.vendor,
+            department: selected.department,
+            project: selected.project,
+            team: selected.team,
+            quantity: selected.quantity,
+            date: selected.date,
+          }}
+          submitLabel="Resubmit for Review"
+          onSubmit={handleEdit}
+          onCancel={() => setMode("view")}
+        />
+      )}
+
+      {!loading && !loadError && !formOpen && (
         <>
           <StatsCards requests={requests} />
 
@@ -163,36 +189,7 @@ export default function RequestsPage() {
                 <p className="rounded-md bg-red-50 p-3 text-sm text-red-700">{actionError}</p>
               )}
 
-              {mode === "create" && (
-                <RequestForm
-                  submitLabel="Submit request"
-                  onSubmit={handleCreate}
-                  onCancel={() => setMode("view")}
-                />
-              )}
-
-              {mode === "edit" && selected && (
-                <RequestForm
-                  key={selected.id}
-                  initial={{
-                    itemDescription: selected.itemDescription,
-                    manufacturerLabel: selected.manufacturerLabel,
-                    price: selected.price,
-                    batchNumber: selected.batchNumber,
-                    quantity: selected.quantity,
-                    vendor: selected.vendor,
-                    department: selected.department,
-                    project: selected.project,
-                    team: selected.team,
-                    priority: selected.priority,
-                  }}
-                  submitLabel="Resubmit for review"
-                  onSubmit={handleEdit}
-                  onCancel={() => setMode("view")}
-                />
-              )}
-
-              {mode === "view" && selected && (
+              {selected ? (
                 <RequestDetails
                   key={selected.id}
                   request={selected}
@@ -200,9 +197,7 @@ export default function RequestsPage() {
                   onCancelRequest={handleCancelRequest}
                   onRespond={handleRespond}
                 />
-              )}
-
-              {mode === "view" && !selected && (
+              ) : (
                 <p className="rounded-lg border bg-white p-6 text-center text-sm text-gray-500">
                   Select a request to see its details.
                 </p>

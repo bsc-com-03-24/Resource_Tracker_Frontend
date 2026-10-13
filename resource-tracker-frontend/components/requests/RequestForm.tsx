@@ -1,158 +1,238 @@
 "use client";
 
-import { useState } from "react";
-import { DEPARTMENTS, Priority, RequestInput } from "@/types/request";
+import { useState, type ReactNode } from "react";
+import type { RequestInput } from "@/types/request";
+
+type FormState = {
+  itemDescription: string;
+  vendor: string;
+  department: string;
+  team: string;
+  project: string;
+  quantity: string; // kept as text while typing
+  date: string; // YYYY-MM-DD
+};
+
+type Errors = Partial<Record<keyof FormState, string>>;
 
 interface Props {
-  initial?: RequestInput;
-  submitLabel: string;
-  onSubmit: (data: RequestInput) => Promise<void>;
+  /** Pre-filled values. Create: department and team from the user's profile. Edit: the whole request. */
+  initial?: Partial<RequestInput>;
+  submitLabel?: string;
+  onSubmit: (input: RequestInput) => Promise<void>;
+  /** When provided, a "Save Draft" button is shown. Drafts skip validation. */
+  onSaveDraft?: (input: RequestInput) => Promise<void>;
   onCancel: () => void;
 }
 
-const empty: RequestInput = {
-  itemDescription: "",
-  manufacturerLabel: "",
-  price: 0,
-  batchNumber: "",
-  quantity: 1,
-  vendor: "",
-  department: "",
-  project: "",
-  team: "",
-  priority: "medium",
-};
+function today(): string {
+  return new Date().toLocaleDateString("en-CA"); // local date as YYYY-MM-DD
+}
 
-type Errors = Partial<Record<keyof RequestInput, string>>;
-
-function validate(d: RequestInput): Errors {
+function validate(v: FormState): Errors {
   const e: Errors = {};
-  const required = "This field is required.";
-  if (d.itemDescription.trim().length < 3) e.itemDescription = "Describe the item (at least 3 characters).";
-  if (!d.manufacturerLabel.trim()) e.manufacturerLabel = required;
-  if (!(d.price > 0)) e.price = "Price must be greater than 0.";
-  if (!d.batchNumber.trim()) e.batchNumber = "Enter a batch number (or N/A).";
-  if (!Number.isInteger(d.quantity) || d.quantity < 1) e.quantity = "Quantity must be a whole number of 1 or more.";
-  if (!d.vendor.trim()) e.vendor = required;
-  if (!d.department) e.department = "Select a department.";
-  if (!d.project.trim()) e.project = required;
-  if (!d.team.trim()) e.team = required;
+  if (!v.itemDescription.trim()) e.itemDescription = "Enter a description of the item.";
+  if (!v.vendor.trim()) e.vendor = "Enter the vendor.";
+  if (!v.department.trim()) e.department = "Your department is missing. Contact an administrator.";
+  if (!v.team.trim()) e.team = "Your team is missing. Contact an administrator.";
+  if (!v.project.trim()) e.project = "Enter the project ID.";
+  const q = Number(v.quantity);
+  if (!v.quantity.trim() || !Number.isInteger(q) || q < 1) {
+    e.quantity = "Enter a whole number of 1 or more.";
+  }
+  if (!v.date) e.date = "Choose a date.";
   return e;
 }
 
-function Field({ label, error, children }: { label: string; error?: string; children: React.ReactNode }) {
+function toInput(v: FormState): RequestInput {
+  return { ...v, quantity: Number(v.quantity) };
+}
+
+function Field({
+  label,
+  htmlFor,
+  error,
+  hint,
+  children,
+}: {
+  label: string;
+  htmlFor: string;
+  error?: string;
+  hint?: string;
+  children: ReactNode;
+}) {
   return (
     <div>
-      <label className="text-sm font-medium">{label}</label>
+      <label htmlFor={htmlFor} className="mb-1.5 block text-sm font-semibold text-stone-900">
+        {label} <span className="text-red-700">*</span>
+      </label>
       {children}
-      {error && <p className="mt-1 text-xs text-red-600">{error}</p>}
+      {error ? (
+        <p role="alert" className="mt-1.5 text-sm text-red-700">
+          {error}
+        </p>
+      ) : (
+        hint && <p className="mt-1.5 text-sm text-stone-600">{hint}</p>
+      )}
     </div>
   );
 }
 
-export default function RequestForm({ initial, submitLabel, onSubmit, onCancel }: Props) {
-  const [data, setData] = useState<RequestInput>(initial ?? empty);
+export default function RequestForm({
+  initial,
+  submitLabel = "Submit Request",
+  onSubmit,
+  onSaveDraft,
+  onCancel,
+}: Props) {
+  const [values, setValues] = useState<FormState>({
+    itemDescription: initial?.itemDescription ?? "",
+    vendor: initial?.vendor ?? "",
+    department: initial?.department ?? "",
+    team: initial?.team ?? "",
+    project: initial?.project ?? "",
+    quantity: String(initial?.quantity ?? 1),
+    date: initial?.date ?? today(),
+  });
   const [errors, setErrors] = useState<Errors>({});
-  const [submitError, setSubmitError] = useState<string | null>(null);
-  const [submitting, setSubmitting] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [formError, setFormError] = useState<string | null>(null);
 
-  function update<K extends keyof RequestInput>(key: K, value: RequestInput[K]) {
-    setData((prev) => ({ ...prev, [key]: value }));
-    setErrors((prev) => ({ ...prev, [key]: undefined }));
+  function change(name: keyof FormState, value: string) {
+    setValues((prev) => ({ ...prev, [name]: value }));
+    setErrors((prev) => ({ ...prev, [name]: undefined }));
   }
 
-  async function handleSubmit(e: React.FormEvent) {
-    e.preventDefault();
-    const found = validate(data);
-    setErrors(found);
-    if (Object.keys(found).length > 0) return;
+  // Inline validation: check a field when the user leaves it
+  function blur(name: keyof FormState) {
+    setErrors((prev) => ({ ...prev, [name]: validate(values)[name] }));
+  }
 
-    setSubmitting(true);
-    setSubmitError(null);
+  function inputProps(name: keyof FormState, readOnly = false) {
+    const invalid = !!errors[name];
+    return {
+      id: name,
+      name,
+      value: values[name],
+      readOnly,
+      "aria-invalid": invalid,
+      onChange: (e: { target: { value: string } }) => change(name, e.target.value),
+      onBlur: () => blur(name),
+      className: [
+        "w-full rounded-lg border px-4 py-3 text-base placeholder:text-stone-400",
+        "focus:outline-none focus:ring-2 focus:ring-teal-950",
+        readOnly
+          ? "cursor-not-allowed border-stone-300 bg-stone-200 text-stone-600"
+          : "bg-white text-stone-900",
+        invalid ? "border-red-600" : "border-stone-300",
+      ].join(" "),
+    };
+  }
+
+  async function run(action: (input: RequestInput) => Promise<void>, checkFirst: boolean) {
+    setFormError(null);
+    if (checkFirst) {
+      const found = validate(values);
+      setErrors(found);
+      if (Object.keys(found).length > 0) return;
+    }
+    setBusy(true);
     try {
-      await onSubmit({
-        ...data,
-        itemDescription: data.itemDescription.trim(),
-        manufacturerLabel: data.manufacturerLabel.trim(),
-        batchNumber: data.batchNumber.trim(),
-        vendor: data.vendor.trim(),
-        project: data.project.trim(),
-        team: data.team.trim(),
-      });
+      await action(toInput(values));
     } catch {
-      setSubmitError("Failed to submit the request. Please try again.");
+      setFormError("Something went wrong. Your request was not saved. Please try again.");
     } finally {
-      setSubmitting(false);
+      setBusy(false);
     }
   }
 
-  const input = "mt-1 w-full rounded-md border px-3 py-2 text-sm";
-
   return (
-    <form onSubmit={handleSubmit} noValidate className="space-y-4 rounded-lg border bg-white p-5 shadow-sm">
-      <Field label="Item description" error={errors.itemDescription}>
-        <input className={input} value={data.itemDescription} onChange={(e) => update("itemDescription", e.target.value)} />
-      </Field>
+    <form
+      noValidate
+      onSubmit={(e) => {
+        e.preventDefault();
+        run(onSubmit, true);
+      }}
+    >
+      <div className="rounded-2xl border border-stone-200 bg-white p-6 shadow-sm">
+        <div className="grid gap-x-8 gap-y-6 sm:grid-cols-2">
+          <Field label="Item Description" htmlFor="itemDescription" error={errors.itemDescription}>
+            <input
+              type="text"
+              placeholder="e.g. Dell Latitude 5440 laptop"
+              {...inputProps("itemDescription")}
+            />
+          </Field>
 
-      <div className="grid gap-4 sm:grid-cols-2">
-        <Field label="Manufacturer's label" error={errors.manufacturerLabel}>
-          <input className={input} value={data.manufacturerLabel} onChange={(e) => update("manufacturerLabel", e.target.value)} />
-        </Field>
-        <Field label="Batch number" error={errors.batchNumber}>
-          <input className={input} value={data.batchNumber} onChange={(e) => update("batchNumber", e.target.value)} />
-        </Field>
+          <Field label="Vendor" htmlFor="vendor" error={errors.vendor}>
+            <input type="text" placeholder="e.g. Computer Mart Ltd" {...inputProps("vendor")} />
+          </Field>
+
+          <Field
+            label="Department Name"
+            htmlFor="department"
+            error={errors.department}
+            hint="Filled from the Department ID."
+          >
+            <input type="text" {...inputProps("department", true)} />
+          </Field>
+
+          <Field
+            label="Requesting Team"
+            htmlFor="team"
+            error={errors.team}
+            hint="Filled from your profile."
+          >
+            <input type="text" {...inputProps("team", true)} />
+          </Field>
+
+          <Field label="Quantity" htmlFor="quantity" error={errors.quantity}>
+            <input type="number" min={1} step={1} inputMode="numeric" {...inputProps("quantity")} />
+          </Field>
+
+          <Field label="Project ID" htmlFor="project" error={errors.project}>
+            <input type="text" placeholder="e.g. PRJ-001" {...inputProps("project")} />
+          </Field>
+
+          <Field label="Date" htmlFor="date" error={errors.date}>
+            <input type="date" {...inputProps("date")} />
+          </Field>
+        </div>
+
+        {formError && (
+          <p role="alert" className="mt-6 rounded-lg bg-red-50 p-3 text-sm text-red-700">
+            {formError}
+          </p>
+        )}
       </div>
 
-      <div className="grid gap-4 sm:grid-cols-3">
-        <Field label="Unit price" error={errors.price}>
-          <input type="number" min={0} step="0.01" className={input} value={data.price} onChange={(e) => update("price", Number(e.target.value))} />
-        </Field>
-        <Field label="Quantity" error={errors.quantity}>
-          <input type="number" min={1} className={input} value={data.quantity} onChange={(e) => update("quantity", Number(e.target.value))} />
-        </Field>
-        <Field label="Priority">
-          <select className={input} value={data.priority} onChange={(e) => update("priority", e.target.value as Priority)}>
-            <option value="low">Low</option>
-            <option value="medium">Medium</option>
-            <option value="high">High</option>
-            <option value="critical">Critical</option>
-          </select>
-        </Field>
-      </div>
-
-      <Field label="Vendor" error={errors.vendor}>
-        <input className={input} value={data.vendor} onChange={(e) => update("vendor", e.target.value)} />
-      </Field>
-
-      <div className="grid gap-4 sm:grid-cols-3">
-        <Field label="Department" error={errors.department}>
-          <select className={input} value={data.department} onChange={(e) => update("department", e.target.value)}>
-            <option value="">Select...</option>
-            {DEPARTMENTS.map((d) => (
-              <option key={d} value={d}>{d}</option>
-            ))}
-          </select>
-        </Field>
-        <Field label="Project" error={errors.project}>
-          <input className={input} value={data.project} onChange={(e) => update("project", e.target.value)} />
-        </Field>
-        <Field label="Requesting team" error={errors.team}>
-          <input className={input} value={data.team} onChange={(e) => update("team", e.target.value)} />
-        </Field>
-      </div>
-
-      <p className="text-sm text-gray-600">
-        Total cost: <span className="font-medium">{(data.price * data.quantity || 0).toLocaleString()}</span>
-      </p>
-
-      {submitError && <p className="rounded-md bg-red-50 p-3 text-sm text-red-700">{submitError}</p>}
-
-      <div className="flex gap-2">
-        <button type="submit" disabled={submitting} className="rounded-md bg-blue-600 px-4 py-2 text-sm text-white hover:bg-blue-700 disabled:opacity-50">
-          {submitting ? "Submitting..." : submitLabel}
+      <div className="mt-6 flex flex-wrap items-center gap-3 rounded-2xl border border-stone-300 bg-white p-4">
+        <button
+          type="button"
+          onClick={onCancel}
+          disabled={busy}
+          className="px-5 py-2.5 text-sm font-semibold text-stone-600 hover:text-stone-900"
+        >
+          Cancel
         </button>
-        <button type="button" onClick={onCancel} className="rounded-md border px-4 py-2 text-sm">
-          Close
+
+        {onSaveDraft && (
+          <button
+            type="button"
+            onClick={() => run(onSaveDraft, false)}
+            disabled={busy}
+            className="rounded-lg border border-stone-300 bg-white px-5 py-2.5 text-sm font-semibold text-stone-900 hover:bg-stone-100 disabled:opacity-60"
+          >
+            Save Draft
+          </button>
+        )}
+
+        <button
+          type="submit"
+          disabled={busy}
+          className="rounded-lg bg-teal-950 px-5 py-2.5 text-sm font-semibold text-white hover:bg-teal-900 disabled:opacity-60"
+        >
+          {busy ? "Please wait..." : submitLabel}
         </button>
       </div>
     </form>
