@@ -46,17 +46,16 @@ export const notificationService = {
   },
 
   markAsRead(id: Notification["id"]): Promise<void> {
-    return request<void>(`/notifications/${encodeURIComponent(String(id))}/read`, {
-      method: "PATCH",
-    });
+    return request<void>(
+      `/notifications/${encodeURIComponent(String(id))}/read`,
+      { method: "PATCH" }
+    );
   },
 
   delete(id: Notification["id"]): Promise<void> {
     return request<void>(
       `/notifications/${encodeURIComponent(String(id))}`,
-      {
-        method: "DELETE",
-      }
+      { method: "DELETE" }
     );
   },
 };
