@@ -2,7 +2,6 @@
 
 import { useEffect, useState } from 'react';
 import Link from 'next/link';
-import { useSearchParams } from 'next/navigation';
 import { fetchResource } from '../../../lib/inventory/api';
 import { formatDayTime, isLowStock } from '../../../lib/inventory/format';
 import { PERMISSIONS, ROLE_LABELS } from '../../../lib/inventory/permissions';
@@ -15,7 +14,6 @@ type Result = { key: string; data?: ResourceWithHistory; error?: string };
 const MOVEMENTS: MovementType[] = ['Requested', 'Issued', 'Allocated', 'Received'];
 
 export default function ResourceDetail({ id }: { id: string }) {
-  const params = useSearchParams();
   const { user, loading: userLoading } = useCurrentUser();
   const [reload, setReload] = useState(0);
   const [notice, setNotice] = useState('');
@@ -43,8 +41,7 @@ export default function ResourceDetail({ id }: { id: string }) {
 
   if (userLoading || !user) return <p className="p-8 text-[#5f6b66]">Loading...</p>;
 
-  const asParam = params.get('as');
-  const backHref = `/inventory${asParam ? `?as=${asParam}` : ''}`;
+  const backHref = '/inventory';
   const data = result?.data;
   const scope = PERMISSIONS[user.role].historyScope;
   const card = 'rounded-xl border border-[#e3e0d8] bg-[#fdfcf8] p-5';

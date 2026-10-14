@@ -80,7 +80,6 @@ export default function InventoryView() {
   const data = result?.data;
   const loading = !result || result.key !== key;
   const totalPages = data ? Math.max(1, Math.ceil(data.total / data.pageSize)) : 1;
-  const asParam = params.get('as');
   const hasFilters = filters.q || filters.category || filters.department || filters.lowStock;
 
   const stats: { label: string; value: number; tone?: 'warn' }[] = data
@@ -185,7 +184,6 @@ export default function InventoryView() {
             <ResourceTable
               items={data.items}
               highlightId={notice?.id}
-              asParam={asParam}
               dimmed={loading}
             />
             <div className="mt-3 flex items-center justify-between text-sm text-[#5f6b66]">

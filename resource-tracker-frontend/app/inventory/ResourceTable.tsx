@@ -5,11 +5,10 @@ import type { Resource } from '../../lib/inventory/types';
 type Props = {
   items: Resource[];
   highlightId?: string;
-  asParam: string | null;
   dimmed: boolean;
 };
 
-export default function ResourceTable({ items, highlightId, asParam, dimmed }: Props) {
+export default function ResourceTable({ items, highlightId, dimmed }: Props) {
   return (
     <div
       className={`overflow-x-auto rounded-xl border border-[#e3e0d8] bg-[#fdfcf8] ${dimmed ? 'opacity-60' : ''}`}
@@ -48,7 +47,7 @@ export default function ResourceTable({ items, highlightId, asParam, dimmed }: P
               <td className="border-b border-[#e3e0d8] px-3 py-2.5">{formatDay(r.updatedAt)}</td>
               <td className="border-b border-[#e3e0d8] px-3 py-2.5">
                 <Link
-                  href={`/inventory/${r.id}${asParam ? `?as=${asParam}` : ''}`}
+                  href={`/inventory/${r.id}`}
                   className="text-[#9a4a2f] underline"
                 >
                   View<span className="sr-only"> {r.name}</span>

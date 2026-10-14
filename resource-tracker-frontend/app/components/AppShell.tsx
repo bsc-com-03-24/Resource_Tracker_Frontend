@@ -2,7 +2,7 @@
 
 import { useState, type ReactNode } from 'react';
 import Link from 'next/link';
-import { usePathname, useRouter, useSearchParams } from 'next/navigation';
+import { usePathname, useRouter } from 'next/navigation';
 import { dashboardFor } from '../../lib/auth';
 import { ROLE_LABELS } from '../../lib/inventory/permissions';
 import { useCurrentUser } from '../../lib/useCurrentUser';
@@ -55,12 +55,9 @@ const initials = (name: string) =>
 export default function AppShell({ children }: { children: ReactNode }) {
   const router = useRouter();
   const pathname = usePathname();
-  const params = useSearchParams();
   const { user } = useCurrentUser();
   const [open, setOpen] = useState(false);
 
-  const asParam = process.env.NODE_ENV !== 'production' ? params.get('as') : null;
-  const withAs = (href: string) => (asParam ? `${href}?as=${asParam}` : href);
   const items = navItems(user ? dashboardFor(user.role) : '/');
 
   async function logout() {
@@ -73,14 +70,6 @@ export default function AppShell({ children }: { children: ReactNode }) {
       // Leave the page anyway.
     }
     router.replace('/login');
-  }
-
-  function previewAs(role: string) {
-    const next = new URLSearchParams(params.toString());
-    if (role) next.set('as', role);
-    else next.delete('as');
-    const qs = next.toString();
-    router.push(qs ? `${pathname}?${qs}` : pathname);
   }
 
   return (
@@ -120,7 +109,7 @@ export default function AppShell({ children }: { children: ReactNode }) {
               return (
                 <li key={item.label}>
                   <Link
-                    href={withAs(item.href)}
+                    href={item.href}
                     onClick={() => setOpen(false)}
                     aria-current={active ? 'page' : undefined}
                     className={`flex items-center gap-3 rounded-xl px-3 py-2.5 text-sm font-medium ${active ? 'bg-[#e4ece7] text-[#1f3d36]' : 'text-white/90 hover:bg-white/10'}`}
@@ -163,22 +152,6 @@ export default function AppShell({ children }: { children: ReactNode }) {
           </div>
 
           <div className="flex items-center gap-4">
-            {process.env.NODE_ENV !== 'production' && (
-              <div className="flex items-center gap-2 text-sm">
-                <label htmlFor="preview-as" className="text-[#5f6b66]">Preview as:</label>
-                <select
-                  id="preview-as"
-                  value={params.get('as') ?? ''}
-                  onChange={(e) => previewAs(e.target.value)}
-                  className="rounded-lg border border-[#b9b5aa] bg-white px-2 py-1 text-[#1f3d36]"
-                >
-                  <option value="">Signed-in user</option>
-                  {Object.entries(ROLE_LABELS).map(([role, label]) => (
-                    <option key={role} value={role}>{label}</option>
-                  ))}
-                </select>
-              </div>
-            )}
             <Link href="/notifications" aria-label="Notifications" className="text-[#5f6b66] hover:text-[#1f3d36]">
               <Icon name="bell" />
             </Link>
