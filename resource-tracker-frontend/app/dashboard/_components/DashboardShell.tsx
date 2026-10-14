@@ -1,8 +1,10 @@
 "use client";
 
 import Link from "next/link";
-import { useState, type ReactNode } from "react";
-import type { Role } from "@/lib/auth";
+import { type ReactNode } from "react";
+import { usePathname } from "next/navigation";
+
+type Role = "team_lead" | "line_manager" | "department_manager" | "managing_director";
 
 export interface DashboardNavItem {
   label: string;
@@ -75,7 +77,7 @@ export function DashboardShell({
   navigation,
   children,
 }: DashboardShellProps) {
-  const [activeHref, setActiveHref] = useState("#overview");
+const pathname = usePathname();
 
   return (
     <div className="flex min-h-screen flex-col bg-page text-ink md:flex-row">
@@ -102,43 +104,53 @@ export function DashboardShell({
           </span>
         </div>
 
-        <nav aria-label="Dashboard navigation" className="flex flex-wrap gap-1 md:flex-1 md:flex-col">
-          {navigation.map((item) => {
-            const active = activeHref === item.href;
-            return (
-              <a
-                key={item.href}
-                href={item.href}
-                onClick={() => setActiveHref(item.href)}
-                aria-current={active ? "page" : undefined}
-                className={`flex shrink-0 items-center gap-3 rounded-lg px-3 py-2.5 text-sm font-medium transition-colors ${
-                  active
-                    ? "bg-teal-50 text-teal-950"
-                    : "text-white/85 hover:bg-white/10 hover:text-white"
-                }`}
-              >
-                <svg
-                  aria-hidden="true"
-                  viewBox="0 0 24 24"
-                  className="h-4 w-4 shrink-0"
-                  fill="none"
-                  stroke="currentColor"
-                  strokeWidth="1.7"
-                  strokeLinecap="round"
-                  strokeLinejoin="round"
-                >
-                  {iconPaths[item.icon]}
-                </svg>
-                <span>{item.label}</span>
-                {item.badge ? (
-                  <span className="ml-auto rounded-full bg-teal-700 px-1.5 py-0.5 text-[10px] font-bold text-white">
-                    {item.badge}
-                  </span>
-                ) : null}
-              </a>
-            );
-          })}
-        </nav>
+          
+<nav
+  aria-label="Dashboard navigation"
+  className="flex flex-wrap gap-1 md:flex-1 md:flex-col"
+>
+  {navigation.map((item) => {
+    const isOverview = item.href === "#overview";
+    const active = isOverview
+      ? pathname === `/dashboard/${role.replace("_", "-")}`
+      : pathname === item.href ||
+        pathname.startsWith(`${item.href}/`);
+
+    return (
+      <Link
+        key={item.href}
+        href={item.href}
+        aria-current={active ? "page" : undefined}
+        className={`flex shrink-0 items-center gap-3 rounded-lg px-3 py-2.5 text-sm font-medium transition-colors ${
+          active
+            ? "bg-teal-50 text-teal-950"
+            : "text-white/85 hover:bg-white/10 hover:text-white"
+        }`}
+      >
+        <svg
+          aria-hidden="true"
+          viewBox="0 0 24 24"
+          className="h-4 w-4 shrink-0"
+          fill="none"
+          stroke="currentColor"
+          strokeWidth="1.7"
+          strokeLinecap="round"
+          strokeLinejoin="round"
+        >
+          {iconPaths[item.icon]}
+        </svg>
+
+        <span>{item.label}</span>
+
+        {item.badge ? (
+          <span className="ml-auto rounded-full bg-teal-700 px-1.5 py-0.5 text-[10px] font-bold text-white">
+            {item.badge}
+          </span>
+        ) : null}
+      </Link>
+    );
+  })}
+</nav>
 
         <Link
           href="/login"

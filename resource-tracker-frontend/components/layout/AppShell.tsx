@@ -18,18 +18,18 @@ interface Props {
 }
 
 export default function AppShell({ children, user = PLACEHOLDER_USER, onSignOut }: Props) {
-  const [menuOpen, setMenuOpen] = useState(false);
   const pathname = usePathname();
+  const [menuOpenPath, setMenuOpenPath] = useState<string | null>(null);
+  const menuOpen = menuOpenPath === pathname;
 
   // The role is the first URL segment: /team-lead/requests -> "team-lead"
   const segment = pathname.split('/')[1];
   const role = isRole(segment) ? segment : undefined;
 
-  // Close the drawer on navigation and on Escape.
-  useEffect(() => setMenuOpen(false), [pathname]);
+  // The drawer is only open for the path on which it was opened.
   useEffect(() => {
     if (!menuOpen) return;
-    const onKey = (e: KeyboardEvent) => e.key === 'Escape' && setMenuOpen(false);
+    const onKey = (e: KeyboardEvent) => e.key === 'Escape' && setMenuOpenPath(null);
     document.addEventListener('keydown', onKey);
     return () => document.removeEventListener('keydown', onKey);
   }, [menuOpen]);
@@ -41,9 +41,9 @@ export default function AppShell({ children, user = PLACEHOLDER_USER, onSignOut 
         user={user}
         onSignOut={onSignOut}
         menuOpen={menuOpen}
-        onToggleMenu={() => setMenuOpen((o) => !o)}
+        onToggleMenu={() => setMenuOpenPath(menuOpen ? null : pathname)}
       />
-      <Sidebar role={role} open={menuOpen} onClose={() => setMenuOpen(false)} />
+      <Sidebar role={role} open={menuOpen} onClose={() => setMenuOpenPath(null)} />
       <main className="content">
         <div className="content__inner">{children}</div>
       </main>

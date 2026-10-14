@@ -2,7 +2,7 @@
 
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
-import { NAV, type Role } from '@/lib/nav';
+import { NAV, type Role } from '../../lib/nav';
 
 interface Props {
   role?: Role;

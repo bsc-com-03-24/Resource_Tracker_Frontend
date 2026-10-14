@@ -1,0 +1,170 @@
+'use client';
+
+import { useEffect, useState } from 'react';
+import Link from 'next/link';
+import { fetchResource } from '../../../lib/inventory/api';
+import { formatDayTime, isLowStock } from '../../../lib/inventory/format';
+import { PERMISSIONS, ROLE_LABELS } from '../../../lib/inventory/permissions';
+import type { MovementType, ResourceWithHistory } from '../../../lib/inventory/types';
+import { useCurrentUser } from '../../../lib/useCurrentUser';
+import InventoryActions from '../InventoryActions';
+
+type Result = { key: string; data?: ResourceWithHistory; error?: string };
+
+const MOVEMENTS: MovementType[] = ['Requested', 'Issued', 'Allocated', 'Received'];
+
+export default function ResourceDetail({ id }: { id: string }) {
+  const { user, loading: userLoading } = useCurrentUser();
+  const [reload, setReload] = useState(0);
+  const [notice, setNotice] = useState('');
+  const [result, setResult] = useState<Result | null>(null);
+
+  const key = `${id}|${reload}|${user?.id ?? 'none'}`;
+
+  useEffect(() => {
+    if (!user) return;
+    let cancelled = false;
+    fetchResource(id, user).then(
+      (data) => {
+        if (!cancelled) setResult({ key, data });
+      },
+      (e: unknown) => {
+        if (!cancelled) {
+          setResult({ key, error: e instanceof Error ? e.message : 'Something went wrong.' });
+        }
+      }
+    );
+    return () => {
+      cancelled = true;
+    };
+  }, [key, id, user]);
+
+  if (userLoading || !user) return <p className="p-8 text-[#5f6b66]">Loading...</p>;
+
+  const backHref = '/inventory';
+  const data = result?.data;
+  const scope = PERMISSIONS[user.role].historyScope;
+  const card = 'rounded-xl border border-[#e3e0d8] bg-[#fdfcf8] p-5';
+  const cell = 'border-b border-[#e3e0d8] px-3 py-2.5';
+
+  return (
+    <>
+      <main className="mx-auto max-w-6xl px-6 py-6">
+        <Link href={backHref} className="text-sm text-[#9a4a2f] underline">
+          Back to inventory
+        </Link>
+
+        {result?.error && (
+          <p role="alert" className="mt-4 rounded-lg border border-[#9a4a2f] bg-[#f6e3db] px-4 py-3 text-sm text-[#7a3a24]">
+            {result.error}
+          </p>
+        )}
+
+        {!data && !result?.error && <p className="mt-6 text-[#5f6b66]">Loading resource...</p>}
+
+        {data && (
+          <>
+            <div className="mt-3 flex flex-wrap items-start justify-between gap-4">
+              <div>
+                <h1 className="text-3xl font-semibold">{data.resource.name}</h1>
+                {isLowStock(data.resource) && (
+                  <span className="mt-2 inline-block rounded border border-[#9a4a2f] bg-[#f6e3db] px-2 py-0.5 text-xs text-[#9a4a2f]">
+                    Low stock
+                  </span>
+                )}
+              </div>
+              <InventoryActions
+                user={user}
+                resource={data.resource}
+                onDone={(text) => {
+                  setNotice(text);
+                  setReload((n) => n + 1);
+                }}
+              />
+            </div>
+
+            {notice && (
+              <p role="status" className="mt-4 flex items-center justify-between gap-4 rounded-lg border border-[#1f3d36] bg-[#e4ece7] px-4 py-2.5 text-sm">
+                <span>Saved: {notice}</span>
+                <button type="button" onClick={() => setNotice('')} className="underline">
+                  Dismiss
+                </button>
+              </p>
+            )}
+
+            <div className="mt-5 grid gap-5 md:grid-cols-2">
+              <section className={card} aria-labelledby="details-h">
+                <h2 id="details-h" className="mb-2 text-base font-semibold">Details</h2>
+                <dl className="text-sm">
+                  {[
+                    ['Category', data.resource.category],
+                    ['Manufacturer', data.resource.manufacturer],
+                    ['Batch number', data.resource.batchNumber],
+                    ['Total quantity', String(data.resource.total)],
+                    ['Available quantity', String(data.resource.available)],
+                    ['Department', data.resource.department],
+                    ['Last updated', formatDayTime(data.resource.updatedAt)],
+                  ].map(([k, v]) => (
+                    <div key={k} className="flex border-b border-[#e3e0d8] py-2.5">
+                      <dt className="w-2/5 font-semibold text-[#5f6b66]">{k}</dt>
+                      <dd>{v}</dd>
+                    </div>
+                  ))}
+                </dl>
+              </section>
+
+              <section className={card} aria-labelledby="move-h">
+                <h2 id="move-h" className="mb-2 text-base font-semibold">Movement summary</h2>
+                <dl className="text-sm">
+                  {MOVEMENTS.map((m) => (
+                    <div key={m} className="flex border-b border-[#e3e0d8] py-2.5">
+                      <dt className="w-2/5 font-semibold text-[#5f6b66]">{m}</dt>
+                      <dd>
+                        {data.history.filter((h) => h.type === m).reduce((sum, h) => sum + h.quantity, 0)}
+                      </dd>
+                    </div>
+                  ))}
+                </dl>
+              </section>
+            </div>
+
+            <section className={`${card} mt-5`} aria-labelledby="hist-h">
+              <h2 id="hist-h" className="text-base font-semibold">Allocation history</h2>
+              <p className="mb-3 mt-1 text-sm text-[#5f6b66]">
+                {scope === 'all' && 'All recorded movements for this resource.'}
+                {scope === 'department' && "Movements in your department."}
+                {scope === 'own' && 'Only the entries you recorded.'}
+              </p>
+              {data.history.length === 0 ? (
+                <p className="py-4 text-sm text-[#5f6b66]">No history to show yet.</p>
+              ) : (
+                <div className="overflow-x-auto">
+                  <table className="w-full min-w-[640px] border-collapse text-sm">
+                    <thead>
+                      <tr className="bg-[#f7f5ef] text-left text-[#5f6b66]">
+                        {['Date', 'Action', 'Quantity', 'Team or project', 'Recorded by'].map((h) => (
+                          <th key={h} scope="col" className={`${cell} font-semibold`}>{h}</th>
+                        ))}
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {data.history.map((h) => (
+                        <tr key={h.id}>
+                          <td className={cell}>{formatDayTime(h.date)}</td>
+                          <td className={cell}>{h.type}</td>
+                          <td className={cell}>{h.quantity}</td>
+                          <td className={cell}>{h.party}</td>
+                          <td className={cell}>{ROLE_LABELS[h.recordedBy]}</td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              )}
+            </section>
+          </>
+        )}
+      </main>
+    </>
+  );
+}
