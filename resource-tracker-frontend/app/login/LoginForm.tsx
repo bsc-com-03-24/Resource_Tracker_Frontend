@@ -1,7 +1,7 @@
 'use client';
 
 import { FormEvent, useState } from 'react';
-import { useRouter, useSearchParams } from 'next/navigation';
+import { useRouter } from 'next/navigation';
 import { login, dashboardFor } from '../../lib/auth';
 
 const inputBase =
@@ -11,7 +11,6 @@ const inputBase =
 
 export default function LoginForm() {
   const router = useRouter();
-  const params = useSearchParams();
 
   const [username, setUsername] = useState('');
   const [password, setPassword] = useState('');
@@ -37,15 +36,13 @@ export default function LoginForm() {
     setSubmitting(false);
 
     if (!result.ok) {
-  setFormError(result.message);
-  setPassword('');
-  setTouched((t) => ({ ...t, password: false }));
-  return;
-}
+      setFormError(result.message);
+      setPassword('');
+      setTouched((t) => ({ ...t, password: false }));
+      return;
+    }
 
-    const next = params.get('next');
-    const safeNext = next && next.startsWith('/') && !next.startsWith('//') ? next : null;
-    router.replace(safeNext ?? dashboardFor(result.user.role));
+    router.replace(dashboardFor(result.user.role));
   }
 
   return (
@@ -131,4 +128,3 @@ export default function LoginForm() {
     </form>
   );
 }
-
