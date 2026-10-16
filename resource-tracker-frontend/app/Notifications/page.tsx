@@ -61,10 +61,30 @@ export default function NotificationsPage() {
     }, []);
 
     useEffect(() => {
+        let cancelled = false;
 
-        void loadNotifications();
+        notificationService.getAll().then((data) => {
+            if (!cancelled) {
+                setNotifications(data);
+            }
+        }).catch((err: unknown) => {
+            if (!cancelled) {
+                setError(
+                    err instanceof Error
+                        ? err.message
+                        : "Unable to load notifications."
+                );
+            }
+        }).finally(() => {
+            if (!cancelled) {
+                setLoading(false);
+            }
+        });
 
-    }, [loadNotifications]);
+        return () => {
+            cancelled = true;
+        };
+    }, []);
 
     const unreadCount = notifications.filter(
 

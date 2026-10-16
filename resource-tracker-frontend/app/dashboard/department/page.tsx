@@ -26,9 +26,14 @@ export default function DepartmentDashboard() {
       role="department_manager"
       userName="Test Department Manager"
       context="Department Manager · Engineering"
+
       navigation={[
-        { label: "Dashboard", href: "#overview", icon: "home" }
+       { label: "Dashboard", href: "#overview", icon: "home" },
+       { label: "Requests", href: "/requests", icon: "requests" },
+       { label: "Inventory", href: "/inventory", icon: "resources" },
+       { label: "Notifications", href: "/Notifications", icon: "activity" },
       ]}
+      
     >
       <div id="overview">
         <PageHeading
