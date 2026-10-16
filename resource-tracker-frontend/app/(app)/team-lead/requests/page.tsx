@@ -43,7 +43,22 @@ export default function RequestsPage() {
   }
 
   useEffect(() => {
-    load();
+    let cancelled = false;
+
+    getRequests()
+      .then((data) => {
+        if (!cancelled) setRequests(data);
+      })
+      .catch(() => {
+        if (!cancelled) setLoadError("Failed to load requests. Please try again.");
+      })
+      .finally(() => {
+        if (!cancelled) setLoading(false);
+      });
+
+    return () => {
+      cancelled = true;
+    };
   }, []);
 
   const filtered = useMemo(() => {
