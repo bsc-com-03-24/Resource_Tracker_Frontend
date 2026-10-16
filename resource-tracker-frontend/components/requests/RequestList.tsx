@@ -24,7 +24,7 @@ interface Props {
 export default function RequestList({ requests, selectedId, onSelect }: Props) {
   if (requests.length === 0) {
     return (
-      <p className="rounded-lg border border-gray-300 bg-white p-6 text-center text-sm text-gray-500">
+      <p className="rounded-lg border border-white bg-white p-6 text-center text-sm text-gray-500 shadow-sm">
         No requests match your filters.
       </p>
     );
@@ -40,7 +40,7 @@ export default function RequestList({ requests, selectedId, onSelect }: Props) {
               type="button"
               onClick={() => onSelect(r.id)}
               aria-pressed={selected}
-              className={`w-full rounded-lg border border-gray-800 bg-white p-4 text-left hover:bg-gray-50 ${
+              className={`w-full rounded-lg border border-white bg-white p-4 text-left hover:bg-gray-50 ${
                 selected ? "ring-2 ring-teal-950" : ""
               }`}
             >
