@@ -36,7 +36,10 @@ export default function ExecutiveDashboard() {
       userName="Test Managing Director"
       context="Managing Director · Organization"
       navigation={[
-        { label: "Dashboard", href: "#overview", icon: "home" }
+        { label: "Dashboard", href: "#overview", icon: "home" },
+        { label: "Requests", href: "/requests", icon: "requests" },
+        { label: "Inventory", href: "/inventory", icon: "resources" },
+        { label: "Notifications", href: "/Notifications", icon: "activity" },
       ]}
     >
       <div id="overview">
