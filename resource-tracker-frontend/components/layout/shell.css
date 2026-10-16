@@ -1,0 +1,124 @@
+:root {
+  --topbar-h: 56px;
+  --sidebar-w: 232px;
+  --content-max: 1120px;
+  --gutter: 24px;
+}
+
+* { box-sizing: border-box; }
+body {
+  margin: 0;
+  background: whitesmoke;
+  color: black;
+  font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  line-height: 1.5;
+}
+
+.shell { min-height: 100vh; }
+
+/* ---------- Top bar ---------- */
+.topbar {
+  position: fixed; inset: 0 0 auto 0; z-index: 30;
+  height: var(--topbar-h);
+  display: flex; align-items: center; gap: 12px;
+  padding: 0 var(--gutter);
+  background: white;
+  border-bottom: 1px solid gainsboro;
+}
+.topbar__logo {
+  font-weight: 700; font-size: 1.05rem; letter-spacing: -0.01em;
+  color: black; text-decoration: none;
+}
+.topbar__actions { margin-left: auto; display: flex; align-items: center; gap: 8px; }
+.topbar__menu { display: none; margin-left: -8px; }
+
+.icon-btn {
+  display: inline-grid; place-items: center;
+  width: 40px; height: 40px; border: 0; border-radius: 8px;
+  background: transparent; color: black; cursor: pointer;
+}
+.icon-btn:hover:not(:disabled) { background: whitesmoke; }
+.icon-btn:disabled { color: dimgray; cursor: default; opacity: 0.7; }
+
+:where(a, button):focus-visible { outline: 2px solid teal; outline-offset: 2px; }
+
+/* ---------- Profile menu ---------- */
+.profile { position: relative; }
+.profile__trigger {
+  display: flex; align-items: center; gap: 8px;
+  padding: 4px 8px 4px 4px; border: 0; border-radius: 999px;
+  background: transparent; color: black; cursor: pointer; font: inherit;
+}
+.profile__trigger:hover { background: whitesmoke; }
+.avatar {
+  display: inline-grid; place-items: center;
+  width: 32px; height: 32px; border-radius: 50%;
+  background: teal; color: white; font-size: 0.8rem; font-weight: 600;
+}
+.profile__menu {
+  position: absolute; right: 0; top: calc(100% + 8px); min-width: 220px;
+  display: flex; flex-direction: column; padding: 6px;
+  background: white; border: 1px solid gainsboro; border-radius: 10px;
+  box-shadow: 0 8px 24px lightgray;
+}
+.profile__who { display: flex; flex-direction: column; padding: 8px 10px 10px; border-bottom: 1px solid gainsboro; margin-bottom: 4px; }
+.profile__who span { font-size: 0.85rem; color: dimgray; }
+.profile__menu a, .profile__menu button {
+  padding: 8px 10px; border: 0; border-radius: 6px; background: none;
+  text-align: left; font: inherit; color: black; text-decoration: none; cursor: pointer;
+}
+.profile__menu a:hover, .profile__menu button:hover { background: whitesmoke; }
+
+/* ---------- Sidebar ---------- */
+.sidebar {
+  position: fixed; top: var(--topbar-h); bottom: 0; left: 0; z-index: 20;
+  width: var(--sidebar-w); padding: 16px 12px; overflow-y: auto;
+  background: white; border-right: 1px solid gainsboro;
+}
+.sidebar ul { list-style: none; margin: 0; padding: 0; display: grid; gap: 2px; }
+.sidebar a {
+  display: block; padding: 9px 12px; border-radius: 8px;
+  color: dimgray; text-decoration: none; font-weight: 500;
+}
+.sidebar a:hover { background: whitesmoke; color: black; }
+.sidebar a.active { background: lightcyan; color: teal; }
+.backdrop { display: none; }
+
+/* ---------- Content ---------- */
+.content { padding-top: var(--topbar-h); padding-left: var(--sidebar-w); }
+.content__inner {
+  max-width: var(--content-max);
+  margin: 0 auto;
+  padding: 32px var(--gutter) 48px;
+}
+
+.coming-soon { padding: 48px 0; }
+.coming-soon h1 { margin: 0 0 8px; font-size: 1.6rem; letter-spacing: -0.01em; }
+.coming-soon p { margin: 0; color: dimgray; }
+
+/* ---------- Phones: sidebar becomes a drawer ---------- */
+@media (max-width: 800px) {
+  :root { --gutter: 16px; }
+  .topbar__menu { display: inline-grid; }
+  .profile__name { display: none; }
+
+  .sidebar {
+    transform: translateX(-100%);
+    transition: transform 0.2s ease;
+    box-shadow: 8px 0 24px lightgray;
+  }
+  .sidebar.is-open { transform: translateX(0); }
+
+  .backdrop.is-open {
+    display: block; position: fixed; inset: var(--topbar-h) 0 0 0; z-index: 10;
+    background: black;
+    opacity: 0.4;
+  }
+
+  .content { padding-left: 0; }
+  .content__inner { padding-top: 24px; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .sidebar { transition: none; }
+}

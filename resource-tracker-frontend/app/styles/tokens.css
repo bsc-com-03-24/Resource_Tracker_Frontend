@@ -1,0 +1,54 @@
+/*
+ * Design tokens extracted from the Resource Tracker prototype.
+ * Import once in app/globals.css:  @import "../styles/tokens.css";
+ * Requires Tailwind CSS v4 (@theme). For v3, copy the values into tailwind.config.
+ */
+@import "tailwindcss";
+
+@theme {
+  /* Surfaces */
+  --color-page: #f4f4f2;
+  --color-surface: #ffffff;
+  --color-border: #e4e4e0;
+
+  /* Text */
+  --color-ink: #1a1a1a;
+  --color-ink-muted: #5c5c57;
+  --color-ink-subtle: #8a8a84;
+
+  /* Brand: dark forest green (sidebar, banner, topbar) */
+  --color-forest-950: #1c2f2a;
+  --color-forest-900: #24403a;
+  --color-forest-800: #2d4a43;
+  --color-forest-700: #3a5a52;
+
+  /* Brand: terracotta accent (primary CTA, avatars, badges) */
+  --color-terracotta-500: #b8693f;
+  --color-terracotta-600: #a45a33;
+  --color-terracotta-100: #f5e6dc;
+
+  /* Brand: teal (auth / form primary) */
+  --color-teal-600: #00635d;
+  --color-teal-700: #004f4a;
+  --color-teal-focus: #00796f;
+
+  /* Status */
+  --color-danger: #c4001a;
+  --color-danger-bg: #fbe9ec;
+  --color-success: #1f7a4d;
+  --color-success-bg: #e3f3ea;
+  --color-warning: #a45a33;
+  --color-warning-bg: #f7eadf;
+  --color-neutral-bg: #eceeea;
+
+  --radius-card: 0.75rem;
+  --radius-control: 0.5rem;
+
+  --font-sans: "Inter", ui-sans-serif, system-ui, -apple-system, "Segoe UI", Arial, sans-serif;
+}
+
+body {
+  background: var(--color-page);
+  color: var(--color-ink);
+  font-family: var(--font-sans);
+}
