@@ -1,11 +1,11 @@
 import Link from "next/link";
-import { DashboardShell } from "../_components/DashboardShell";
+import { DashboardShell } from "../__components/DashboardShell";
 import {
   MetricCard,
   PageHeading,
   Panel,
   StatusBadge,
-} from "../_components/DashboardUI";
+} from "../__components/DashboardUI";
 
 const requests = [
   { id: "REQ-021", title: "First aid kits", quantity: 12, date: "12 Oct 2026", status: "Pending", priority: "Urgent" },

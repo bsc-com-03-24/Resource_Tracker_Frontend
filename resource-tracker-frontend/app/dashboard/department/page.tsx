@@ -1,12 +1,12 @@
 import Link from "next/link";
-import { DashboardShell } from "../_components/DashboardShell";
+import { DashboardShell } from "";
 import {
   MetricCard,
   PageHeading,
   Panel,
   ProgressBar,
   StatusBadge,
-} from "../_components/DashboardUI";
+} from "";
 
 const teams = [
   { name: "Development Team", lead: "Grace Phiri", members: 5, requests: 4, pending: 1, approved: 1 },

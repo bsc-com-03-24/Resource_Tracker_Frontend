@@ -5,7 +5,7 @@ import type {
   ResourceRequest,
   Team,
   User,
-} from "./types";
+} from "@/lib/types";
 
 export const departments: Department[] = [
   { id: "dept-operations", name: "Operations", managerId: "user-3", teamIds: ["team-facilities", "team-logistics"] },

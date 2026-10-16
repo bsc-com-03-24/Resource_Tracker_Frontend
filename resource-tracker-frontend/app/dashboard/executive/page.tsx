@@ -1,10 +1,10 @@
-import { DashboardShell } from "../_components/DashboardShell";
+import { DashboardShell } from "../__components/DashboardShell";
 import {
   MetricCard,
   PageHeading,
   Panel,
   ProgressBar,
-} from "../_components/DashboardUI";
+} from "../__components/DashboardUI";
 
 const spendingByDepartment = [
   { name: "Engineering", amount: 3800000, requests: 9, share: 100 },

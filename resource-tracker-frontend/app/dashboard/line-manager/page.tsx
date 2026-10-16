@@ -1,6 +1,6 @@
-import { DashboardShell } from "../_components/DashboardShell";
-import { MetricCard, PageHeading, Panel } from "../_components/DashboardUI";
-import { RequestPriorityQueue } from "../_components/RequestPriorityQueue";
+import { DashboardShell } from "../__components/DashboardShell";
+import { MetricCard, PageHeading, Panel } from "../__components/DashboardUI";
+import { RequestPriorityQueue } from "../__components/RequestPriorityQueue";
 
 export default function LineManagerDashboard() {
   return (
