@@ -154,7 +154,7 @@ export default function RequestForm({
         run(onSubmit, true);
       }}
     >
-      <div className="rounded-2xl border border-stone-200 bg-white p-6 shadow-sm">
+      <div className="rounded-2xl border border-white bg-white p-6 shadow-sm">
         <div className="grid gap-x-8 gap-y-6 sm:grid-cols-2">
           <Field label="Item Description" htmlFor="itemDescription" error={errors.itemDescription}>
             <input
@@ -206,7 +206,7 @@ export default function RequestForm({
         )}
       </div>
 
-      <div className="mt-6 flex flex-wrap items-center gap-3 rounded-2xl border border-stone-300 bg-white p-4">
+      <div className="mt-6 flex flex-wrap items-center gap-3 rounded-2xl border border-white bg-white p-4 shadow-sm">
         <button
           type="button"
           onClick={onCancel}

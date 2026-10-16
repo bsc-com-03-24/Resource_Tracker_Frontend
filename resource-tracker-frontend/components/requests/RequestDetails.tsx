@@ -54,7 +54,7 @@ export default function RequestDetails({ request: r, onEdit, onCancelRequest, on
   ];
 
   return (
-    <div className="space-y-5 rounded-lg border bg-white p-5 shadow-sm">
+    <div className="space-y-5 rounded-lg border bg-white p-5 shadow-sm border-white">
       <div className="flex items-start justify-between gap-2">
         <h2 className="text-lg font-semibold">{r.itemDescription}</h2>
         <StatusBadge status={r.status} />
@@ -106,7 +106,7 @@ export default function RequestDetails({ request: r, onEdit, onCancelRequest, on
               placeholder="Reply to the manager's query..."
               value={reply}
               onChange={(e) => setReply(e.target.value)}
-              className="w-full rounded-md border px-3 py-2 text-sm"
+              className="w-full rounded-md border px-3 py-2 text-sm border-white shadow-sm"
             />
             {replyError && <p className="text-xs text-red-600">{replyError}</p>}
             <button
@@ -122,7 +122,7 @@ export default function RequestDetails({ request: r, onEdit, onCancelRequest, on
 
       <div>
         <p className="mb-2 text-sm font-medium">History</p>
-        <ol className="space-y-2 border-l-2 border-gray-200 pl-4">
+        <ol className="space-y-2 border-l-2 border-white pl-4">
           {r.history.map((h) => (
             <li key={h.id} className="text-sm">
               <p className="font-medium">{h.action}</p>
@@ -138,7 +138,7 @@ export default function RequestDetails({ request: r, onEdit, onCancelRequest, on
       {(canEdit || canCancel) && (
         <div className="flex gap-2">
           {canEdit && (
-            <button onClick={onEdit} className="rounded-md border px-4 py-2 text-sm">
+            <button onClick={onEdit} className="rounded-md border px-4 py-2 text-sm border-white shadow-sm">
               Edit and resubmit
             </button>
           )}

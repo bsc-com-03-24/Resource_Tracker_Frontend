@@ -105,7 +105,7 @@ export default function RequestsPage() {
   const formOpen = mode === "create" || (mode === "edit" && selected);
 
   return (
-    <main className="mx-auto max-w-6xl space-y-6 p-4 sm:p-6">
+    <div className="space-y-6">
       <div className="flex items-center justify-between gap-2">
         <h1 className="text-2xl font-semibold">
           {mode === "create" ? "New Request" : mode === "edit" ? "Edit Request" : "My Requests"}
@@ -198,7 +198,7 @@ export default function RequestsPage() {
                   onRespond={handleRespond}
                 />
               ) : (
-                <p className="rounded-lg border bg-white p-6 text-center text-sm text-gray-500">
+                <p className="rounded-lg border bg-white p-6 text-center text-sm text-gray-500 border-white shadow-sm">
                   Select a request to see its details.
                 </p>
               )}
@@ -206,6 +206,6 @@ export default function RequestsPage() {
           </div>
         </>
       )}
-    </main>
+    </div>
   );
 }
