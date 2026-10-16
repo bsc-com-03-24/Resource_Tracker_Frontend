@@ -6,7 +6,14 @@ import type { Resource } from '../../lib/inventory/types';
 export type DialogMode = 'add' | 'edit' | 'allocate' | 'return';
 export type DialogValues = Record<string, string>;
 
-type Field = { name: string; label: string; type: 'text' | 'number'; min?: number };
+type Field = {
+  name: string;
+  label: string;
+  type: 'text' | 'number';
+  min?: number;
+  hint?: string;
+  error?: string;
+};
 
 const RESOURCE_FIELDS: Field[] = [
   { name: 'name', label: 'Resource name', type: 'text' },
@@ -14,8 +21,22 @@ const RESOURCE_FIELDS: Field[] = [
   { name: 'manufacturer', label: 'Manufacturer', type: 'text' },
   { name: 'batchNumber', label: 'Batch number', type: 'text' },
   { name: 'department', label: 'Department', type: 'text' },
-  { name: 'total', label: 'Total quantity', type: 'number', min: 0 },
-  { name: 'reorderLevel', label: 'Low stock level', type: 'number', min: 0 },
+  {
+    name: 'total',
+    label: 'Total quantity',
+    type: 'number',
+    min: 0,
+    hint: 'How many units the organization owns in total, including ones given to teams.',
+    error: 'Enter the total quantity as a whole number, 0 or more.',
+  },
+  {
+    name: 'reorderLevel',
+    label: 'Low stock alert at',
+    type: 'number',
+    min: 0,
+    hint: 'Shows a "Low stock" label when the available quantity reaches this number or fewer.',
+    error: 'Enter a whole number for the low stock alert, 0 or more.',
+  },
 ];
 
 const FIELDS: Record<DialogMode, Field[]> = {
@@ -80,11 +101,11 @@ export default function ResourceDialog({ mode, resource, onClose, onSubmit }: Pr
     for (const f of FIELDS[mode]) {
       const v = (values[f.name] ?? '').trim();
       if (!v) {
-        found[f.name] = `Enter ${f.label.toLowerCase()}`;
+        found[f.name] = f.error ?? `Enter ${f.label.toLowerCase()}`;
       } else if (f.type === 'number') {
         const n = Number(v);
         if (!Number.isInteger(n) || n < (f.min ?? 0)) {
-          found[f.name] = `Enter a whole number of ${f.min ?? 0} or more`;
+          found[f.name] = f.error ?? `Enter a whole number of ${f.min ?? 0} or more`;
         }
       }
     }
@@ -144,9 +165,16 @@ export default function ResourceDialog({ mode, resource, onClose, onSubmit }: Pr
                 value={values[f.name] ?? ''}
                 onChange={(e) => setValues((v) => ({ ...v, [f.name]: e.target.value }))}
                 aria-invalid={!!errors[f.name]}
-                aria-describedby={errors[f.name] ? `e-${f.name}` : undefined}
+                aria-describedby={
+                  [f.hint ? `h-${f.name}` : '', errors[f.name] ? `e-${f.name}` : ''].filter(Boolean).join(' ') || undefined
+                }
                 className={`mt-1 block w-full rounded-lg border bg-white px-3 py-2 text-sm focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-[#1f3d36] ${errors[f.name] ? 'border-[#9a4a2f]' : 'border-[#b9b5aa]'}`}
               />
+              {f.hint && (
+                <p id={`h-${f.name}`} className="mt-1 text-xs text-[#5f6b66]">
+                  {f.hint}
+                </p>
+              )}
               {errors[f.name] && (
                 <p id={`e-${f.name}`} className="mt-1 text-sm text-[#9a4a2f]">
                   {errors[f.name]}
