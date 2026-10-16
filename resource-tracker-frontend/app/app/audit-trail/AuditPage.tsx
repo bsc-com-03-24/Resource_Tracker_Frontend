@@ -1,7 +1,7 @@
 "use client";
 import { useState } from "react";
 import Link from "next/link";
-import { auditTrail, requests, users } from "@/lib/mock-data";
+import { auditTrail, requests, users } from "../../../lib/mock-data";
 
 const RoleLabels: Record<string, string> = {
   team_lead: "Team Lead",
@@ -104,7 +104,7 @@ export default function AuditView() {
 
         <div className="sm:w-56">
           <label htmlFor="audit-action" className="text-sm font-medium text-stone-800">
-            Action
+            Filter
           </label>
 
           <select

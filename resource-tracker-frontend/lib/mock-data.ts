@@ -98,7 +98,6 @@ export const auditTrail: AuditLog[] = [
   { id: "audit-005", userId: "user-2", action: "Request rejected",  requestId: "request-006", timestamp: "2026-10-07T11:00:00.000Z", details: "Budget already allocated" },
   { id: "audit-006", userId: "user-1", action: "Request cancelled", requestId: "request-011", timestamp: "2026-10-04T14:00:00.000Z" },
   { id: "audit-007", userId: "user-1", action: "Login",                                        timestamp: "2026-10-08T08:45:00.000Z" },
-  { id: "audit-008", userId: "user-2", action: "Request fulfilled", requestId: "request-004", timestamp: "2026-10-08T15:00:00.000Z" },
   { id: "audit-009", userId: "user-2", action: "Feedback added",    requestId: "request-006", timestamp: "2026-10-07T11:01:00.000Z", details: "Budget already allocated for this quarter." },
 
 ];
