@@ -9,7 +9,7 @@ type Role = "team_lead" | "line_manager" | "department_manager" | "managing_dire
 export interface DashboardNavItem {
   label: string;
   href: string;
-  icon: "home" | "requests" | "history" | "resources" | "activity" | "team";
+  icon: "home" | "requests" | "history" | "resources" | "activity" | "team" | "settings" | "profile";
   badge?: number;
 }
 
@@ -59,6 +59,19 @@ const iconPaths: Record<DashboardNavItem["icon"], ReactNode> = {
       <path d="M3 20v-1a6 6 0 0 1 12 0v1M16 5a3 3 0 0 1 0 6m2 3a5 5 0 0 1 3 5v1" />
     </>
   ),
+  profile: (
+  <>
+    <circle cx="12" cy="8" r="4" />
+    <path d="M5 21v-2a7 7 0 0 1 14 0v2" />
+  </>
+),
+
+settings: (
+  <>
+    <circle cx="12" cy="12" r="3" />
+    <path d="m19.4 15 .1.1 1.4 1.1-1.5 2.6-1.7-.7a7.8 7.8 0 0 1-1.7 1L15.7 21h-3.1l-.3-1.9a7.8 7.8 0 0 1-1.7-1l-1.7.7-1.5-2.6 1.5-1.1a7.8 7.8 0 0 1 0-2l-1.5-1.2 1.5-2.6 1.7.7a7.8 7.8 0 0 1 1.7-1L12.6 7h3.1l.3 2a7.8 7.8 0 0 1 1.7 1l1.7-.7 1.5 2.6-1.5 1.2a7.8 7.8 0 0 1 0 1.9Z" />
+  </>
+),
 };
 
 function initials(name: string) {
