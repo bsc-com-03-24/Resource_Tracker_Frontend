@@ -1,10 +1,9 @@
-import { Suspense, type ReactNode } from 'react';
-import AppShell from '../components/AppShell';
+import type { ReactNode } from "react";
 
-export default function InventoryLayout({ children }: { children: ReactNode }) {
-  return (
-    <Suspense fallback={null}>
-      <AppShell>{children}</AppShell>
-    </Suspense>
-  );
+export default function InventoryLayout({
+  children,
+}: {
+  children: ReactNode;
+}) {
+  return <>{children}</>;
 }
