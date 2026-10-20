@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import { Geist, Geist_Mono } from "next/font/google";
+import GlobalAppShell from "./components/GlobalAppShell";
 import "./globals.css";
 
 const geistSans = Geist({
@@ -16,14 +17,18 @@ export const metadata: Metadata = {
   title: "Resource Tracker",
   description: "Manage resource requests across your organization.",
 };
-
-export default function RootLayout({ children }: LayoutProps<"/">) {
+export default function RootLayout({
+  children,
+}: Readonly<{ children: React.ReactNode }>) {
   return (
     <html
       lang="en"
+      suppressHydrationWarning
       className={`${geistSans.variable} ${geistMono.variable} h-full antialiased`}
     >
-      <body className="min-h-full flex flex-col">{children}</body>
+      <body className="min-h-full flex flex-col">
+        <GlobalAppShell>{children}</GlobalAppShell>
+      </body>
     </html>
   );
 }

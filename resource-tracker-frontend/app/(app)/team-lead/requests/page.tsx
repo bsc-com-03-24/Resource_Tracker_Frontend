@@ -1,12 +1,13 @@
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
-import { RequestInput, ResourceRequest } from "@/types/request";
+import { RequestInput, ResourceRequest, ReturnInput } from "@/types/request";
 import {
   cancelRequest,
   createRequest,
   getRequests,
   respondToQuery,
+  returnResource,
   updateRequest,
 } from "@/lib/requestsApi";
 import StatsCards from "@/components/requests/StatsCards";
@@ -14,6 +15,7 @@ import RequestFilters, { Filters, defaultFilters } from "@/components/requests/R
 import RequestList from "@/components/requests/RequestList";
 import RequestForm from "@/components/requests/RequestForm";
 import RequestDetails from "@/components/requests/RequestDetails";
+import ReturnResource from "@/components/requests/ReturnResource";
 
 type Mode = "view" | "create" | "edit";
 
@@ -43,7 +45,22 @@ export default function RequestsPage() {
   }
 
   useEffect(() => {
-    load();
+    let cancelled = false;
+
+    getRequests()
+      .then((data) => {
+        if (!cancelled) setRequests(data);
+      })
+      .catch(() => {
+        if (!cancelled) setLoadError("Failed to load requests. Please try again.");
+      })
+      .finally(() => {
+        if (!cancelled) setLoading(false);
+      });
+
+    return () => {
+      cancelled = true;
+    };
   }, []);
 
   const filtered = useMemo(() => {
@@ -102,10 +119,15 @@ export default function RequestsPage() {
     }
   }
 
+  async function handleReturn(input: ReturnInput) {
+    if (!selected) return;
+    replace(await returnResource(selected.id, input));
+  }
+
   const formOpen = mode === "create" || (mode === "edit" && selected);
 
   return (
-    <main className="mx-auto max-w-6xl space-y-6 p-4 sm:p-6">
+    <div className="space-y-6">
       <div className="flex items-center justify-between gap-2">
         <h1 className="text-2xl font-semibold">
           {mode === "create" ? "New Request" : mode === "edit" ? "Edit Request" : "My Requests"}
@@ -196,9 +218,10 @@ export default function RequestsPage() {
                   onEdit={() => setMode("edit")}
                   onCancelRequest={handleCancelRequest}
                   onRespond={handleRespond}
+                  footer={<ReturnResource key={selected.id} request={selected} onReturn={handleReturn} />}
                 />
               ) : (
-                <p className="rounded-lg border bg-white p-6 text-center text-sm text-gray-500">
+                <p className="rounded-lg border bg-white p-6 text-center text-sm text-gray-500 border-white shadow-sm">
                   Select a request to see its details.
                 </p>
               )}
@@ -206,6 +229,6 @@ export default function RequestsPage() {
           </div>
         </>
       )}
-    </main>
+    </div>
   );
 }

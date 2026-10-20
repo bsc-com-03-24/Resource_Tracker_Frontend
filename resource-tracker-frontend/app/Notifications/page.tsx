@@ -6,6 +6,118 @@ import { notificationService } from "../services/NotificationService";
 
 type Filter = "all" | "unread" | "read";
 
+export default function NotificationsPage() {
+
+    const [notifications, setNotifications] = useState<Notification[]>([]);
+
+    const [filter, setFilter] = useState<Filter>("all");
+
+    const [selectedNotification, setSelectedNotification] =
+
+        useState<Notification | null>(null);
+
+    const [loading, setLoading] = useState(true);
+
+    const [error, setError] = useState("");
+
+    const [actionError, setActionError] = useState("");
+
+    const [deletingId, setDeletingId] = useState<string | number | null>(null);
+    const [isMarkingAllRead, setIsMarkingAllRead] = useState(false);
+    const [markingReadId, setMarkingReadId] = useState<string | number | null>(null);
+
+    const loadNotifications = useCallback(async () => {
+
+        setLoading(true);
+
+        setError("");
+
+        try {
+
+            const data = await notificationService.getAll();
+
+            setNotifications(data);
+
+        } catch (err) {
+
+            setError(
+
+                err instanceof Error
+
+                    ? err.message
+
+                    : "Unable to load notifications."
+
+            );
+
+        } finally {
+
+            setLoading(false);
+
+        }
+
+    }, []);
+
+    useEffect(() => {
+        let cancelled = false;
+
+        notificationService.getAll().then((data) => {
+            if (!cancelled) {
+                setNotifications(data);
+            }
+        }).catch((err: unknown) => {
+            if (!cancelled) {
+                setError(
+                    err instanceof Error
+                        ? err.message
+                        : "Unable to load notifications."
+                );
+            }
+        }).finally(() => {
+            if (!cancelled) {
+                setLoading(false);
+            }
+        });
+
+        return () => {
+            cancelled = true;
+        };
+    }, []);
+
+    const unreadCount = notifications.filter(
+
+        (notification) => !notification.isRead
+
+    ).length;
+
+    const totalCount = notifications.length;
+
+    async function markAllAsRead() {
+        const unreadNotifications = notifications.filter(
+            (notification) => !notification.isRead
+        );
+
+        if (unreadNotifications.length === 0 || isMarkingAllRead) {
+            return;
+        }
+
+        const previousNotifications = notifications;
+        const previousSelectedNotification = selectedNotification;
+
+        setActionError("");
+        setIsMarkingAllRead(true);
+
+        // Update the page immediately while the requests are running.
+        setNotifications((current) =>
+            current.map((notification) => ({
+                ...notification,
+                isRead: true,
+            }))
+        );
+
+        setSelectedNotification((current) =>
+            current ? { ...current, isRead: true } : current
+        );
 
 interface PendingDelete {
   notification: Notification;

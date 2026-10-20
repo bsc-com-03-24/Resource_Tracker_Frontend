@@ -20,7 +20,12 @@ export default function TeamLeadDashboard() {
       userName="Test Team Lead"
       context="Development Team · Engineering"
       navigation={[
-        { label: "Dashboard", href: "#overview", icon: "home" }  
+        { label: "profile", href: "profile", icon: "profile" },
+        { label: "Dashboard", href: "#overview", icon: "home" },
+        { label: "Requests", href: "/requests", icon: "requests" },
+        { label: "Inventory", href: "/inventory", icon: "resources" },
+        { label: "Notifications", href: "/Notifications", icon: "activity" },
+        { label: "Settings", href: "/Settings", icon: "settings" },
       ]}
     >
       <div id="overview">

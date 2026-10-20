@@ -1,15 +1,19 @@
+
 'use client';
 
 import { useEffect, useState, type ReactNode } from 'react';
+import { useCurrentUser } from '@/lib/useCurrentUser';
 import { usePathname } from 'next/navigation';
-import { isRole } from '@/lib/nav';
 import Sidebar from './Sidebar';
 import TopBar from './TopBar';
 import type { ShellUser } from './ProfileMenu';
 import './shell.css';
 
 // Placeholder until auth exists; the auth owner passes the real user from the layout.
-const PLACEHOLDER_USER: ShellUser = { name: 'Demo User', email: 'demo@example.com' };
+const PLACEHOLDER_USER: ShellUser = {
+  name: 'Demo User',
+  email: 'demo@example.com',
+};
 
 interface Props {
   children: ReactNode;
@@ -17,33 +21,54 @@ interface Props {
   onSignOut?: () => void;
 }
 
-export default function AppShell({ children, user = PLACEHOLDER_USER, onSignOut }: Props) {
-  const [menuOpen, setMenuOpen] = useState(false);
+export default function AppShell({
+  children,
+  user = PLACEHOLDER_USER,
+  onSignOut,
+}: Props) {
   const pathname = usePathname();
+  const { user: currentUser, loading } = useCurrentUser();
+  const [menuOpenPath, setMenuOpenPath] = useState<string | null>(null);
+  const menuOpen = menuOpenPath === pathname;
 
-  // The role is the first URL segment: /team-lead/requests -> "team-lead"
-  const segment = pathname.split('/')[1];
-  const role = isRole(segment) ? segment : undefined;
+  // Use the authenticated user's role instead of reading it from the URL.
+  // Routes such as /requests do not contain a role in their path.
+  const role = currentUser?.role;
 
-  // Close the drawer on navigation and on Escape.
-  useEffect(() => setMenuOpen(false), [pathname]);
+  // The drawer is only open for the path on which it was opened.
   useEffect(() => {
     if (!menuOpen) return;
-    const onKey = (e: KeyboardEvent) => e.key === 'Escape' && setMenuOpen(false);
+
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setMenuOpenPath(null);
+    };
+
     document.addEventListener('keydown', onKey);
     return () => document.removeEventListener('keydown', onKey);
   }, [menuOpen]);
+
+  // Wait for the current user's role to load before showing the shared navigation.
+  if (loading) {
+    return <div className="shell">{children}</div>;
+  }
 
   return (
     <div className="shell">
       <TopBar
         role={role}
-        user={user}
+        user={currentUser ? {
+          name: currentUser.name,
+          email: user.email,
+        } : user}
         onSignOut={onSignOut}
         menuOpen={menuOpen}
-        onToggleMenu={() => setMenuOpen((o) => !o)}
+        onToggleMenu={() => setMenuOpenPath(menuOpen ? null : pathname)}
       />
-      <Sidebar role={role} open={menuOpen} onClose={() => setMenuOpen(false)} />
+      <Sidebar
+        role={role}
+        open={menuOpen}
+        onClose={() => setMenuOpenPath(null)}
+      />
       <main className="content">
         <div className="content__inner">{children}</div>
       </main>
