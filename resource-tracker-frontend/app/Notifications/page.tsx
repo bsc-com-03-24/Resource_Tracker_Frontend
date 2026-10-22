@@ -6,119 +6,6 @@ import { notificationService } from "../services/NotificationService";
 
 type Filter = "all" | "unread" | "read";
 
-export default function NotificationsPage() {
-
-    const [notifications, setNotifications] = useState<Notification[]>([]);
-
-    const [filter, setFilter] = useState<Filter>("all");
-
-    const [selectedNotification, setSelectedNotification] =
-
-        useState<Notification | null>(null);
-
-    const [loading, setLoading] = useState(true);
-
-    const [error, setError] = useState("");
-
-    const [actionError, setActionError] = useState("");
-
-    const [deletingId, setDeletingId] = useState<string | number | null>(null);
-    const [isMarkingAllRead, setIsMarkingAllRead] = useState(false);
-    const [markingReadId, setMarkingReadId] = useState<string | number | null>(null);
-
-    const loadNotifications = useCallback(async () => {
-
-        setLoading(true);
-
-        setError("");
-
-        try {
-
-            const data = await notificationService.getAll();
-
-            setNotifications(data);
-
-        } catch (err) {
-
-            setError(
-
-                err instanceof Error
-
-                    ? err.message
-
-                    : "Unable to load notifications."
-
-            );
-
-        } finally {
-
-            setLoading(false);
-
-        }
-
-    }, []);
-
-    useEffect(() => {
-        let cancelled = false;
-
-        notificationService.getAll().then((data) => {
-            if (!cancelled) {
-                setNotifications(data);
-            }
-        }).catch((err: unknown) => {
-            if (!cancelled) {
-                setError(
-                    err instanceof Error
-                        ? err.message
-                        : "Unable to load notifications."
-                );
-            }
-        }).finally(() => {
-            if (!cancelled) {
-                setLoading(false);
-            }
-        });
-
-        return () => {
-            cancelled = true;
-        };
-    }, []);
-
-    const unreadCount = notifications.filter(
-
-        (notification) => !notification.isRead
-
-    ).length;
-
-    const totalCount = notifications.length;
-
-    async function markAllAsRead() {
-        const unreadNotifications = notifications.filter(
-            (notification) => !notification.isRead
-        );
-
-        if (unreadNotifications.length === 0 || isMarkingAllRead) {
-            return;
-        }
-
-        const previousNotifications = notifications;
-        const previousSelectedNotification = selectedNotification;
-
-        setActionError("");
-        setIsMarkingAllRead(true);
-
-        // Update the page immediately while the requests are running.
-        setNotifications((current) =>
-            current.map((notification) => ({
-                ...notification,
-                isRead: true,
-            }))
-        );
-
-        setSelectedNotification((current) =>
-            current ? { ...current, isRead: true } : current
-        );
-
 interface PendingDelete {
   notification: Notification;
   index: number;
@@ -150,12 +37,10 @@ export default function NotificationsPage() {
   }
 
   const loadNotifications = useCallback(async () => {
-    setLoading(true);
-    setError("");
-
     try {
       const data = await notificationService.getAll();
       setNotifications(data);
+      setError("");
     } catch (err) {
       setError(
         err instanceof Error ? err.message : "Unable to load notifications."
@@ -165,9 +50,40 @@ export default function NotificationsPage() {
     }
   }, []);
 
-  useEffect(() => {
+  const retryLoadingNotifications = useCallback(() => {
+    setLoading(true);
+    setError("");
     void loadNotifications();
   }, [loadNotifications]);
+
+  useEffect(() => {
+    let active = true;
+
+    async function fetchNotifications() {
+      try {
+        const data = await notificationService.getAll();
+        if (active) {
+          setNotifications(data);
+          setError("");
+        }
+      } catch (err) {
+        if (active) {
+          setError(
+            err instanceof Error ? err.message : "Unable to load notifications."
+          );
+        }
+      } finally {
+        if (active) {
+          setLoading(false);
+        }
+      }
+    }
+
+    void fetchNotifications();
+    return () => {
+      active = false;
+    };
+  }, []);
 
   // If the user leaves the page while an undo is pending, finish the delete.
   useEffect(() => {
@@ -475,7 +391,7 @@ export default function NotificationsPage() {
 
               <button
                 type="button"
-                onClick={() => void loadNotifications()}
+                onClick={retryLoadingNotifications}
                 className="mt-4 rounded-lg bg-blue-600 px-4 py-2 text-white hover:bg-blue-700"
               >
                 Try again
