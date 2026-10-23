@@ -17,8 +17,8 @@ export default function TeamLeadDashboard() {
   return (
     <DashboardShell
       role="team_lead"
-      userName="Test Team Lead"
-      context="Development Team · Engineering"
+      userName="Team Lead"
+      context="Engineering"
       navigation={[
         { label: "Dashboard", href: "#overview", icon: "home" },
         { label: "Requests", href: "/requests", icon: "requests" },

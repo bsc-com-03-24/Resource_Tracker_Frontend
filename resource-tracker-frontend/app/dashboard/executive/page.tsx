@@ -33,8 +33,8 @@ export default function ExecutiveDashboard() {
   return (
     <DashboardShell
       role="managing_director"
-      userName="Test Managing Director"
-      context="Managing Director · Organization"
+      userName="Managing Director"
+      context="Organization"
     navigation={[
       { label: "Dashboard", href: "#overview", icon: "home" },
       { label: "Requests", href: "/requests", icon: "requests" },

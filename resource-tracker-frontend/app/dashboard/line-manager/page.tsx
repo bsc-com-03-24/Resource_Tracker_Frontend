@@ -6,8 +6,8 @@ export default function LineManagerDashboard() {
   return (
     <DashboardShell
       role="line_manager"
-      userName="Test Line Manager"
-      context="Line Manager · Engineering"
+      userName="Line Manager"
+      context="Engineering"
       navigation={[
         { label: "Dashboard", href: "#overview", icon: "home" },
         { label: "Requests", href: "/requests", icon: "requests" },

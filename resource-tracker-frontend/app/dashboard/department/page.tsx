@@ -24,8 +24,8 @@ export default function DepartmentDashboard() {
   return (
     <DashboardShell
       role="department_manager"
-      userName="Test Department Manager"
-      context="Department Manager · Engineering"
+      userName="Department Manager"
+      context="Engineering"
       navigation={[
         { label: "Dashboard", href: "#overview", icon: "home" },
         { label: "Requests", href: "/requests", icon: "requests" },
