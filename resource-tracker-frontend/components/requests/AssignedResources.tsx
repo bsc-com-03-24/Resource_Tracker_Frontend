@@ -85,7 +85,7 @@ export default function AssignedResources() {
                   </span>
                 </div>
                 <Link
-                  href={`/team-lead/requests/${r.id}`}
+                  href={`/requests/${r.id}`}
                   className="mt-3 inline-block text-sm text-teal-950 underline"
                 >
                   View request{r.resourceReturn ? "" : " or return it"}

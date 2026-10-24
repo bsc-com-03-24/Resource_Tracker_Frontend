@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import { useEffect, useState } from "react";
+import type { Role } from "@/lib/auth";
 import type { Priority, RequestInput, ResourceRequest, ReturnInput } from "@/types/request";
 import {
   approveRequest,
@@ -20,11 +21,9 @@ import RequestForm from "./RequestForm";
 import ReturnResource from "./ReturnResource";
 import ReviewActions from "./ReviewActions";
 
-type DetailRole = "team-lead" | "line-manager" | "department-manager" | "managing-director";
-
 interface Props {
   id: string;
-  role: DetailRole;
+  role: Role;
   /** Department Manager only sees requests from their own department */
   department?: string;
 }
@@ -52,16 +51,15 @@ export default function RequestDetailPage({ id, role, department }: Props) {
     };
   }, [id, department, reloadKey]);
 
-  const backHref = `/${role}/requests`;
   const back = (
-    <Link href={backHref} className="inline-flex text-sm text-gray-600 hover:text-black">
+    <Link href="/requests" className="inline-flex text-sm text-gray-600 hover:text-black">
       ← Back to requests
     </Link>
   );
 
   if (loadError) {
     return (
-      <div className="space-y-8">
+      <div className="space-y-6">
         {back}
         <div className="flex items-center justify-between rounded-md bg-red-50 p-4 text-sm text-red-700">
           <span>{loadError}</span>
@@ -86,7 +84,7 @@ export default function RequestDetailPage({ id, role, department }: Props) {
 
   if (request === null) {
     return (
-      <div className="space-y-8">
+      <div className="space-y-6">
         {back}
         <p className="rounded-xl border border-white bg-white p-8 text-center text-sm text-gray-500 shadow-sm">
           This request could not be found.
@@ -113,7 +111,7 @@ export default function RequestDetailPage({ id, role, department }: Props) {
     }
   };
 
-  if (editing && role === "team-lead") {
+  if (editing && role === "team_lead") {
     return (
       <div className="space-y-8">
         {back}
@@ -138,9 +136,9 @@ export default function RequestDetailPage({ id, role, department }: Props) {
   }
 
   const footer =
-    role === "team-lead" ? (
+    role === "team_lead" ? (
       <ReturnResource key={r.id} request={r} onReturn={handleReturn} />
-    ) : role === "line-manager" ? (
+    ) : role === "line_manager" ? (
       <ReviewActions
         key={r.id}
         request={r}
@@ -153,7 +151,7 @@ export default function RequestDetailPage({ id, role, department }: Props) {
     ) : undefined;
 
   const teamLeadActions =
-    role === "team-lead"
+    role === "team_lead"
       ? { onEdit: () => setEditing(true), onCancelRequest: handleCancel, onRespond: handleRespond }
       : {};
 
