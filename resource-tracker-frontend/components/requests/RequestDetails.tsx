@@ -22,7 +22,7 @@ interface Props {
 const STATUS_HELP: Record<RequestStatus, string> = {
   pending: "Waiting for a Line Manager to start the review.",
   under_review: "A Line Manager is reviewing this request. It can't be edited right now.",
-  approved: "This request was approved.",
+  approved: "This request was approved and the resource was assigned to the requesting team.",
   rejected: "This request was rejected. You can edit it and resubmit.",
   queried: "The reviewer has a question. Reply below, then edit and resubmit.",
   cancelled: "This request was cancelled.",
@@ -92,7 +92,7 @@ export default function RequestDetails({
   ];
 
   return (
-    <div className="space-y-5 rounded-lg border bg-white p-5 shadow-sm border-white">
+    <div className="space-y-8 rounded-xl border bg-white p-6 shadow-sm border-white sm:p-10">
       <div className="flex items-start justify-between gap-2">
         <h2 className="text-lg font-semibold">{r.itemDescription}</h2>
         <StatusBadge status={r.status} />
@@ -123,6 +123,19 @@ export default function RequestDetails({
           </div>
         ))}
       </dl>
+
+      {r.assignment && (
+        <div className="rounded-md bg-green-50 p-4 text-sm text-green-900">
+          <p className="font-medium">Resource assigned</p>
+          <p>
+            {r.assignment.quantity} x {r.itemDescription} assigned to {r.assignment.team} (
+            {r.assignment.department})
+          </p>
+          <p className="text-xs">
+            By {r.assignment.assignedBy} on {new Date(r.assignment.assignedAt).toLocaleString()}
+          </p>
+        </div>
+      )}
 
       {r.resourceReturn && (
         <div className="rounded-md bg-gray-50 p-3 text-sm">

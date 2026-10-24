@@ -1,5 +1,13 @@
-import RequestsOverview from "@/components/requests/RequestsOverview";
+import RequestHistory from "@/components/requests/RequestHistory";
 
 export default function OrganisationOverviewPage() {
-  return <RequestsOverview title="Organisation Overview" />;
+  return (
+    <RequestHistory
+      title="Organisation Overview"
+      description="Requests across every department."
+      basePath="/managing-director/requests"
+      compact
+      showPriority
+    />
+  );
 }

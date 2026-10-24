@@ -1,5 +1,12 @@
-import ReviewQueue from "@/components/requests/ReviewQueue";
+import RequestHistory from "@/components/requests/RequestHistory";
 
-export default function AssignedRequestsPage() {
-  return <ReviewQueue title="Assigned Requests" initialStatus="all" />;
+export default function RequestHistoryPage() {
+  return (
+    <RequestHistory
+      title="Request History"
+      description="Every request assigned to you, including past decisions."
+      basePath="/line-manager/requests"
+      showPriority
+    />
+  );
 }

@@ -32,6 +32,7 @@ export const NAV: Record<Role, NavItem[]> = {
     { path: 'dashboard', label: 'My dashboard' },
     { path: 'requests', label: 'My requests', end: true },
     { path: 'requests/new', label: 'New request' },
+    { path: 'resources', label: 'Team resources' },
     { path: 'requests/:id', label: 'Request details', hidden: true },
   ],
   'line-manager': [

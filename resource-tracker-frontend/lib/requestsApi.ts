@@ -55,6 +55,13 @@ const SEED: ResourceRequest[] = [
     date: "2026-10-03",
     priority: "critical",
     status: "approved",
+    assignment: {
+      team: "ML Platform",
+      department: "Infrastructure",
+      quantity: 2,
+      assignedBy: DEFAULT_APPROVER,
+      assignedAt: "2026-10-04T10:30:05Z",
+    },
     requester: CURRENT_USER,
     assignedApprover: DEFAULT_APPROVER,
     comments: [],
@@ -63,6 +70,7 @@ const SEED: ResourceRequest[] = [
       entry("Assigned to approver", "System", DEFAULT_APPROVER, "2026-10-03T14:00:05Z"),
       entry("Review started", DEFAULT_APPROVER, undefined, "2026-10-04T09:00:00Z"),
       entry("Approved", DEFAULT_APPROVER, undefined, "2026-10-04T10:30:00Z"),
+      entry("Resource assigned", "System", "2 x GPU server rack assigned to ML Platform", "2026-10-04T10:30:05Z"),
     ],
     createdAt: "2026-10-03T14:00:00Z",
   },
@@ -144,7 +152,7 @@ let requests: ResourceRequest[] = SEED;
 
 // Mock persistence so changes survive a page reload (browser only).
 // To reset the demo data, clear this key in the browser's local storage.
-const STORAGE_KEY = "resource-tracker-requests-v1";
+const STORAGE_KEY = "resource-tracker-requests-v2";
 let hydrated = false;
 
 function hydrate() {
@@ -201,6 +209,12 @@ export async function getRequests(): Promise<ResourceRequest[]> {
   await maybeFail();
   hydrate();
   return [...requests];
+}
+
+export async function getRequest(id: string): Promise<ResourceRequest | null> {
+  await maybeFail();
+  hydrate();
+  return requests.find((r) => r.id === id) ?? null;
 }
 
 // ---------- Team Lead ----------
@@ -320,7 +334,18 @@ export async function approveRequest(id: string, note?: string): Promise<Resourc
   return save({
     ...existing,
     status: "approved",
-    history: [...existing.history, entry("Approved", REVIEWER, note?.trim() || undefined)],
+    assignment: {
+      team: existing.team,
+      department: existing.department,
+      quantity: existing.quantity,
+      assignedBy: REVIEWER,
+      assignedAt: new Date().toISOString(),
+    },
+    history: [
+      ...existing.history,
+      entry("Approved", REVIEWER, note?.trim() || undefined),
+      entry("Resource assigned", "System", `${existing.quantity} x ${existing.itemDescription} assigned to ${existing.team}`),
+    ],
   });
 }
 

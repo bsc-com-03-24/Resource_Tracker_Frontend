@@ -12,9 +12,9 @@ export default function StatsCards({ requests }: { requests: ResourceRequest[] }
   ];
 
   return (
-    <div className="grid grid-cols-2 gap-3 md:grid-cols-3 lg:grid-cols-6">
+    <div className="grid grid-cols-2 gap-4 md:grid-cols-3 lg:grid-cols-6">
       {stats.map((s) => (
-        <div key={s.label} className="rounded-lg border bg-white p-4 shadow-sm border-white">
+        <div key={s.label} className="rounded-xl border bg-white p-5 shadow-sm border-white">
           <p className="text-sm text-gray-500">{s.label}</p>
           <p className={`text-2xl font-semibold ${s.color}`}>{s.value}</p>
         </div>

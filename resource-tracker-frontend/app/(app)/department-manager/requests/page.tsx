@@ -1,6 +1,14 @@
-import RequestsOverview from "@/components/requests/RequestsOverview";
+import RequestHistory from "@/components/requests/RequestHistory";
 import { DEPARTMENT_MANAGER_DEPARTMENT } from "@/lib/demoUser";
 
 export default function DepartmentRequestsPage() {
-  return <RequestsOverview title="Department Requests" department={DEPARTMENT_MANAGER_DEPARTMENT} />;
+  return (
+    <RequestHistory
+      title="Department Requests"
+      description={`Request history for the ${DEPARTMENT_MANAGER_DEPARTMENT} department.`}
+      basePath="/department-manager/requests"
+      department={DEPARTMENT_MANAGER_DEPARTMENT}
+      showPriority
+    />
+  );
 }
