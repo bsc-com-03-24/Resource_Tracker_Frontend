@@ -2,8 +2,7 @@
 
 import Link from 'next/link';
 import { useEffect, useRef, useState } from 'react';
-import { ROLE_LABELS, type Role } from '@/lib/nav';
-
+export type Role = string;
 export interface ShellUser {
   name: string;
   email: string;
@@ -57,10 +56,10 @@ export default function ProfileMenu({ user, role, onSignOut }: Props) {
           <div className="profile__who">
             <strong>{user.name}</strong>
             <span>{user.email}</span>
-            {role && <span>{ROLE_LABELS[role]}</span>}
+            {role && <span>{role}</span>}
           </div>
           {role && (
-            <Link href={`/${role}/profile`} role="menuitem" onClick={() => setOpen(false)}>
+            <Link href="/profile" role="menuitem" onClick={() => setOpen(false)}>
               Your profile
             </Link>
           )}

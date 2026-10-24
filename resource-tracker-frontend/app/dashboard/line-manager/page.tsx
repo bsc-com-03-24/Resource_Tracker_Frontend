@@ -9,10 +9,12 @@ export default function LineManagerDashboard() {
       userName="Test Line Manager"
       context="Line Manager · Engineering"
       navigation={[
+        { label: "profile", href: "profile", icon: "profile" },
         { label: "Dashboard", href: "#overview", icon: "home" },
         { label: "Requests", href: "/requests", icon: "requests" },
         { label: "Inventory", href: "/inventory", icon: "resources" },
         { label: "Notifications", href: "/Notifications", icon: "activity" },
+        { label: "Settings", href: "/Settings", icon: "settings" },
       ]}
     >
       <div id="overview">

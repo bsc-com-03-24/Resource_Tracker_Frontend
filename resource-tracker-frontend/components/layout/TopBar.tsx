@@ -1,9 +1,11 @@
 'use client';
 
 import Link from 'next/link';
-import type { Role } from '@/lib/nav';
 import NotificationSlot from './NotificationSlot';
+import { DASHBOARD_ROUTES } from '@/lib/nav';
 import ProfileMenu, { type ShellUser } from './ProfileMenu';
+
+type Role = keyof typeof DASHBOARD_ROUTES;
 
 interface Props {
   role?: Role;
@@ -18,7 +20,7 @@ export default function TopBar({ role, user, onSignOut, menuOpen, onToggleMenu }
     <header className="topbar">
       <button
         type="button"
-        className="icon-btn topbar__menu"
+        className="icon-btn topbar_menu"
         aria-label={menuOpen ? 'Close navigation' : 'Open navigation'}
         aria-expanded={menuOpen}
         aria-controls="app-sidebar"
@@ -30,12 +32,14 @@ export default function TopBar({ role, user, onSignOut, menuOpen, onToggleMenu }
         </svg>
       </button>
 
-      <Link href={role ? `/${role}` : '/'} className="topbar__logo">
-        {/* Swap for the real logo asset (next/image) */}
+      <Link
+        href={role ? DASHBOARD_ROUTES[role] : '/'}
+        className="topbar_logo"
+      >
         Resource Tracker
       </Link>
 
-      <div className="topbar__actions">
+      <div className="topbar_actions">
         <NotificationSlot />
         <ProfileMenu user={user} role={role} onSignOut={onSignOut} />
       </div>

@@ -2,7 +2,9 @@
 
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
-import { NAV, type Role } from '../../lib/nav';
+import { NAV } from '@/lib/nav';
+
+type Role = keyof typeof NAV;
 
 interface Props {
   role?: Role;
@@ -12,22 +14,33 @@ interface Props {
 
 export default function Sidebar({ role, open, onClose }: Props) {
   const pathname = usePathname();
-  const items = role ? NAV[role].filter((i) => !i.hidden) : [];
+  const items = role ? NAV[role] : [];
 
   return (
     <>
-      {/* Backdrop only matters on phones; CSS hides it on desktop */}
-      <div className={`backdrop ${open ? 'is-open' : ''}`} onClick={onClose} aria-hidden="true" />
-      <aside id="app-sidebar" className={`sidebar ${open ? 'is-open' : ''}`} aria-label="Main navigation">
+      <div
+        className={`backdrop ${open ? 'is-open' : ''}`}
+        onClick={onClose}
+        aria-hidden="true"
+      />
+
+      <aside
+        id="app-sidebar"
+        className={`sidebar ${open ? 'is-open' : ''}`}
+        aria-label="Main navigation"
+      >
         <nav>
           <ul>
             {items.map((item) => {
-              const href = `/${role}/${item.path}`;
-              const active = pathname === href || (!item.end && pathname.startsWith(`${href}/`));
+              const active = item.end
+                ? pathname === item.href
+                : pathname === item.href ||
+                  pathname.startsWith(`${item.href}/`);
+
               return (
-                <li key={item.path}>
+                <li key={item.href}>
                   <Link
-                    href={href}
+                    href={item.href}
                     className={active ? 'active' : undefined}
                     aria-current={active ? 'page' : undefined}
                     onClick={onClose}
