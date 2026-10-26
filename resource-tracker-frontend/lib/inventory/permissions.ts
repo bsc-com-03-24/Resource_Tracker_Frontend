@@ -4,7 +4,6 @@ export type InventoryAction =
   | 'view'
   | 'search'
   | 'viewHistory'
-  | 'allocate'
   | 'addResource'
   | 'editResource'
   | 'recordReturn';
@@ -24,7 +23,7 @@ export const PERMISSIONS: Record<Role, Rule> = {
     historyScope: 'own',
   },
   line_manager: {
-    actions: ['view', 'search', 'viewHistory', 'allocate', 'recordReturn'],
+    actions: ['view', 'search', 'viewHistory', 'recordReturn'],
     resourceScope: 'all',
     historyScope: 'all',
   },

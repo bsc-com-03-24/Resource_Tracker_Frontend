@@ -3,7 +3,6 @@ import type { Role } from '../auth';
 export type MovementType =
   | 'Requested'
   | 'Allocated'
-  | 'Issued'
   | 'Received'
   | 'Returned';
 
@@ -34,7 +33,6 @@ export type HistoryEntry = {
 export type Summary = {
   resources: number;
   requested: number;
-  issued: number;
   allocated: number;
   received: number;
 };

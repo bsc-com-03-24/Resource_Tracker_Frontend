@@ -87,7 +87,6 @@ export default function InventoryView() {
         { label: 'Resources', value: data.summary.resources },
         { label: 'Low in stock', value: data.lowStockCount, tone: 'warn' },
         { label: 'Requested', value: data.summary.requested },
-        { label: 'Issued', value: data.summary.issued },
         { label: 'Allocated', value: data.summary.allocated },
         { label: 'Received', value: data.summary.received },
       ]
@@ -128,7 +127,7 @@ export default function InventoryView() {
         )}
 
         {data && (
-          <dl className="mt-5 grid grid-cols-2 overflow-hidden rounded-xl border border-[#e3e0d8] bg-[#fdfcf8] sm:grid-cols-3 lg:grid-cols-6">
+          <dl className="mt-5 grid grid-cols-2 overflow-hidden rounded-xl border border-[#e3e0d8] bg-[#fdfcf8] sm:grid-cols-3 lg:grid-cols-5">
             {stats.map((s) => (
               <div key={s.label} className="border-[#e3e0d8] px-5 py-3.5 [&:not(:first-child)]:border-l">
                 <dt className={`text-sm ${s.tone === 'warn' ? 'text-[#9a4a2f]' : 'text-[#5f6b66]'}`}>
