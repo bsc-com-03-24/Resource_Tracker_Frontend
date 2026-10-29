@@ -58,7 +58,7 @@ export default function ReturnResource({ request: r, onReturn }: Props) {
   }
 
   return (
-    <div className="space-y-3 rounded-md border border-gray-200 p-4">
+    <div className="space-y-4 rounded-md border border-gray-200 p-5">
       <p className="text-sm font-medium">Return resource</p>
 
       <div>
