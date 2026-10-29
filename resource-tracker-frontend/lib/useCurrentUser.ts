@@ -12,14 +12,28 @@ const API_URL = process.env.NEXT_PUBLIC_API_URL ?? '';
 const ROLES: Role[] = ['team_lead', 'line_manager', 'department_manager', 'managing_director'];
 const isRole = (v: string): v is Role => (ROLES as string[]).includes(v);
 
+
 export function demoUser(role: Role): SessionUser {
   const names: Record<Role, string> = {
-    team_lead: 'Test Team Lead',
-    line_manager: 'Test Line Manager',
-    department_manager: 'Test Department Manager',
-    managing_director: 'Test Managing Director',
+    team_lead: "Test Team Lead",
+    line_manager: "Test Line Manager",
+    department_manager: "Test Department Manager",
+    managing_director: "Test Managing Director",
   };
-  return { id: ROLES.indexOf(role) + 1, name: names[role], role, department: 'Engineering' };
+
+  const departmentsByRole: Record<Role, string> = {
+    team_lead: "Operations",
+    line_manager: "Technology",
+    department_manager: "Operations",
+    managing_director: "Operations",
+  };
+
+  return {
+    id: ROLES.indexOf(role) + 1,
+    name: names[role],
+    role,
+    department: departmentsByRole[role],
+  };
 }
 
 // THE ONE PLACE that decides who the user is. Everything else in Inventory
