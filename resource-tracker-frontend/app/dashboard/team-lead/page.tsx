@@ -1,11 +1,11 @@
 import Link from "next/link";
-import { DashboardShell } from "../__components/DashboardShell";
+import { DashboardShell } from "../../../components/dashboard/DashboardShell";
 import {
   MetricCard,
   PageHeading,
   Panel,
   StatusBadge,
-} from "../__components/DashboardUI";
+} from "../../../components/dashboard/DashboardUI";
 
 const requests = [
   { id: "REQ-021", title: "First aid kits", quantity: 12, date: "12 Oct 2026", status: "Pending", priority: "Urgent" },
@@ -17,10 +17,15 @@ export default function TeamLeadDashboard() {
   return (
     <DashboardShell
       role="team_lead"
-      userName="Test Team Lead"
-      context="Development Team · Engineering"
+      userName="Team Lead"
+      context="Engineering"
+
       navigation={[
-        { label: "Dashboard", href: "#overview", icon: "home" }  
+        { label: "Dashboard", href: "#overview", icon: "home" },
+        { label: "Requests", href: "/requests", icon: "requests" },
+        { label: "Inventory", href: "/inventory", icon: "resources" },
+        { label: "Notifications", href: "/Notifications", icon: "activity" },
+        { label: "Audit Trail", href: "/app/audit-trail", icon: "history" },
       ]}
     >
       <div id="overview">

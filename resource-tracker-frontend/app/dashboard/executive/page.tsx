@@ -1,10 +1,10 @@
-import { DashboardShell } from "../__components/DashboardShell";
+import { DashboardShell } from "../../../components/dashboard/DashboardShell";
 import {
   MetricCard,
   PageHeading,
   Panel,
   ProgressBar,
-} from "../__components/DashboardUI";
+} from "../../../components/dashboard/DashboardUI";
 
 const spendingByDepartment = [
   { name: "Engineering", amount: 3800000, requests: 9, share: 100 },
@@ -33,10 +33,15 @@ export default function ExecutiveDashboard() {
   return (
     <DashboardShell
       role="managing_director"
-      userName="Test Managing Director"
-      context="Managing Director · Organization"
+      userName="Managing Director"
+      context="Organization"
+
       navigation={[
-        { label: "Dashboard", href: "#overview", icon: "home" }
+        { label: "Dashboard", href: "#overview", icon: "home" },
+        { label: "Requests", href: "/requests", icon: "requests" },
+        { label: "Inventory", href: "/inventory", icon: "resources" },
+        { label: "Notifications", href: "/Notifications", icon: "activity" },
+        { label: "Audit Trail", href: "/app/audit-trail", icon: "history" },
       ]}
     >
       <div id="overview">

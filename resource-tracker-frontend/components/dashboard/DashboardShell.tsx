@@ -1,13 +1,14 @@
 "use client";
 
 import Link from "next/link";
-import { useState, type ReactNode } from "react";
-import type { Role } from "@/lib/auth";
+import { type ReactNode } from "react";
+import { usePathname } from "next/navigation";
+import { dashboardFor, type Role } from "../../lib/auth";
 
 export interface DashboardNavItem {
   label: string;
   href: string;
-  icon: "home" | "requests" | "history" | "resources" | "activity" | "team";
+  icon: "home" | "requests" | "history" | "resources" | "activity" | "team" | "user";
   badge?: number;
 }
 
@@ -57,6 +58,12 @@ const iconPaths: Record<DashboardNavItem["icon"], ReactNode> = {
       <path d="M3 20v-1a6 6 0 0 1 12 0v1M16 5a3 3 0 0 1 0 6m2 3a5 5 0 0 1 3 5v1" />
     </>
   ),
+  user: (
+    <>
+      <circle cx="12" cy="8" r="4" />
+      <path d="M5 21v-1a7 7 0 0 1 14 0v1M19 8h4m-2-2v4" />
+    </>
+  ),
 };
 
 function initials(name: string) {
@@ -75,13 +82,18 @@ export function DashboardShell({
   navigation,
   children,
 }: DashboardShellProps) {
-  const [activeHref, setActiveHref] = useState("#overview");
+  const pathname = usePathname();
+  const dashboardHref = dashboardFor(role);
+  const dashboardNavigation =
+    role === "managing_director"
+      ? [...navigation, { label: "Register User", href: "/users/register", icon: "user" as const }]
+      : navigation;
 
   return (
     <div className="flex min-h-screen flex-col bg-page text-ink md:flex-row">
       <aside className="flex w-full shrink-0 flex-col bg-teal-950 px-3 py-4 text-white md:sticky md:top-0 md:h-screen md:w-64">
         <Link
-          href="#overview"
+          href={dashboardHref}
           className="mb-5 flex items-center gap-2 px-2 py-1 text-base font-bold tracking-tight"
         >
           <span className="flex h-8 w-8 items-center justify-center rounded-lg bg-white/10 text-teal-100">
@@ -102,43 +114,53 @@ export function DashboardShell({
           </span>
         </div>
 
-        <nav aria-label="Dashboard navigation" className="flex flex-wrap gap-1 md:flex-1 md:flex-col">
-          {navigation.map((item) => {
-            const active = activeHref === item.href;
-            return (
-              <a
-                key={item.href}
-                href={item.href}
-                onClick={() => setActiveHref(item.href)}
-                aria-current={active ? "page" : undefined}
-                className={`flex shrink-0 items-center gap-3 rounded-lg px-3 py-2.5 text-sm font-medium transition-colors ${
-                  active
-                    ? "bg-teal-50 text-teal-950"
-                    : "text-white/85 hover:bg-white/10 hover:text-white"
-                }`}
-              >
-                <svg
-                  aria-hidden="true"
-                  viewBox="0 0 24 24"
-                  className="h-4 w-4 shrink-0"
-                  fill="none"
-                  stroke="currentColor"
-                  strokeWidth="1.7"
-                  strokeLinecap="round"
-                  strokeLinejoin="round"
-                >
-                  {iconPaths[item.icon]}
-                </svg>
-                <span>{item.label}</span>
-                {item.badge ? (
-                  <span className="ml-auto rounded-full bg-teal-700 px-1.5 py-0.5 text-[10px] font-bold text-white">
-                    {item.badge}
-                  </span>
-                ) : null}
-              </a>
-            );
-          })}
-        </nav>
+          
+<nav
+  aria-label="Dashboard navigation"
+  className="flex flex-wrap gap-1 md:flex-1 md:flex-col"
+>
+  {dashboardNavigation.map((item) => {
+    const isOverview = item.href === "#overview";
+    const href = isOverview ? dashboardHref : item.href;
+    const active = isOverview
+      ? pathname === dashboardHref
+      : pathname === href || pathname.startsWith(`${href}/`);
+
+    return (
+      <Link
+        key={item.href}
+        href={href}
+        aria-current={active ? "page" : undefined}
+        className={`flex shrink-0 items-center gap-3 rounded-lg px-3 py-2.5 text-sm font-medium transition-colors ${
+          active
+            ? "bg-teal-50 text-teal-950"
+            : "text-white/85 hover:bg-white/10 hover:text-white"
+        }`}
+      >
+        <svg
+          aria-hidden="true"
+          viewBox="0 0 24 24"
+          className="h-4 w-4 shrink-0"
+          fill="none"
+          stroke="currentColor"
+          strokeWidth="1.7"
+          strokeLinecap="round"
+          strokeLinejoin="round"
+        >
+          {iconPaths[item.icon]}
+        </svg>
+
+        <span>{item.label}</span>
+
+        {item.badge ? (
+          <span className="ml-auto rounded-full bg-teal-700 px-1.5 py-0.5 text-[10px] font-bold text-white">
+            {item.badge}
+          </span>
+        ) : null}
+      </Link>
+    );
+  })}
+</nav>
 
         <Link
           href="/login"
@@ -156,12 +178,16 @@ export function DashboardShell({
             <p className="text-sm font-semibold text-stone-800">{roleNames[role]} dashboard</p>
           </div>
           <div className="flex items-center gap-3">
-            <span className="relative flex h-9 w-9 items-center justify-center rounded-full text-stone-600" aria-label="Notifications">
+            <Link
+              href="/Notifications"
+              aria-label="Notifications"
+              className="relative flex h-9 w-9 items-center justify-center rounded-full text-stone-600 hover:bg-stone-100"
+            >
               <svg aria-hidden="true" viewBox="0 0 24 24" className="h-5 w-5" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round">
                 <path d="M18 8a6 6 0 0 0-12 0c0 7-3 7-3 9h18c0-2-3-2-3-9M10 21h4" />
               </svg>
               <span className="absolute right-1 top-1 h-2 w-2 rounded-full bg-teal-700 ring-2 ring-white" />
-            </span>
+            </Link>
             <span className="hidden text-sm text-stone-600 sm:block">{userName}</span>
             <span className="flex h-9 w-9 items-center justify-center rounded-full bg-teal-100 text-xs font-semibold text-teal-900">
               {initials(userName)}

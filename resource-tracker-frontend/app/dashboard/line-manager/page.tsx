@@ -1,15 +1,20 @@
-import { DashboardShell } from "../__components/DashboardShell";
-import { MetricCard, PageHeading, Panel } from "../__components/DashboardUI";
-import { RequestPriorityQueue } from "../__components/RequestPriorityQueue";
+import { DashboardShell } from "../../../components/dashboard/DashboardShell";
+import { MetricCard, PageHeading, Panel } from "../../../components/dashboard/DashboardUI";
+import { RequestPriorityQueue } from "../../../components/dashboard/RequestPriorityQueue";
 
 export default function LineManagerDashboard() {
   return (
     <DashboardShell
       role="line_manager"
-      userName="Test Line Manager"
-      context="Line Manager · Engineering"
+      userName="Line Manager"
+      context="Engineering"
+
       navigation={[
-        { label: "Dashboard", href: "#overview", icon: "home" }
+        { label: "Dashboard", href: "#overview", icon: "home" },
+        { label: "Requests", href: "/requests", icon: "requests" },
+        { label: "Inventory", href: "/inventory", icon: "resources" },
+        { label: "Notifications", href: "/Notifications", icon: "activity" },
+        { label: "Audit Trail", href: "/app/audit-trail", icon: "history" },
       ]}
     >
       <div id="overview">

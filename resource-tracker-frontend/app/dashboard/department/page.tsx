@@ -1,12 +1,12 @@
 import Link from "next/link";
-import { DashboardShell } from "";
+import { DashboardShell } from "../../../components/dashboard/DashboardShell";
 import {
   MetricCard,
   PageHeading,
   Panel,
   ProgressBar,
   StatusBadge,
-} from "";
+} from "../../../components/dashboard/DashboardUI";
 
 const teams = [
   { name: "Development Team", lead: "Grace Phiri", members: 5, requests: 4, pending: 1, approved: 1 },
@@ -24,11 +24,17 @@ export default function DepartmentDashboard() {
   return (
     <DashboardShell
       role="department_manager"
-      userName="Test Department Manager"
-      context="Department Manager · Engineering"
+      userName="Department Manager"
+      context="Engineering"
+
       navigation={[
-        { label: "Dashboard", href: "#overview", icon: "home" }
+       { label: "Dashboard", href: "#overview", icon: "home" },
+       { label: "Requests", href: "/requests", icon: "requests" },
+       { label: "Inventory", href: "/inventory", icon: "resources" },
+       { label: "Notifications", href: "/Notifications", icon: "activity" },
+       { label: "Audit Trail", href: "/app/audit-trail", icon: "history" },
       ]}
+      
     >
       <div id="overview">
         <PageHeading

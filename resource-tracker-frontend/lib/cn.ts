@@ -1,6 +1,6 @@
-export type ClassValue = string | false | null | undefined;
+export type ClassValue = string | number | bigint | false | null | undefined;
 
 /** Tiny className joiner (no dependency). */
 export function cn(...classes: ClassValue[]): string {
-  return classes.filter(Boolean).join(" ");
+  return classes.filter((value) => value !== false && value !== null && value !== undefined && value !== "").join(" ");
 }

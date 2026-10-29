@@ -14,6 +14,16 @@ export type LoginResult =
   | { ok: true; user: User }
   | { ok: false; message: string };
 
+export type RegistrationInput = {
+  name: string;
+  email: string;
+  role: Role;
+};
+
+export type RegistrationResult =
+  | { ok: true }
+  | { ok: false; message: string };
+
 const roles: Role[] = [
   'team_lead',
   'line_manager',
@@ -65,6 +75,56 @@ export async function login(
     }
 
     return { ok: true, user: data.user };
+  } catch {
+    return {
+      ok: false,
+      message: "Can't reach the server. Check your connection and try again.",
+    };
+  }
+}
+
+export async function registerUser(
+  input: RegistrationInput
+): Promise<RegistrationResult> {
+  try {
+    const res = await fetch(`${API_URL}/api/users`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      credentials: 'include',
+      body: JSON.stringify(input),
+    });
+
+    if (!res.ok) {
+      const data: unknown = await res.json().catch(() => null);
+      const message =
+        typeof data === 'object' &&
+        data !== null &&
+        'message' in data &&
+        typeof data.message === 'string'
+          ? data.message
+          : res.status === 401
+            ? 'Your session has expired. Please log in again.'
+            : res.status === 403
+              ? 'Only a Managing Director can register users.'
+              : 'Unable to register this user. Please try again.';
+      return { ok: false, message };
+    }
+
+    const data: unknown = await res.json();
+    if (
+      typeof data !== 'object' ||
+      data === null ||
+      !('user' in data) ||
+      !isUser(data.user) ||
+      data.user.role !== input.role
+    ) {
+      return {
+        ok: false,
+        message: 'The server did not confirm the requested user role.',
+      };
+    }
+
+    return { ok: true };
   } catch {
     return {
       ok: false,
