@@ -74,6 +74,12 @@ export default function AppShell({ children }: { children: ReactNode }) {
       line_manager: '/line-manager/requests',
       department_manager: '/department-manager/requests',
       managing_director: '/managing-director/requests',
+const requestsHref = user
+  ? {
+      team_lead: '/requests',
+      line_manager: '/requests',
+      department_manager: '/requests',
+      managing_director: '/requests',
     }[user.role]
     : '/login';
 

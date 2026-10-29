@@ -47,6 +47,15 @@ export interface HistoryEntry {
   at: string;
 }
 
+// Created when a request is approved: the resource goes to the requesting team
+export interface ResourceAssignment {
+  team: string;
+  department: string;
+  quantity: number;
+  assignedBy: string;
+  assignedAt: string;
+}
+
 export type ReturnCondition = "good" | "fair" | "damaged";
 
 // Resource return workflow: Team Lead submits, Line Manager confirms
@@ -82,6 +91,7 @@ export interface ResourceRequest {
   rejectionReason?: string;
   comments: RequestComment[];
   history: HistoryEntry[];
+  assignment?: ResourceAssignment;
   resourceReturn?: ResourceReturn;
   createdAt: string;
 }
