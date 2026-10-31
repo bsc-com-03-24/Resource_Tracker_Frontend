@@ -52,7 +52,7 @@ export default function ResourceDetail({ id }: { id: string }) {
       <main className="mx-auto max-w-6xl px-6 py-6">
         <Link
           href={backHref}
-          className="inline-flex items-center gap-2 rounded-lg border border-[#1f3d36] bg-white px-3.5 py-2 text-sm font-medium text-[#1f3d36] hover:bg-[#1f3d36] hover:text-white focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#1f3d36]"
+          className="inline-flex items-center gap-2 rounded-lg bg-[#1f3d36] px-4 py-2.5 text-sm font-medium text-white shadow-sm hover:bg-[#2a4d45] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#1f3d36]"
         >
           <svg
             viewBox="0 0 24 24"

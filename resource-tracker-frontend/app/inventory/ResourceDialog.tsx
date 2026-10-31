@@ -3,7 +3,7 @@
 import { FormEvent, useEffect, useRef, useState } from 'react';
 import type { Resource } from '../../lib/inventory/types';
 
-export type DialogMode = 'add' | 'edit' | 'allocate' | 'return';
+export type DialogMode = 'add' | 'edit' | 'return';
 export type DialogValues = Record<string, string>;
 
 type Field = {
@@ -42,20 +42,15 @@ const RESOURCE_FIELDS: Field[] = [
 const FIELDS: Record<DialogMode, Field[]> = {
   add: RESOURCE_FIELDS,
   edit: RESOURCE_FIELDS,
-  allocate: [
-    { name: 'quantity', label: 'Quantity to allocate', type: 'number', min: 1 },
-    { name: 'party', label: 'Team or project', type: 'text' },
-  ],
   return: [
     { name: 'quantity', label: 'Quantity returned', type: 'number', min: 1 },
-    { name: 'party', label: 'Returned by (team or project)', type: 'text' },
+    { name: 'party', label: 'Returned by (team)', type: 'text', error: 'Enter the team that returned the resources.' },
   ],
 };
 
 const TITLES: Record<DialogMode, string> = {
   add: 'Add resource',
   edit: 'Edit resource details',
-  allocate: 'Allocate resource',
   return: 'Record returned resources',
 };
 
@@ -122,11 +117,9 @@ export default function ResourceDialog({ mode, resource, onClose, onSubmit }: Pr
   }
 
   const hint =
-    resource && mode === 'allocate'
-      ? `${resource.available} available`
-      : resource && mode === 'return'
-        ? `${resource.available} of ${resource.total} currently available`
-        : '';
+    resource && mode === 'return'
+      ? `${resource.available} of ${resource.total} currently available`
+      : '';
 
   return (
     <dialog

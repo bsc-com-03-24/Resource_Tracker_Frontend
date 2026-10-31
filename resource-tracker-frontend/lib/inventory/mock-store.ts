@@ -154,16 +154,6 @@ export async function mockEdit(id: string, input: ResourceInput, user: SessionUs
   return { ...res };
 }
 
-export async function mockAllocate(id: string, input: MovementInput, user: SessionUser): Promise<Resource> {
-  await wait();
-  require(user, 'allocate');
-  const res = find(user, id);
-  if (input.quantity > res.available) throw new Error(`Only ${res.available} available.`);
-  res.available -= input.quantity;
-  record(res, 'Allocated', input, user);
-  return { ...res };
-}
-
 export async function mockReturn(id: string, input: MovementInput, user: SessionUser): Promise<Resource> {
   await wait();
   require(user, 'recordReturn');
