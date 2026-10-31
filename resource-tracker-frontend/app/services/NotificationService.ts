@@ -1,61 +1,61 @@
-import type { Notification } from "@/types/notification";
 
-const API_URL = process.env.NEXT_PUBLIC_API_URL;
+import type { Notification } from "../types/notification";
 
-function getApiUrl(): string {
-  if (!API_URL) {
-    throw new Error(
-      "NEXT_PUBLIC_API_URL is not configured. Add it to .env.local."
-    );
-  }
+let mockNotifications: Notification[] = [
+  {
+    id: 1,
+    title: "Low stock alert",
+    message: "Printer paper is running low in Storage Room A.",
+    isRead: false,
+    createdAt: new Date().toISOString(),
+  },
+  {
+    id: 2,
+    title: "Booking approved",
+    message: "Your request for the conference room was approved.",
+    isRead: false,
+    createdAt: new Date().toISOString(),
+  },
+  {
+    id: 3,
+    title: "Maintenance complete",
+    message: "The projector in Room 4 has been repaired.",
+    isRead: true,
+    createdAt: new Date().toISOString(),
+  },
+  {
+    id: 4,
+    title: "New resource added",
+    message: "A new printer has been added to the office.",
+    isRead: false,
+    createdAt: new Date().toISOString(),
+  },
+ {
+    id: 5,
+    title: "Resource request denied",
+    message: "Your request for the 3D printer was denied.",
+    isRead: true,
+    createdAt: new Date().toISOString(),
+ },
+];
 
-  return API_URL.replace(/\/+$/, "");
-}
-
-async function request<T>(
-  path: string,
-  options: RequestInit = {}
-): Promise<T> {
-  const response = await fetch(`${getApiUrl()}${path}`, {
-    ...options,
-    headers: {
-      Accept: "application/json",
-      ...options.headers,
-    },
-    cache: "no-store",
-  });
-
-  if (!response.ok) {
-    const message = await response.text();
-
-    throw new Error(
-      message || `Request failed with status ${response.status}`
-    );
-  }
-
-  if (response.status === 204) {
-    return undefined as T;
-  }
-
-  return response.json() as Promise<T>;
-}
+const delay = (ms = 300) => new Promise((r) => setTimeout(r, ms));
 
 export const notificationService = {
-  getAll(): Promise<Notification[]> {
-    return request<Notification[]>("/notifications");
+  async getAll(): Promise<Notification[]> {
+    await delay();
+    return mockNotifications.map((n) => ({ ...n }));
   },
 
-  markAsRead(id: Notification["id"]): Promise<void> {
-    return request<void>(
-      `/notifications/${encodeURIComponent(String(id))}/read`,
-      { method: "PATCH" }
+  async markAsRead(id: Notification["id"]): Promise<void> {
+    await delay();
+    mockNotifications = mockNotifications.map((n) =>
+      n.id === id ? { ...n, isRead: true } : n
     );
   },
 
-  delete(id: Notification["id"]): Promise<void> {
-    return request<void>(
-      `/notifications/${encodeURIComponent(String(id))}`,
-      { method: "DELETE" }
-    );
+  async delete(id: Notification["id"]): Promise<void> {
+    await delay();
+    mockNotifications = mockNotifications.filter((n) => n.id !== id);
   },
 };

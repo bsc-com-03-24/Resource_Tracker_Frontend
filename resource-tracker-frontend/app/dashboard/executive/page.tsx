@@ -1,3 +1,4 @@
+import { profile } from "console";
 import { DashboardShell } from "../_components/DashboardShell";
 import {
   MetricCard,
@@ -36,10 +37,12 @@ export default function ExecutiveDashboard() {
       userName="Test Managing Director"
       context="Managing Director · Organization"
       navigation={[
+        { label: "profile", href: "profile", icon: "profile" },
         { label: "Dashboard", href: "#overview", icon: "home" },
         { label: "Requests", href: "/requests", icon: "requests" },
         { label: "Inventory", href: "/inventory", icon: "resources" },
         { label: "Notifications", href: "/Notifications", icon: "activity" },
+        { label: "Settings", href: "/Settings", icon: "settings" },
       ]}
     >
       <div id="overview">

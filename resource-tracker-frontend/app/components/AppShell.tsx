@@ -37,17 +37,17 @@ type NavItem = { label: string; href: string; icon: IconName };
 // Pages that do not exist yet simply show the "Page not available" screen
 // (app/not-found.tsx). When a teammate builds one at that route, the link works.
 
-function navItems(dashboardHref: string): NavItem[] {
+function navItems(dashboardHref: string, requestsHref: string): NavItem[] {
   return [
+    { label: 'Profile', href: '/profile', icon: 'user' },
     { label: 'Dashboard', href: dashboardHref, icon: 'home' },
-    { label: 'Requests', href: '/requests', icon: 'list' },
+    { label: 'Requests', href: requestsHref, icon: 'list' },
     { label: 'Inventory', href: '/inventory', icon: 'box' },
     { label: 'Notifications', href: '/Notifications', icon: 'bell' },
     { label: 'Audit Trail', href: '/app/audit-trail', icon: 'shield' },
+    { label: 'Settings', href: '/settings', icon: 'sliders' },
   ];
 }
-
-
 
 const initials = (name: string) =>
   name.split(' ').filter(Boolean).slice(0, 2).map((w) => w[0]?.toUpperCase()).join('');
@@ -58,7 +58,16 @@ export default function AppShell({ children }: { children: ReactNode }) {
   const { user } = useCurrentUser();
   const [open, setOpen] = useState(false);
 
-  const items = navItems(user ? dashboardFor(user.role) : '/');
+const requestsHref = user
+  ? {
+      team_lead: '/requests',
+      line_manager: '/requests',
+      department_manager: '/requests',
+      managing_director: '/requests',
+    }[user.role]
+  : '/login';
+
+const items = navItems( user ? dashboardFor(user.role) : '/',requestsHref,);
 
   async function logout() {
     try {

@@ -1,8 +1,9 @@
 :root {
   --topbar-h: 56px;
-  --sidebar-w: 232px;
+  --sidebar-w: 248px;
   --content-max: 1120px;
-  --gutter: 24px;
+  --gutter: 32px;
+  --page-x: 48px;
 }
 
 * { box-sizing: border-box; }
@@ -72,12 +73,12 @@ body {
 /* ---------- Sidebar ---------- */
 .sidebar {
   position: fixed; top: var(--topbar-h); bottom: 0; left: 0; z-index: 20;
-  width: var(--sidebar-w); padding: 16px 12px; overflow-y: auto;
+  width: var(--sidebar-w); padding: 24px 16px; overflow-y: auto;
   background: white; border-right: 1px solid gainsboro;
 }
 .sidebar ul { list-style: none; margin: 0; padding: 0; display: grid; gap: 2px; }
 .sidebar a {
-  display: block; padding: 9px 12px; border-radius: 8px;
+  display: block; padding: 11px 14px; border-radius: 8px;
   color: dimgray; text-decoration: none; font-weight: 500;
 }
 .sidebar a:hover { background: whitesmoke; color: black; }
@@ -89,7 +90,7 @@ body {
 .content__inner {
   max-width: var(--content-max);
   margin: 0 auto;
-  padding: 32px var(--gutter) 48px;
+  padding: 56px var(--page-x) 80px;
 }
 
 .coming-soon { padding: 48px 0; }
@@ -98,7 +99,7 @@ body {
 
 /* ---------- Phones: sidebar becomes a drawer ---------- */
 @media (max-width: 800px) {
-  :root { --gutter: 16px; }
+  :root { --gutter: 16px; --page-x: 20px; }
   .topbar__menu { display: inline-grid; }
   .profile__name { display: none; }
 
@@ -116,7 +117,7 @@ body {
   }
 
   .content { padding-left: 0; }
-  .content__inner { padding-top: 24px; }
+  .content__inner { padding-top: 32px; }
 }
 
 @media (prefers-reduced-motion: reduce) {

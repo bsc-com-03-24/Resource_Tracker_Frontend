@@ -2,7 +2,7 @@
 
 import { FormEvent, useState } from 'react';
 import { useRouter, useSearchParams } from 'next/navigation';
-import { login, dashboardFor } from '../../../lib/auth';
+import { login, dashboardFor } from '@/lib/auth';
 import { redirect } from 'next/navigation';
 
 const inputBase =

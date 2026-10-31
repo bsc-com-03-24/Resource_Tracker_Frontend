@@ -63,7 +63,7 @@ export const Input = forwardRef<HTMLInputElement, InputProps>(function Input(
           ref={ref}
           id={inputId}
           aria-invalid={!!error || undefined}
-          className={cn(controlClasses(!!error), "h-14", trailing && "pr-20", className)}
+          className={cn(controlClasses(!!error), "h-14", trailing ? "pr-20" : undefined, className)}
           {...props}
         />
         {trailing && (
