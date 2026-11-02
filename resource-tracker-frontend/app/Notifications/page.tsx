@@ -1,19 +1,11 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import type { Notification } from "../types/notification";
 import { notificationService } from "../services/NotificationService";
 
 type Filter = "all" | "unread" | "read";
 
-interface PendingDelete {
-  notification: Notification;
-  index: number;
-  timeoutId: ReturnType<typeof setTimeout>;
-}
-
-// How long the user has to undo a delete (in milliseconds).
-const UNDO_WINDOW_MS = 6000;
 export default function NotificationsPage() {
   const [notifications, setNotifications] = useState<Notification[]>([]);
   const [filter, setFilter] = useState<Filter>("all");
@@ -25,36 +17,31 @@ export default function NotificationsPage() {
   const [actionError, setActionError] = useState("");
   const [markingAll, setMarkingAll] = useState(false);
 
-  // The notification that was just deleted and can still be restored.
-  const [pendingDelete, setPendingDelete] = useState<PendingDelete | null>(
-    null
-  );
-  const pendingDeleteRef = useRef<PendingDelete | null>(null);
-
-  function updatePendingDelete(value: PendingDelete | null) {
-    pendingDeleteRef.current = value;
-    setPendingDelete(value);
-  }
-
   const loadNotifications = useCallback(async () => {
-    try {
-      const data = await notificationService.getAll();
-      setNotifications(data);
-      setError("");
-    } catch (err) {
-      setError(
-        err instanceof Error ? err.message : "Unable to load notifications."
-      );
-    } finally {
-      setLoading(false);
-    }
-  }, []);
-
-  const retryLoadingNotifications = useCallback(() => {
-    setLoading(true);
+  try {
+    const data = await notificationService.getAll();
+    setNotifications(data);
     setError("");
-    void loadNotifications();
-  }, [loadNotifications]);
+  } catch (err) {
+    setError(
+      err instanceof Error
+        ? err.message
+        : "Unable to load notifications."
+    );
+  } finally {
+    setLoading(false);
+  }
+    }, []);
+
+    const retryLoadingNotifications = () => {
+      setLoading(true);
+      setError("");
+      void loadNotifications();
+    };
+
+    useEffect(() => {
+      void loadNotifications();
+    }, [loadNotifications]);
 
   useEffect(() => {
     let active = true;
@@ -82,17 +69,6 @@ export default function NotificationsPage() {
     void fetchNotifications();
     return () => {
       active = false;
-    };
-  }, []);
-
-  // If the user leaves the page while an undo is pending, finish the delete.
-  useEffect(() => {
-    return () => {
-      const pending = pendingDeleteRef.current;
-      if (pending) {
-        clearTimeout(pending.timeoutId);
-        void notificationService.delete(pending.notification.id);
-      }
     };
   }, []);
 
@@ -157,124 +133,59 @@ export default function NotificationsPage() {
     }
   }
 
-  async function markAllAsRead() {
-    if (unreadCount === 0) return;
+  const markAllAsRead = async () => {
+  const previousNotifications = notifications;
 
-    setActionError("");
-    setMarkingAll(true);
+  setMarkingAll(true);
+  setActionError("");
 
-    const previousNotifications = notifications;
-    const previousSelected = selectedNotification;
+  setNotifications((current) =>
+    current.map((notification) => ({
+      ...notification,
+      isRead: true,
+    }))
+  );
 
-    // Update the interface immediately.
-    setNotifications((current) =>
-      current.map((item) => ({ ...item, isRead: true }))
+  try {
+    await notificationService.markAllAsRead();
+  } catch (error) {
+    setNotifications(previousNotifications);
+
+    setActionError(
+      error instanceof Error
+        ? error.message
+        : "Failed to mark all notifications as read."
     );
+  } finally {
+    setMarkingAll(false);
+  }
+  };
 
-    setSelectedNotification((current) =>
-      current ? { ...current, isRead: true } : current
+  async function deleteNotification(id: Notification["id"]) {
+  setActionError("");
+
+  const previousNotifications = notifications;
+
+  setNotifications((current) =>
+    current.filter((notification) => notification.id !== id)
+  );
+
+  if (selectedNotification?.id === id) {
+    setSelectedNotification(null);
+  }
+
+  try {
+    await notificationService.delete(id);
+  } catch (error) {
+    setNotifications(previousNotifications);
+
+    setActionError(
+      error instanceof Error
+        ? error.message
+        : "Could not delete notification."
     );
-
-    try {
-      await Promise.all(
-        notifications
-          .filter((notification) => !notification.isRead)
-          .map((notification) =>
-            notificationService.markAsRead(notification.id)
-          )
-      );
-    } catch (err) {
-      // Restore everything if the update fails.
-      setNotifications(previousNotifications);
-      setSelectedNotification(previousSelected);
-
-      setActionError(
-        err instanceof Error
-          ? `Could not mark all as read: ${err.message}`
-          : "Could not mark all as read."
-      );
-    } finally {
-      setMarkingAll(false);
-    }
   }
-
-  // Permanently deletes a notification after the undo window has passed.
-  async function commitDelete(pending: PendingDelete) {
-    try {
-      await notificationService.delete(pending.notification.id);
-    } catch (err) {
-      // Put the notification back if the delete fails.
-      setNotifications((current) => {
-        const next = [...current];
-        next.splice(Math.min(pending.index, next.length), 0, pending.notification);
-        return next;
-      });
-
-      setActionError(
-        err instanceof Error
-          ? `Could not delete notification: ${err.message}`
-          : "Could not delete notification."
-      );
-    }
-  }
-
-  function deleteNotification(id: Notification["id"]) {
-    setActionError("");
-
-    // Only one undo is available at a time, so finish the previous delete.
-    const previous = pendingDeleteRef.current;
-    if (previous) {
-      clearTimeout(previous.timeoutId);
-      updatePendingDelete(null);
-      void commitDelete(previous);
-    }
-
-    const index = notifications.findIndex((item) => item.id === id);
-    if (index === -1) return;
-
-    const notification = notifications[index];
-
-    // Remove it from the list immediately.
-    setNotifications((current) => current.filter((item) => item.id !== id));
-
-    if (selectedNotification?.id === id) {
-      setSelectedNotification(null);
-    }
-
-    const timeoutId = setTimeout(() => {
-      const pending = pendingDeleteRef.current;
-      if (pending && pending.notification.id === id) {
-        updatePendingDelete(null);
-        void commitDelete(pending);
-      }
-    }, UNDO_WINDOW_MS);
-
-    updatePendingDelete({ notification, index, timeoutId });
-  }
-
-  function undoDelete() {
-    const pending = pendingDeleteRef.current;
-    if (!pending) return;
-
-    clearTimeout(pending.timeoutId);
-    updatePendingDelete(null);
-
-    // Put the notification back in its original position.
-    setNotifications((current) => {
-      const next = [...current];
-      next.splice(Math.min(pending.index, next.length), 0, pending.notification);
-      return next;
-    });
-  }
-
-  function dismissUndo() {
-    const pending = pendingDeleteRef.current;
-    if (!pending) return;
-
-    clearTimeout(pending.timeoutId);
-    updatePendingDelete(null);
-    void commitDelete(pending);
-  }
+}
 
   function formatDate(date: string) {
     const parsedDate = new Date(date);
@@ -454,12 +365,13 @@ export default function NotificationsPage() {
 
                   <button
                     type="button"
-                    onClick={() => deleteNotification(notification.id)}
+                    onClick={() => void deleteNotification(notification.id)}
                     aria-label={`Delete ${notification.title}`}
                     className="self-start rounded-lg border border-red-200 px-3 py-2 text-sm font-medium text-red-600 transition hover:bg-red-50 sm:self-center"
                   >
                     Delete
                   </button>
+
                 </li>
               ))}
             </ul>
@@ -526,37 +438,6 @@ export default function NotificationsPage() {
                 </button>
               </div>
             </section>
-          </div>
-        )}
-
-        {pendingDelete && (
-          <div
-            role="status"
-            aria-live="polite"
-            className="fixed inset-x-4 bottom-6 z-50 mx-auto flex max-w-md items-center justify-between gap-4 rounded-xl bg-slate-900 px-4 py-3 text-sm text-white shadow-lg"
-          >
-            <p className="min-w-0 flex-1 truncate">
-              Deleted &ldquo;{pendingDelete.notification.title}&rdquo;
-            </p>
-
-            <div className="flex shrink-0 items-center gap-1">
-              <button
-                type="button"
-                onClick={undoDelete}
-                className="rounded-lg px-3 py-1 font-semibold text-blue-300 hover:bg-slate-800"
-              >
-                Undo
-              </button>
-
-              <button
-                type="button"
-                onClick={dismissUndo}
-                aria-label="Dismiss"
-                className="rounded-lg px-2 py-1 text-lg text-slate-400 hover:bg-slate-800"
-              >
-                &times;
-              </button>
-            </div>
           </div>
         )}
       </div>

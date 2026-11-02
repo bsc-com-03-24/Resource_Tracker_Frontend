@@ -1,6 +1,6 @@
+
 export type Role =
   | 'team_lead'
-  | 'line_manager'
   | 'department_manager'
   | 'managing_director';
 
@@ -16,7 +16,6 @@ export type LoginResult =
 
 const roles: Role[] = [
   'team_lead',
-  'line_manager',
   'department_manager',
   'managing_director',
 ];
@@ -32,43 +31,47 @@ function isUser(value: unknown): value is User {
   );
 }
 
-// Base URL of the backend API, set in .env.local (e.g. http://localhost:8000).
-const API_URL = process.env.NEXT_PUBLIC_API_URL ?? '';
-
 export async function login(
   username: string,
   password: string
 ): Promise<LoginResult> {
   try {
-    const res = await fetch(`${API_URL}/api/auth/login`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      credentials: 'include',
-      body: JSON.stringify({ username, password }),
-    });
+      const res = await fetch('/api/auth/login', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        credentials: 'include',
+        body: JSON.stringify({ username, password }),
+      });
+
+    const data: unknown = await res.json().catch(() => null);
 
     if (res.status === 401) {
       return { ok: false, message: 'Incorrect username or password.' };
     }
+
     if (!res.ok) {
-      return { ok: false, message: 'Something went wrong on our side. Try again.' };
+      const message =
+        typeof data === 'object' && data !== null && 'message' in data
+          ? String(data.message)
+          : `Login failed (${res.status})`;
+
+      return { ok: false, message };
     }
 
-    const data: unknown = await res.json();
     if (
-      typeof data !== 'object' ||
-      data === null ||
-      !('user' in data) ||
-      !isUser(data.user)
+      typeof data === 'object' &&
+      data !== null &&
+      'user' in data &&
+      isUser(data.user)
     ) {
-      return { ok: false, message: 'The server returned an invalid account.' };
+      return { ok: true, user: data.user };
     }
 
-    return { ok: true, user: data.user };
+    return { ok: false, message: 'Invalid user information returned.' };
   } catch {
     return {
       ok: false,
-      message: "Can't reach the server. Check your connection and try again.",
+      message: 'Unable to connect. Please try again.',
     };
   }
 }
@@ -76,9 +79,9 @@ export async function login(
 export function dashboardFor(role: Role): string {
   const routes: Record<Role, string> = {
     team_lead: '/dashboard/team-lead',
-    line_manager: '/dashboard/line-manager',
     department_manager: '/dashboard/department',
     managing_director: '/dashboard/executive',
   };
+
   return routes[role];
 }
