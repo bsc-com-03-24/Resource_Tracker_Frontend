@@ -1,1 +1,75 @@
-@import "./styles/tokens.css";
+@import "tailwindcss";
+
+/* Makes dark: classes respond to the .dark class */
+@custom-variant dark (&:where(.dark, .dark *));
+
+:root {
+  /* base */
+  --background: 241 241 238;
+  --foreground: 31 42 38;
+  --surface: 255 253 249;
+  --surface-variant: 245 245 243;
+
+  /* brand */
+  --primary: 31 42 38;
+  --primary-foreground: 255 255 255;
+  --secondary: 241 245 249;
+  --secondary-foreground: 15 23 42;
+  --accent: 31 42 38;
+  --accent-foreground: 255 255 255;
+  --highlight: 181 105 74;
+  --avatar: 220 227 220;
+  --danger: 220 38 38;
+
+  /* neutral */
+  --border: 227 225 218;
+  --muted: 248 250 252;
+  --muted-foreground: 74 79 87;
+}
+
+.dark {
+  --background: 10 10 10;
+  --foreground: 237 237 237;
+  --surface: 20 20 20;
+  --surface-variant: 28 28 28;
+  --primary: 96 165 250;
+  --primary-foreground: 15 23 42;
+  --secondary: 30 41 59;
+  --secondary-foreground: 248 250 252;
+  --accent: 237 237 237;
+  --accent-foreground: 10 10 10;
+  --highlight: 214 140 110;
+  --avatar: 40 52 47;
+  --danger: 248 113 113;
+  --border: 51 65 85;
+  --muted: 30 41 59;
+  --muted-foreground: 160 166 175;
+}
+
+@theme inline {
+  --color-background: rgb(var(--background));
+  --color-foreground: rgb(var(--foreground));
+  --color-surface: rgb(var(--surface));
+  --color-surface-variant: rgb(var(--surface-variant));
+  --color-primary: rgb(var(--primary));
+  --color-primary-foreground: rgb(var(--primary-foreground));
+  --color-secondary: rgb(var(--secondary));
+  --color-secondary-foreground: rgb(var(--secondary-foreground));
+  --color-accent: rgb(var(--accent));
+  --color-accent-foreground: rgb(var(--accent-foreground));
+  --color-highlight: rgb(var(--highlight));
+  --color-avatar: rgb(var(--avatar));
+  --color-danger: rgb(var(--danger));
+  --color-border: rgb(var(--border));
+  --color-muted: rgb(var(--muted));
+  --color-muted-foreground: rgb(var(--muted-foreground));
+
+  --font-sans: var(--font-geist-sans);
+  --font-mono: var(--font-geist-mono);
+}
+
+body {
+  background: rgb(var(--background));
+  color: rgb(var(--foreground));
+  font-family: Arial, Helvetica, sans-serif;
+}
