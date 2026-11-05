@@ -15,7 +15,10 @@ interface Props {
 export default function Sidebar({ role, open, onClose }: Props) {
   const pathname = usePathname();
   const items = role ? NAV[role] : [];
-
+  console.log('SIDEBAR DEBUG:', {
+  role,
+  links: items.map((item) => item.label),
+  });
   return (
     <>
       <div

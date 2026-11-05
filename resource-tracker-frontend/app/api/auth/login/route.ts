@@ -3,10 +3,12 @@ import { NextRequest, NextResponse } from 'next/server';
 const API_URL = process.env.NEXT_PUBLIC_API_URL;
 
 const roleMap: Record<string, string> = {
+  ADMIN: 'admin',
   TEAM_LEAD: 'team_lead',
   DEPARTMENT_MANAGER: 'department_manager',
   MANAGING_DIRECTOR: 'managing_director',
 
+  admin: 'admin',
   team_lead: 'team_lead',
   department_manager: 'department_manager',
   managing_director: 'managing_director',

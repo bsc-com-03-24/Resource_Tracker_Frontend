@@ -6,12 +6,12 @@ const API_URL = process.env.NEXT_PUBLIC_API_URL;
 
 const roleMap: Record<
   string,
-  'team_lead' | 'department_manager' | 'managing_director'
+  'admin' | 'team_lead' | 'department_manager' | 'managing_director'
 > = {
+  ADMIN: 'admin',
   TEAM_LEAD: 'team_lead',
   DEPARTMENT_MANAGER: 'department_manager',
   MANAGING_DIRECTOR: 'managing_director',
-  ADMIN:  'managing_director',
 };
 
 export async function GET() {

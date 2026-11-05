@@ -1,5 +1,6 @@
 
 export type Role =
+  | 'admin'
   | 'team_lead'
   | 'department_manager'
   | 'managing_director';
@@ -15,6 +16,7 @@ export type LoginResult =
   | { ok: false; message: string };
 
 const roles: Role[] = [
+  'admin',
   'team_lead',
   'department_manager',
   'managing_director',
@@ -24,10 +26,12 @@ function isUser(value: unknown): value is User {
   if (typeof value !== 'object' || value === null) return false;
 
   const user = value as Record<string, unknown>;
+
   return (
     typeof user.id === 'number' &&
     typeof user.name === 'string' &&
-    roles.some((role) => role === user.role)
+    typeof user.role === 'string' &&
+    roles.includes(user.role as Role)
   );
 }
 
@@ -36,12 +40,12 @@ export async function login(
   password: string
 ): Promise<LoginResult> {
   try {
-      const res = await fetch('/api/auth/login', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        credentials: 'include',
-        body: JSON.stringify({ username, password }),
-      });
+    const res = await fetch('/api/auth/login', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      credentials: 'include',
+      body: JSON.stringify({ username, password }),
+    });
 
     const data: unknown = await res.json().catch(() => null);
 
@@ -78,6 +82,7 @@ export async function login(
 
 export function dashboardFor(role: Role): string {
   const routes: Record<Role, string> = {
+    admin: '/dashboard/Admin',
     team_lead: '/dashboard/team-lead',
     department_manager: '/dashboard/department',
     managing_director: '/dashboard/executive',

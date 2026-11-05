@@ -3,7 +3,6 @@
 import { FormEvent, useState } from 'react';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { login, dashboardFor } from '@/lib/auth';
-import { redirect } from 'next/navigation';
 
 const inputBase =
   'mt-1 block w-full rounded-md border bg-white px-3 py-2 text-base text-stone-900 ' +

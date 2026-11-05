@@ -2,17 +2,17 @@
 export interface AuditEntry {
   id: number;
   occurredAt: string;
-  actorId: number;
+  actorId: number | null;
   actorRole: string;
   action: string;
   itemType: string;
   itemId: string;
-  previousState: string;
-  newState: string;
-  comment: string;
-  ipAddress: string;
-  userAgent: string;
-  changedFields: string;
+  previousState: string | null;
+  newState: string | null;
+  comment: string | null;
+  ipAddress: string | null;
+  userAgent: string | null;
+  changedFields: string | null;
   correlationId: string;
 }
 

@@ -44,7 +44,7 @@ function navItems(dashboardHref: string, requestsHref: string): NavItem[] {
     { label: 'Requests', href: requestsHref, icon: 'list' },
     { label: 'Inventory', href: '/inventory', icon: 'box' },
     { label: 'Notifications', href: '/Notifications', icon: 'bell' },
-    { label: 'Audit Trail', href: '/app/audit-trail', icon: 'shield' },
+    { label: 'Audit Trail', href: '/audit-trail', icon: 'shield' },
     { label: 'Settings', href: '/settings', icon: 'sliders' },
   ];
 }
@@ -61,9 +61,9 @@ export default function AppShell({ children }: { children: ReactNode }) {
 const requestsHref = user
   ? {
       team_lead: '/team-lead/requests',
-      line_manager: '/line-manager/requests',
       department_manager: '/department-manager/requests',
       managing_director: '/managing-director/requests',
+      admin: '/admin/requests',
     }[user.role]
   : '/login';
 

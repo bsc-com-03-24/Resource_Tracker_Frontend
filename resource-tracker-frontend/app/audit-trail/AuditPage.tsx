@@ -4,7 +4,29 @@
 import { useEffect, useState } from "react";
 import Link from "next/link";
 import { getAuditEntries } from "@/lib/audit/api";
-import type { AuditEntry, AuditPageResponse } from "@/types/audit";
+
+type AuditEntry = {
+  id: string | number;
+  occurredAt: string;
+  actorId: string | number | null;
+  actorRole: string;
+  action: string;
+  itemType: string | null;
+  itemId: string | number | null;
+  comment: string | null;
+  changedFields: string | null;
+  previousState: string | null;
+  newState: string | null;
+};
+
+type AuditPageResponse = {
+  content: AuditEntry[];
+  totalElements: number;
+  totalPages: number;
+  number: number;
+  first: boolean;
+  last: boolean;
+};
 
 const inputbase =
   "mt-1 w-full rounded-md border border-stone-300 bg-white px-3 py-2 text-base text-stone-900 placeholder:text-stone-400 focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-teal-700";

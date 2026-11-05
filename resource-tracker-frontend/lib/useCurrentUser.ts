@@ -9,11 +9,12 @@ import type { Role, User } from './auth';
 export type SessionUser = User & { department?: string };
 
 const API_URL = process.env.NEXT_PUBLIC_API_URL ?? '';
-const ROLES: Role[] = ['team_lead', 'department_manager', 'managing_director'];
+const ROLES: Role[] = ['admin', 'team_lead', 'department_manager', 'managing_director'];
 const isRole = (v: string): v is Role => (ROLES as string[]).includes(v);
 
 export function demoUser(role: Role): SessionUser {
   const names: Record<Role, string> = {
+    admin:'admin',
     team_lead: 'Team Lead',
     department_manager: 'Department Manager',
     managing_director: 'Managing Director',
