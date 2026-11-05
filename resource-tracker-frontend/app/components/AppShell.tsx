@@ -3,8 +3,8 @@
 import { useState, type ReactNode } from 'react';
 import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
-import { dashboardFor } from '../../lib/auth';
-import { ROLE_LABELS } from '../../lib/inventory/permissions';
+import { dashboardFor, ROLE_LABELS } from '../../lib/auth';
+import { inventoryRole, inventoryRoleLabel } from '../../lib/inventory/permissions';
 import { useCurrentUser } from '../../lib/useCurrentUser';
 
 type IconName = 'home' | 'list' | 'history' | 'box' | 'bell' | 'shield' | 'user' | 'sliders' | 'logout' | 'menu';
@@ -34,6 +34,15 @@ function Icon({ name }: { name: IconName }) {
 
 type NavItem = { label: string; href: string; icon: IconName };
 
+function inventoryPath(role: Parameters<typeof inventoryRole>[0]): string {
+  const inventoryRoleName = inventoryRole(role);
+  return inventoryRoleName === 'team_lead'
+    ? '/inventory/team-lead'
+    : inventoryRoleName === 'department_manager'
+      ? '/inventory/department-manager'
+      : '/inventory/managing-director';
+}
+
 // Pages that do not exist yet simply show the "Page not available" screen
 // (app/not-found.tsx). When a teammate builds one at that route, the link works.
 function navItems(dashboardHref: string): NavItem[] {
@@ -57,8 +66,12 @@ export default function AppShell({ children }: { children: ReactNode }) {
   const pathname = usePathname();
   const { user } = useCurrentUser();
   const [open, setOpen] = useState(false);
+  const inInventory = pathname === '/inventory' || pathname.startsWith('/inventory/');
 
-  const items = navItems(user ? dashboardFor(user.role) : '/');
+  const items = navItems(user ? dashboardFor(user.role) : '/').map((item) =>
+    item.label === 'Inventory' && user ? { ...item, href: inventoryPath(user.role) } : item
+  );
+  const roleLabel = user ? (inInventory ? inventoryRoleLabel(user.role) : ROLE_LABELS[user.role]) : '';
 
   async function logout() {
     try {
@@ -98,7 +111,7 @@ export default function AppShell({ children }: { children: ReactNode }) {
           </span>
           <div className="min-w-0">
             <p className="truncate text-sm font-semibold">{user?.name ?? 'Loading...'}</p>
-            <p className="truncate text-xs text-white/70">{user ? ROLE_LABELS[user.role] : ''}</p>
+            <p className="truncate text-xs text-white/70">{roleLabel}</p>
           </div>
         </div>
 
@@ -147,7 +160,7 @@ export default function AppShell({ children }: { children: ReactNode }) {
               <Icon name="menu" />
             </button>
             <p className="text-sm text-[#5f6b66]">
-              {user ? `${ROLE_LABELS[user.role]}${user.department ? ` \u00b7 ${user.department}` : ''}` : ''}
+              {user ? `${roleLabel}${user.department ? ` \u00b7 ${user.department}` : ''}` : ''}
             </p>
           </div>
 
