@@ -104,7 +104,7 @@ const requestsHref = user
   }
 
   return (
-    <div className="flex min-h-screen bg-[#f1f0ec] text-[#1f3d36]">
+    <div className="flex min-h-screen overflow-x-auto bg-[#f1f0ec] text-[#1f3d36]">
       {open && (
         <button
           type="button"
@@ -164,7 +164,9 @@ const requestsHref = user
         </button>
       </aside>
 
-      <div className="min-w-0 flex-1">
+      <div
+        className={`min-w-0 flex-1 transition-[margin] duration-300 ${open ? 'ml-64 lg:ml-0' : ''}`}
+      >
         <header className="flex items-center justify-between gap-3 border-b border-[#e3e0d8] bg-[#fdfcf8] px-5 py-3">
           <div className="flex items-center gap-3">
             <button
