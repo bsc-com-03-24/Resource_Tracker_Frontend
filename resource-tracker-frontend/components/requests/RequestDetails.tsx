@@ -1,25 +1,66 @@
 "use client";
 
-import { useState } from "react";
-import { ResourceRequest } from "@/types/request";
+import { ReactNode, useState } from "react";
+import {
+  CANCELLABLE_STATUSES,
+  EDITABLE_STATUSES,
+  RequestStatus,
+  ResourceRequest,
+} from "@/types/request";
 import StatusBadge from "./StatusBadge";
 
 interface Props {
   request: ResourceRequest;
-  onEdit: () => void;
-  onCancelRequest: () => void;
-  onRespond: (message: string) => Promise<void>;
+  /** Team Lead actions. Leave out to hide the button. */
+  onEdit?: () => void;
+  onCancelRequest?: () => void;
+  onRespond?: (message: string) => Promise<void>;
+  /** Extra actions shown at the bottom (e.g. Line Manager review buttons). */
+  footer?: ReactNode;
 }
 
-export default function RequestDetails({ request: r, onEdit, onCancelRequest, onRespond }: Props) {
+const STATUS_HELP: Record<RequestStatus, string> = {
+  pending: "Waiting for a Line Manager to start the review.",
+  under_review: "A Line Manager is reviewing this request. It can't be edited right now.",
+  approved: "This request was approved and the resource was assigned to the requesting team.",
+  rejected: "This request was rejected. You can edit it and resubmit.",
+  queried: "The reviewer has a question. Reply below, then edit and resubmit.",
+  cancelled: "This request was cancelled.",
+  fulfilled: "This request has been fulfilled.",
+};
+
+const BANNER: Record<RequestStatus, string> = {
+  pending: "bg-yellow-50 text-yellow-800",
+  under_review: "bg-purple-50 text-purple-800",
+  approved: "bg-green-50 text-green-800",
+  rejected: "bg-red-50 text-red-800",
+  queried: "bg-blue-50 text-blue-800",
+  cancelled: "bg-gray-100 text-gray-700",
+  fulfilled: "bg-teal-50 text-teal-800",
+};
+
+export default function RequestDetails({
+  request: r,
+  onEdit,
+  onCancelRequest,
+  onRespond,
+  footer,
+}: Props) {
   const [reply, setReply] = useState("");
   const [replyError, setReplyError] = useState<string | null>(null);
   const [sending, setSending] = useState(false);
 
-  const canEdit = r.status === "queried";
-  const canCancel = r.status === "pending" || r.status === "queried";
+  const canEdit = !!onEdit && EDITABLE_STATUSES.includes(r.status);
+  const canCancel = !!onCancelRequest && CANCELLABLE_STATUSES.includes(r.status);
+  const canReply = !!onRespond && r.status === "queried";
+
+  // Who made the final decision, and when
+  const decision = [...r.history]
+    .reverse()
+    .find((h) => h.action === "Approved" || h.action === "Rejected");
 
   async function sendReply() {
+    if (!onRespond) return;
     if (reply.trim().length < 2) {
       setReplyError("Please type a reply.");
       return;
@@ -38,41 +79,89 @@ export default function RequestDetails({ request: r, onEdit, onCancelRequest, on
 
   const items: [string, string][] = [
     ["Request ID", r.id],
-    ["Manufacturer's label", r.manufacturerLabel],
-    ["Batch number", r.batchNumber],
+    ["Resource", `${r.itemDescription} (${r.resourceId})`],
+    ["Manufacturer", r.manufacturer],
     ["Vendor", r.vendor],
-    ["Department", r.department],
+    ["Quantity", String(r.quantity)],
+    ["Required by", r.requiredDate],
     ["Project", r.project],
     ["Requesting team", r.team],
+    ["Department", r.department],
+    ["Justification", r.justification],
+    ["Fulfilment preference", r.fulfilmentPreference],
     ["Requester", r.requester],
     ["Assigned approver", r.assignedApprover],
-    ["Priority", r.priority],
-    ["Quantity", String(r.quantity)],
-    ["Unit price", r.price.toLocaleString()],
-    ["Total cost", (r.price * r.quantity).toLocaleString()],
+    ["Priority", r.priority ?? "Not set yet"],
+    ["Request date", r.date],
     ["Submitted", new Date(r.createdAt).toLocaleString()],
   ];
 
   return (
-    <div className="space-y-5 rounded-lg border bg-white p-5 shadow-sm">
+    <div className="space-y-8 rounded-xl border bg-white p-6 shadow-sm border-white sm:p-10">
       <div className="flex items-start justify-between gap-2">
         <h2 className="text-lg font-semibold">{r.itemDescription}</h2>
         <StatusBadge status={r.status} />
+      </div>
+
+      {/* Status banner: what the status means and who decided */}
+      <div className={`rounded-md p-3 text-sm ${BANNER[r.status]}`}>
+        <p>{STATUS_HELP[r.status]}</p>
+        {decision && (r.status === "approved" || r.status === "rejected") && (
+          <p className="mt-1 text-xs">
+            {decision.action} by {decision.by} on {new Date(decision.at).toLocaleString()}
+          </p>
+        )}
+      </div>
+
+      {r.status === "rejected" && r.rejectionReason && (
+        <div className="rounded-md bg-red-50 p-3 text-sm text-red-800">
+          <p className="font-medium">Reason for rejection</p>
+          <p>{r.rejectionReason}</p>
+        </div>
+      )}
+
+      <div>
+        <p className="text-sm text-gray-500">Description</p>
+        <p className="mt-1 text-sm">{r.description}</p>
       </div>
 
       <dl className="grid grid-cols-2 gap-3 text-sm">
         {items.map(([label, value]) => (
           <div key={label}>
             <dt className="text-gray-500">{label}</dt>
-            <dd className={label === "Priority" ? "capitalize" : ""}>{value}</dd>
+            <dd className={label === "Priority" && r.priority ? "capitalize" : ""}>{value}</dd>
           </div>
         ))}
       </dl>
 
-      {r.status === "rejected" && r.rejectionReason && (
-        <div className="rounded-md bg-red-50 p-3 text-sm text-red-800">
-          <p className="font-medium">Rejection reason</p>
-          <p>{r.rejectionReason}</p>
+      {r.assignment && (
+        <div className="rounded-md bg-green-50 p-4 text-sm text-green-900">
+          <p className="font-medium">Resource assigned</p>
+          <p>
+            {r.assignment.quantity} x {r.itemDescription} assigned to {r.assignment.team} (
+            {r.assignment.department})
+          </p>
+          <p className="text-xs">
+            By {r.assignment.assignedBy} on {new Date(r.assignment.assignedAt).toLocaleString()}
+          </p>
+        </div>
+      )}
+
+      {r.resourceReturn && (
+        <div className="rounded-md bg-gray-50 p-3 text-sm">
+          <p className="font-medium">Resource return</p>
+          <p>
+            {r.resourceReturn.quantityReturned} of {r.quantity} returned · condition:{" "}
+            {r.resourceReturn.condition}
+          </p>
+          {r.resourceReturn.remarks && <p className="text-gray-600">{r.resourceReturn.remarks}</p>}
+          <p className="text-xs text-gray-500">
+            {r.resourceReturn.confirmedAt
+              ? `Confirmed by ${r.resourceReturn.confirmedBy} on ${new Date(
+                  r.resourceReturn.confirmedAt
+                ).toLocaleString()}`
+              : "Waiting for the Line Manager to confirm."}
+          </p>
         </div>
       )}
 
@@ -99,20 +188,20 @@ export default function RequestDetails({ request: r, onEdit, onCancelRequest, on
           </ul>
         )}
 
-        {r.status === "queried" && (
+        {canReply && (
           <div className="mt-3 space-y-2">
             <textarea
               rows={3}
               placeholder="Reply to the manager's query..."
               value={reply}
               onChange={(e) => setReply(e.target.value)}
-              className="w-full rounded-md border px-3 py-2 text-sm"
+              className="w-full rounded-md border px-3 py-2 text-sm border-white shadow-sm"
             />
             {replyError && <p className="text-xs text-red-600">{replyError}</p>}
             <button
               onClick={sendReply}
               disabled={sending}
-              className="rounded-md bg-blue-600 px-4 py-2 text-sm text-white hover:bg-blue-700 disabled:opacity-50"
+              className="rounded-md bg-teal-950 px-4 py-2 text-sm text-white hover:bg-teal-900 disabled:opacity-50"
             >
               {sending ? "Sending..." : "Send reply"}
             </button>
@@ -138,17 +227,25 @@ export default function RequestDetails({ request: r, onEdit, onCancelRequest, on
       {(canEdit || canCancel) && (
         <div className="flex gap-2">
           {canEdit && (
-            <button onClick={onEdit} className="rounded-md border px-4 py-2 text-sm">
+            <button
+              onClick={onEdit}
+              className="rounded-md border px-4 py-2 text-sm border-white shadow-sm"
+            >
               Edit and resubmit
             </button>
           )}
           {canCancel && (
-            <button onClick={onCancelRequest} className="rounded-md border border-red-300 px-4 py-2 text-sm text-red-700">
+            <button
+              onClick={onCancelRequest}
+              className="rounded-md border border-red-300 px-4 py-2 text-sm text-red-700"
+            >
               Cancel request
             </button>
           )}
         </div>
       )}
+
+      {footer}
     </div>
   );
 }

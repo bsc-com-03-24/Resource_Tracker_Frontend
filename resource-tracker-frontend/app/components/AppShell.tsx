@@ -4,7 +4,7 @@ import { useState, type ReactNode } from 'react';
 import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
 import { dashboardFor, ROLE_LABELS } from '../../lib/auth';
-import { inventoryRole, inventoryRoleLabel } from '../../lib/inventory/permissions';
+import { inventoryRole } from '../../lib/inventory/permissions';
 import { useCurrentUser } from '../../lib/useCurrentUser';
 
 type IconName = 'home' | 'list' | 'history' | 'box' | 'bell' | 'shield' | 'user' | 'sliders' | 'logout' | 'menu';
@@ -45,17 +45,27 @@ function inventoryPath(role: Parameters<typeof inventoryRole>[0]): string {
 
 // Pages that do not exist yet simply show the "Page not available" screen
 // (app/not-found.tsx). When a teammate builds one at that route, the link works.
-function navItems(dashboardHref: string): NavItem[] {
-  return [
-    { label: 'Dashboard', href: dashboardHref, icon: 'home' },
-    { label: 'Review Requests', href: '/requests/review', icon: 'list' },
-    { label: 'Request History', href: '/requests/history', icon: 'history' },
-    { label: 'Inventory', href: '/inventory', icon: 'box' },
-    { label: 'Notifications', href: '/notifications', icon: 'bell' },
-    { label: 'Audit Trail', href: '/audit-trail', icon: 'shield' },
-    { label: 'My Profile', href: '/profile', icon: 'user' },
-    { label: 'Settings', href: '/settings', icon: 'sliders' },
+function navItems(dashboardHref: string,requestsHref: string,role?: string): NavItem[] {
+  const items: NavItem[] = [
+    { label: "Profile", href: "/profile", icon: "user" },
+    { label: "Dashboard", href: dashboardHref, icon: "home" },
+    { label: "Requests", href: requestsHref, icon: "list" },
+    { label: "Inventory", href: "/inventory", icon: "box" },
+    { label: "Notifications", href: "/Notifications", icon: "bell" },
+    { label: "Audit Trail", href: "/app/audit-trail", icon: "shield" },
+    { label: "Settings", href: "/settings", icon: "sliders" },
+    { label: "Teams", href: "/teams", icon: "user" },
   ];
+
+  if (role === "managing_director") {
+    items.push({
+      label: "Departments",
+      href: "/departments",
+      icon: "box",
+    });
+  }
+
+  return items;
 }
 
 const initials = (name: string) =>
@@ -67,11 +77,19 @@ export default function AppShell({ children }: { children: ReactNode }) {
   const { user } = useCurrentUser();
   const [open, setOpen] = useState(false);
   const inInventory = pathname === '/inventory' || pathname.startsWith('/inventory/');
+  const roleLabel = user ? ROLE_LABELS[user.role] : '';
 
-  const items = navItems(user ? dashboardFor(user.role) : '/').map((item) =>
-    item.label === 'Inventory' && user ? { ...item, href: inventoryPath(user.role) } : item
-  );
-  const roleLabel = user ? (inInventory ? inventoryRoleLabel(user.role) : ROLE_LABELS[user.role]) : '';
+  
+const requestsHref = user
+  ? {
+      team_lead: '/requests',
+      line_manager: '/requests',
+      department_manager: '/requests',
+      managing_director: '/requests',
+    }[user.role]
+    : '/login';
+
+  const items = navItems(user ? dashboardFor(user.role) : '/', requestsHref,user?.role);
 
   async function logout() {
     try {
