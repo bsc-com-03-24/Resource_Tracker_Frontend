@@ -73,13 +73,14 @@ export default function AppShell({ children }: { children: ReactNode }) {
   const { user } = useCurrentUser();
   const [open, setOpen] = useState(false);
 
-  const requestsHref = user
-    ? {
-        team_lead: '/team-lead/requests',
-        line_manager: '/line-manager/requests',
-        department_manager: '/department-manager/requests',
-        managing_director: '/managing-director/requests',
-      }[user.role]
+  
+const requestsHref = user
+  ? {
+      team_lead: '/requests',
+      line_manager: '/requests',
+      department_manager: '/requests',
+      managing_director: '/requests',
+    }[user.role]
     : '/login';
 
   const items = navItems(user ? dashboardFor(user.role) : '/', requestsHref, user?.role);
