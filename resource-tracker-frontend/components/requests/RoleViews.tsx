@@ -58,6 +58,15 @@ export function RequestsHome() {
     <Gate>
       {(user) => {
         switch (user.role) {
+          case "member":
+            return (
+              <RequestHistory
+                title="My Requests"
+                description="Your requests and their current status."
+                basePath="/requests"
+                filters="basic"
+              />
+            );
           case "team_lead":
             return (
               <RequestHistory

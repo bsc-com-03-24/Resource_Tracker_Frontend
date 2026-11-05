@@ -46,9 +46,11 @@ function navItems(dashboardHref: string,requestsHref: string,role?: string): Nav
     { label: "Audit Trail", href: "/app/audit-trail", icon: "shield" },
     { label: "Settings", href: "/settings", icon: "sliders" },
     { label: "Teams", href: "/teams", icon: "user" },
+    { label: "User directory", href: "/directory", icon: "user" },
   ];
 
   if (role === "managing_director") {
+    items.push({ label: "User management", href: "/users", icon: "user" });
     items.push({
       label: "Departments",
       href: "/departments",
@@ -74,12 +76,8 @@ export default function AppShell({ children }: { children: ReactNode }) {
       line_manager: '/line-manager/requests',
       department_manager: '/department-manager/requests',
       managing_director: '/managing-director/requests',
-const requestsHref = user
-  ? {
-      team_lead: '/requests',
-      line_manager: '/requests',
-      department_manager: '/requests',
-      managing_director: '/requests',
+      member: '/directory',
+
     }[user.role]
     : '/login';
 
@@ -87,9 +85,9 @@ const requestsHref = user
 
   async function logout() {
     try {
-      await fetch(`${process.env.NEXT_PUBLIC_API_URL ?? ''}/api/auth/logout`, {
+      await fetch('/api/auth/logout', {
         method: 'POST',
-        credentials: 'include',
+        credentials: 'same-origin',
       });
     } catch {
       // Leave the page anyway.
