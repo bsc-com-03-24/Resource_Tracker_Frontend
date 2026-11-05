@@ -36,23 +36,23 @@ type NavItem = { label: string; href: string; icon: IconName };
 
 // Pages that do not exist yet simply show the "Page not available" screen
 // (app/not-found.tsx). When a teammate builds one at that route, the link works.
-function navItems(dashboardHref: string,requestsHref: string,role?: string): NavItem[] {
+function navItems(dashboardHref: string, requestsHref: string, role?: string): NavItem[] {
   const items: NavItem[] = [
-    { label: "Profile", href: "/profile", icon: "user" },
-    { label: "Dashboard", href: dashboardHref, icon: "home" },
-    { label: "Requests", href: requestsHref, icon: "list" },
-    { label: "Inventory", href: "/inventory", icon: "box" },
-    { label: "Notifications", href: "/Notifications", icon: "bell" },
-    { label: "Audit Trail", href: "/app/audit-trail", icon: "shield" },
-    { label: "Settings", href: "/settings", icon: "sliders" },
-    { label: "Teams", href: "/teams", icon: "user" },
+    { label: 'Profile', href: '/profile', icon: 'user' },
+    { label: 'Dashboard', href: dashboardHref, icon: 'home' },
+    { label: 'Requests', href: requestsHref, icon: 'list' },
+    { label: 'Inventory', href: '/inventory', icon: 'box' },
+    { label: 'Notifications', href: '/notifications', icon: 'bell' },
+    { label: 'Audit Trail', href: '/app/audit-trail', icon: 'shield' },
+    { label: 'Settings', href: '/settings', icon: 'sliders' },
+    { label: 'Teams', href: '/teams', icon: 'user' },
   ];
 
-  if (role === "managing_director") {
+  if (role === 'managing_director') {
     items.push({
-      label: "Departments",
-      href: "/departments",
-      icon: "box",
+      label: 'Departments',
+      href: '/departments',
+      icon: 'box',
     });
   }
 
@@ -60,7 +60,12 @@ function navItems(dashboardHref: string,requestsHref: string,role?: string): Nav
 }
 
 const initials = (name: string) =>
-  name.split(' ').filter(Boolean).slice(0, 2).map((w) => w[0]?.toUpperCase()).join('');
+  name
+    .split(' ')
+    .filter(Boolean)
+    .slice(0, 2)
+    .map((w) => w[0]?.toUpperCase())
+    .join('');
 
 export default function AppShell({ children }: { children: ReactNode }) {
   const router = useRouter();
@@ -70,20 +75,14 @@ export default function AppShell({ children }: { children: ReactNode }) {
 
   const requestsHref = user
     ? {
-      team_lead: '/team-lead/requests',
-      line_manager: '/line-manager/requests',
-      department_manager: '/department-manager/requests',
-      managing_director: '/managing-director/requests',
-const requestsHref = user
-  ? {
-      team_lead: '/requests',
-      line_manager: '/requests',
-      department_manager: '/requests',
-      managing_director: '/requests',
-    }[user.role]
+        team_lead: '/team-lead/requests',
+        line_manager: '/line-manager/requests',
+        department_manager: '/department-manager/requests',
+        managing_director: '/managing-director/requests',
+      }[user.role]
     : '/login';
 
-  const items = navItems(user ? dashboardFor(user.role) : '/', requestsHref,user?.role);
+  const items = navItems(user ? dashboardFor(user.role) : '/', requestsHref, user?.role);
 
   async function logout() {
     try {

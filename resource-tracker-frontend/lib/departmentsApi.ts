@@ -2,299 +2,111 @@ import { departments, users } from "./mock-data";
 import { getTeams, removeMember, assignMember } from "./teamsApi";
 import type { Department, User } from "./types";
 
-export type CreateDepartmentInput = {
-    name: string;
-    managerId: string;
-};
-
+export type CreateDepartmentInput = { id: string; name: string; managerId: string };
 export type UpdateDepartmentInput = Partial<CreateDepartmentInput>;
 
-function copyDepartment(department: Department): Department {
-    return {
-        ...department,
-        teamIds: [...department.teamIds],
-    };
-}
+const copyDepartment = (d: Department): Department => ({ ...d, teamIds: [...d.teamIds] });
 
-function validateDepartmentDetails(
-    input: CreateDepartmentInput
-): CreateDepartmentInput {
+function validate(input: CreateDepartmentInput): CreateDepartmentInput {
     const name = input.name.trim();
-
-    if (!name) {
-        throw new Error("Department name is required.");
-    }
-
-    if (name.length > 80) {
-        throw new Error("Department name cannot exceed 80 characters.");
-    }
-
-    const manager = users.find(
-        (user) =>
-            user.id === input.managerId &&
-            user.role === "department_manager"
-    );
-
-    if (!manager) {
-        throw new Error("Please select a valid department manager.");
-    }
-
-    return {
-        name,
-        managerId: input.managerId,
-    };
+    if (!name) throw new Error("Department name is required.");
+    if (name.length > 80) throw new Error("Department name cannot exceed 80 characters.");
+    const manager = users.find((u) => u.id === input.managerId && u.role === "department_manager");
+    if (!manager) throw new Error("Please select a valid department manager.");
+    const id = input.id.trim();
+    if (!id) throw new Error("Department ID is required.");
+    if (!/^[A-Za-z0-9_-]+$/.test(id)) throw new Error("Department ID can only contain letters, numbers, hyphens and underscores.");
+    return { id, name, managerId: input.managerId };
 }
 
-function checkDuplicateName(
-    name: string,
-    excludeDepartmentId?: string
-): void {
-    const duplicate = departments.some(
-        (department) =>
-            department.id !== excludeDepartmentId &&
-            department.name.toLowerCase() === name.toLowerCase()
-    );
-
-    if (duplicate) {
+function checkDuplicate(name: string, excludeId?: string) {
+    if (departments.some((d) => d.id !== excludeId && d.name.toLowerCase() === name.toLowerCase()))
         throw new Error("A department with this name already exists.");
-    }
 }
 
-// GET DEPARTMENTS
+function syncTeamIds() {
+    departments.forEach((d) => { d.teamIds = getTeams(d.id).map((t) => t.id); });
+}
+
 export function getDepartments(): Department[] {
+    syncTeamIds();
     return departments.map(copyDepartment);
 }
 
-// GET PEOPLE IN A DEPARTMENT
-export function getDepartmentUsers(
-    departmentId: string
-): User[] {
-    return users
-        .filter((user) => user.departmentId === departmentId)
-        .map((user) => ({ ...user }));
+export function getDepartmentUsers(departmentId: string): User[] {
+    return users.filter((u) => u.departmentId === departmentId).map((u) => ({ ...u }));
 }
 
-// GET PEOPLE WHO CAN BE ASSIGNED
-export function getAssignableUsers(
-    departmentId: string
-): User[] {
-    return users
-        .filter((user) => {
-            if (user.departmentId === departmentId) {
-                return false;
-            }
-
-            // Do not move a team lead away from their team.
-            const isTeamLead = getTeams().some(
-                (team) =>
-                    team.leadId === user.id &&
-                    team.departmentId === user.departmentId
-            );
-
-            // Do not move a manager away from a department they manage.
-            const managesAnotherDepartment = departments.some(
-                (department) =>
-                    department.id !== departmentId &&
-                    department.managerId === user.id
-            );
-
-            return !isTeamLead && !managesAnotherDepartment;
-        })
-        .map((user) => ({ ...user }));
+export function getAssignableUsers(departmentId: string): User[] {
+    return users.filter((u) => {
+        if (u.departmentId === departmentId) return false;
+        const isLead = getTeams(u.departmentId).some((t) => t.leadId === u.id);
+        const managesOther = departments.some((d) => d.id !== departmentId && d.managerId === u.id);
+        return !isLead && !managesOther;
+    }).map((u) => ({ ...u }));
 }
 
-// CREATE DEPARTMENT
-export function createDepartment(
-    input: CreateDepartmentInput
-): Department {
-    const details = validateDepartmentDetails(input);
-
-    checkDuplicateName(details.name);
-
-    let id = `dept-${Date.now()}`;
-
-    while (departments.some((department) => department.id === id)) {
-        id = `${id}-new`;
-    }
-
-    const newDepartment: Department = {
-        id,
-        name: details.name,
-        managerId: details.managerId,
-        teamIds: [],
-    };
-
-    departments.push(newDepartment);
-
-    return copyDepartment(newDepartment);
+export function createDepartment(input: CreateDepartmentInput): Department {
+    const details = validate(input);
+    checkDuplicate(details.name);
+    if (departments.some((d) => d.id.toLowerCase() === details.id.toLowerCase()))
+        throw new Error("A department with this ID already exists.");
+    const created: Department = { id: details.id, name: details.name, managerId: details.managerId, teamIds: [] };
+    departments.push(created);
+    return copyDepartment(created);
 }
 
-// UPDATE DEPARTMENT
-export function updateDepartment(
-    departmentId: string,
-    input: UpdateDepartmentInput
-): Department {
-    const existing = departments.find(
-        (department) => department.id === departmentId
-    );
-
-    if (!existing) {
-        throw new Error("Department not found.");
-    }
-
-    const details = validateDepartmentDetails({
-        name: input.name ?? existing.name,
-        managerId: input.managerId ?? existing.managerId,
-    });
-
-    checkDuplicateName(details.name, departmentId);
-
+export function updateDepartment(departmentId: string, input: UpdateDepartmentInput): Department {
+    const existing = departments.find((d) => d.id === departmentId);
+    if (!existing) throw new Error("Department not found.");
+    const details = validate({ id: existing.id, name: input.name ?? existing.name, managerId: input.managerId ?? existing.managerId });
+    checkDuplicate(details.name, departmentId);
+    const otherManaged = departments.some((d) => d.id !== departmentId && d.managerId === details.managerId);
+    if (otherManaged) throw new Error("This manager is already managing another department.");
     existing.name = details.name;
     existing.managerId = details.managerId;
-
     return copyDepartment(existing);
 }
 
-// DELETE DEPARTMENT
 export function deleteDepartment(departmentId: string): void {
-    const index = departments.findIndex(
-        (department) => department.id === departmentId
-    );
-
-    if (index === -1) {
-        throw new Error("Department not found.");
-    }
-
-    const departmentTeams = getTeams(departmentId);
-
-    if (departmentTeams.length > 0) {
-        throw new Error(
-            "This department still has teams. Delete or move its teams before deleting the department."
-        );
-    }
-
-    const departmentUsers = users.filter(
-        (user) => user.departmentId === departmentId
-    );
-
-    if (departmentUsers.length > 0) {
-        throw new Error(
-            "This department still has people assigned to it. Reassign them before deleting the department."
-        );
-    }
-
+    const index = departments.findIndex((d) => d.id === departmentId);
+    if (index < 0) throw new Error("Department not found.");
+    if (getTeams(departmentId).length) throw new Error("This department still has teams. Delete or move its teams first.");
+    if (users.some((u) => u.departmentId === departmentId))
+        throw new Error("This department still has people assigned to it. Reassign them first.");
     departments.splice(index, 1);
 }
 
-// ASSIGN A PERSON TO A DEPARTMENT
-export function assignUserToDepartment(
-    departmentId: string,
-    userId: string
-): User {
-    const department = departments.find(
-        (item) => item.id === departmentId
-    );
+export function assignUserToDepartment(departmentId: string, userId: string): User {
+    if (!departments.some((d) => d.id === departmentId)) throw new Error("Department not found.");
+    const user = users.find((u) => u.id === userId);
+    if (!user) throw new Error("User not found.");
+    if (user.departmentId === departmentId) return { ...user };
 
-    if (!department) {
-        throw new Error("Department not found.");
-    }
+    if (departments.some((d) => d.id !== departmentId && d.managerId === userId))
+        throw new Error("This person manages another department. Change that department's manager first.");
 
-    const user = users.find((item) => item.id === userId);
+    const oldTeam = getTeams(user.departmentId).find((t) => t.memberIds.includes(userId) || t.leadId === userId);
+    if (oldTeam?.leadId === userId)
+        throw new Error("Assign another team lead before moving this person.");
 
-    if (!user) {
-        throw new Error("User not found.");
-    }
-
-    if (user.departmentId === departmentId) {
-        return { ...user };
-    }
-
-    const managesAnotherDepartment = departments.some(
-        (item) =>
-            item.id !== departmentId &&
-            item.managerId === userId
-    );
-
-    if (managesAnotherDepartment) {
-        throw new Error(
-            "This person manages another department. Change that department's manager first."
-        );
-    }
-
-    const oldTeam = getTeams(user.departmentId).find(
-        (team) =>
-            team.memberIds.includes(userId) ||
-            team.leadId === userId
-    );
-
-    if (oldTeam?.leadId === userId) {
-        throw new Error(
-            "Assign another team lead before moving this person."
-        );
-    }
-
-    const targetTeams = getTeams(departmentId);
-    const targetTeam = targetTeams[0];
-
-    // Remove the person from their old team before changing departments.
-    if (oldTeam) {
-        removeMember(oldTeam.id, userId);
-    }
-
+    if (oldTeam) removeMember(oldTeam.id, userId);
     user.departmentId = departmentId;
-    user.teamId = targetTeam?.id ?? "";
-
-    // If the destination department has a team, add the person to it.
-    if (targetTeam) {
-        assignMember(targetTeam.id, userId);
-    }
-
+    user.teamId = "";
     return { ...user };
 }
 
-// REMOVE A PERSON FROM A DEPARTMENT
-export function removeUserFromDepartment(
-    departmentId: string,
-    userId: string
-): User {
-    const department = departments.find(
-        (item) => item.id === departmentId
-    );
+export function removeUserFromDepartment(departmentId: string, userId: string): User {
+    const department = departments.find((d) => d.id === departmentId);
+    if (!department) throw new Error("Department not found.");
+    const user = users.find((u) => u.id === userId);
+    if (!user || user.departmentId !== departmentId) throw new Error("This person does not belong to the department.");
+    if (department.managerId === userId) throw new Error("Assign a different department manager before removing this person.");
 
-    if (!department) {
-        throw new Error("Department not found.");
-    }
-
-    const user = users.find((item) => item.id === userId);
-
-    if (!user || user.departmentId !== departmentId) {
-        throw new Error("This person does not belong to the department.");
-    }
-
-    if (department.managerId === userId) {
-        throw new Error(
-            "Assign a different department manager before removing this person."
-        );
-    }
-
-    const oldTeam = getTeams(departmentId).find(
-        (team) =>
-            team.memberIds.includes(userId) ||
-            team.leadId === userId
-    );
-
-    if (oldTeam?.leadId === userId) {
-        throw new Error(
-            "Assign another team lead before removing this person."
-        );
-    }
-
-    if (oldTeam) {
-        removeMember(oldTeam.id, userId);
-    }
-
+    const team = getTeams(departmentId).find((t) => t.memberIds.includes(userId) || t.leadId === userId);
+    if (team?.leadId === userId) throw new Error("Assign another team lead before removing this person.");
+    if (team) removeMember(team.id, userId);
     user.departmentId = "";
     user.teamId = "";
-
     return { ...user };
 }

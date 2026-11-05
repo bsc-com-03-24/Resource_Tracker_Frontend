@@ -2,10 +2,10 @@
 
 "use client";
 
-import { useMemo, useState, type FormEvent } from "react";
+import { useState, type FormEvent } from "react";
 import { useCurrentUser } from "../../lib/useCurrentUser";
 import { departments, users } from "../../lib/mock-data";
-import type { Role, Team } from "../../lib/types";
+import type { Team } from "../../lib/types";
 import {
   assignMember,
   createTeam,
@@ -20,9 +20,9 @@ type CurrentUserInfo = {
   id?: string | number;
   name?: string;
   email?: string;
-  role: Role;
   department?: string;
   departmentId?: string;
+  role?: string;
 };
 
 const firstDepartmentId = departments[0]?.id ?? "";
@@ -38,6 +38,8 @@ const emptyForm: TeamInput = {
 export default function TeamsPage() {
   const { user } = useCurrentUser();
   const currentUser = user as unknown as CurrentUserInfo | null;
+  // Every logged-in user is allowed to manage teams.
+  const canManageTeams = true;
 
   const [allTeams, setAllTeams] = useState<Team[]>(() => getTeams());
   const [form, setForm] = useState<TeamInput>(emptyForm);
@@ -48,43 +50,10 @@ export default function TeamsPage() {
   const [message, setMessage] = useState("");
   const [error, setError] = useState("");
 
-  const isDirector = currentUser?.role === "managing_director";
-
-  const matchingMockUser = useMemo(() => {
-    if (!currentUser) return undefined;
-
-    return users.find(
-      (mockUser) =>
-        (currentUser.id !== undefined &&
-          mockUser.id === String(currentUser.id)) ||
-        (currentUser.email &&
-          mockUser.email.toLowerCase() === currentUser.email.toLowerCase()) ||
-        (!!currentUser.name &&
-          mockUser.name.toLowerCase() === currentUser.name.toLowerCase())
-    );
-  }, [currentUser]);
-
-  const departmentId =
-    currentUser?.departmentId ??
-    departments.find(
-      (department) =>
-        department.name.toLowerCase() ===
-        currentUser?.department?.toLowerCase()
-    )?.id ??
-    matchingMockUser?.departmentId;
-
-  const visibleTeams = isDirector
-    ? allTeams
-    : departmentId
-      ? allTeams.filter((team) => team.departmentId === departmentId)
-      : [];
+  const visibleTeams = allTeams;
 
   const departmentUsers = users.filter(
     (person) => person.departmentId === form.departmentId
-  );
-
-  const selectedTeam = allTeams.find(
-    (team) => team.id === managingMembersId
   );
 
   function refreshTeams() {
@@ -104,6 +73,7 @@ export default function TeamsPage() {
   }
 
   function startCreate() {
+    if (!canManageTeams) return;
     setError("");
     setMessage("");
     setForm({
@@ -118,6 +88,7 @@ export default function TeamsPage() {
   }
 
   function startEdit(team: Team) {
+    if (!canManageTeams) return;
     setError("");
     setMessage("");
     setForm({
@@ -132,13 +103,9 @@ export default function TeamsPage() {
 
   function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
+    if (!canManageTeams) return;
     setError("");
     setMessage("");
-
-    if (!isDirector) {
-      setError("You do not have permission to manage teams.");
-      return;
-    }
 
     try {
       if (editingId) {
@@ -159,8 +126,7 @@ export default function TeamsPage() {
   }
 
   function handleDelete(team: Team) {
-    if (!isDirector) return;
-
+    if (!canManageTeams) return;
     const confirmed = window.confirm(
       `Are you sure you want to delete the "${team.name}" team?`
     );
@@ -185,8 +151,7 @@ export default function TeamsPage() {
   }
 
   function toggleMember(team: Team, userId: string, checked: boolean) {
-    if (!isDirector) return;
-
+    if (!canManageTeams) return;
     try {
       if (checked) {
         assignMember(team.id, userId);
@@ -230,7 +195,7 @@ export default function TeamsPage() {
             </p>
           </div>
 
-          {isDirector && (
+          {canManageTeams && (
             <button
               type="button"
               onClick={startCreate}
@@ -259,18 +224,7 @@ export default function TeamsPage() {
           </div>
         )}
 
-        {!isDirector && !departmentId && (
-          <section className="rounded-xl border border-[#e3e0d8] bg-white p-5">
-            <h2 className="font-semibold">Department unavailable</h2>
-            <p className="mt-2 text-sm text-[#5f6b66]">
-              Your account is not linked to a department in the current
-              user data, so teams cannot be filtered safely. Check that your
-              logged-in account is matched to a department.
-            </p>
-          </section>
-        )}
-
-        {showForm && isDirector && (
+        {canManageTeams && showForm && (
           <section className="rounded-2xl border border-[#e3e0d8] bg-white p-5 shadow-sm sm:p-6">
             <h2 className="text-xl font-bold text-[#1f3d36]">
               {editingId ? "Edit team" : "Create a team"}
@@ -379,7 +333,7 @@ export default function TeamsPage() {
         <section>
           <div className="mb-4 flex items-center justify-between">
             <h2 className="text-lg font-bold text-[#1f3d36]">
-              {isDirector ? "All teams" : "Teams in your department"}
+              "All teams"
             </h2>
             <span className="rounded-full bg-[#dbe5df] px-3 py-1 text-sm font-semibold text-[#1f3d36]">
               {visibleTeams.length}{" "}
@@ -393,9 +347,7 @@ export default function TeamsPage() {
                 No teams to display
               </h3>
               <p className="mt-2 text-sm text-[#5f6b66]">
-                {isDirector
-                  ? "Create a team to get started."
-                  : "There are currently no teams available for your department."}
+                "No teams are available yet. Create a team to get started."
               </p>
             </div>
           ) : (
@@ -484,8 +436,8 @@ export default function TeamsPage() {
                       </div>
                     </div>
 
-                    {isDirector && (
-                      <div className="mt-5 flex flex-wrap gap-2 border-t border-[#eeece6] pt-4">
+                    {canManageTeams && (
+                    <div className="mt-5 flex flex-wrap gap-2 border-t border-[#eeece6] pt-4">
                         <button
                           type="button"
                           onClick={() =>
@@ -513,10 +465,10 @@ export default function TeamsPage() {
                         >
                           Delete
                         </button>
-                      </div>
+                    </div>
                     )}
 
-                    {isDirector && managingMembersId === team.id && (
+                    {canManageTeams && managingMembersId === team.id && (
                       <div className="mt-4 rounded-xl bg-[#f7f7f3] p-4">
                         <h4 className="font-semibold text-[#1f3d36]">
                           Assign members
@@ -574,12 +526,10 @@ export default function TeamsPage() {
           )}
         </section>
 
-        {isDirector && (
-          <p className="text-xs text-[#7a827d]">
+        <p className="text-xs text-[#7a827d]">
             Changes currently use temporary in-memory data. They will reset
             when the application reloads until the backend is connected.
-          </p>
-        )}
+        </p>
       </div>
     </main>
   );
