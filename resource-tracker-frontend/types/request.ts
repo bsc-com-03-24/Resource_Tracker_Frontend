@@ -68,6 +68,41 @@ export interface ResourceAssignment {
 
 export type ReturnCondition = "good" | "fair" | "damaged";
 
+export type ResourceSource = "internal" | "external";
+
+export interface InternalRequestPayload {
+  teamId: number;
+  projectId: number;
+  vendorId: number | null;
+  justification: string;
+  requiredDate: string;
+  lineItems: Array<{
+    resourceId: number;
+    quantity: number;
+  }>;
+}
+
+export interface ExternalRequestPayload {
+  teamId: number;
+  projectId: number;
+  vendorId: number | null;
+  justification: string;
+  requiredDate: string;
+  lineItems: Array<{
+    resourceId: null;
+    description: string;
+    manufacturer: string;
+    unitPrice: number;
+    quantity: number;
+    category: string;
+    batchNumber: string | null;
+    unitOfMeasure: string;
+    fulfillmentPreference: "EXTERNAL";
+  }>;
+}
+
+export type RequestPayload = InternalRequestPayload | ExternalRequestPayload;
+
 // Resource return workflow: Team Lead submits, Line Manager confirms
 export interface ResourceReturn {
   quantityReturned: number;
@@ -93,6 +128,12 @@ export interface ResourceRequest {
   justification: Justification;
   quantity: number;
   resourceId: string;
+  resourceSource: ResourceSource;
+  payload?: RequestPayload;
+  unitPrice?: number;
+  category?: string;
+  batchNumber?: string | null;
+  unitOfMeasure?: string;
   manufacturer: string;
   vendorId: string;
   vendor: string;
@@ -124,6 +165,12 @@ export type RequestInput = Pick<
   | "justification"
   | "quantity"
   | "resourceId"
+  | "resourceSource"
+  | "payload"
+  | "unitPrice"
+  | "category"
+  | "batchNumber"
+  | "unitOfMeasure"
   | "manufacturer"
   | "vendorId"
   | "vendor"

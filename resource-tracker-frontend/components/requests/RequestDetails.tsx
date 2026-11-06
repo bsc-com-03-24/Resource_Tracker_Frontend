@@ -79,7 +79,8 @@ export default function RequestDetails({
 
   const items: [string, string][] = [
     ["Request ID", r.id],
-    ["Resource", `${r.itemDescription} (${r.resourceId})`],
+    ["Resource", `${r.itemDescription}${r.resourceId ? ` (${r.resourceId})` : ""}`],
+    ["Resource type", r.resourceSource === "external" ? "External" : "Internal"],
     ["Manufacturer", r.manufacturer],
     ["Vendor", r.vendor],
     ["Quantity", String(r.quantity)],
@@ -158,8 +159,8 @@ export default function RequestDetails({
           <p className="text-xs text-gray-500">
             {r.resourceReturn.confirmedAt
               ? `Confirmed by ${r.resourceReturn.confirmedBy} on ${new Date(
-                  r.resourceReturn.confirmedAt
-                ).toLocaleString()}`
+                r.resourceReturn.confirmedAt
+              ).toLocaleString()}`
               : "Waiting for the Line Manager to confirm."}
           </p>
         </div>

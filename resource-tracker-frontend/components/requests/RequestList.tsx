@@ -41,7 +41,7 @@ export default function RequestList({
               <StatusBadge status={r.status} />
             </div>
             <p className="mt-2 text-sm text-gray-500">
-              {r.id} · {r.department} · {r.project}
+              {r.id} · {r.department} · {r.project} · {r.resourceSource === "external" ? "External" : "Internal"}
             </p>
             <p className="mt-1 text-sm text-gray-500">
               Qty {r.quantity} · {r.team} · {new Date(r.createdAt).toLocaleDateString()}
