@@ -295,7 +295,7 @@ export default function RequestForm({
             hint={selected ? `${selected.available} available in stock` : "The resource you need."}
           >
             <select {...fieldProps("resourceId")} onChange={(e) => pickResource(e.target.value)}>
-              <option value="">Select a resource</option>
+              <option value="" disabled hidden>Select a resource</option>
               {resources.map((r) => (
                 <option key={r.id} value={r.id} disabled={r.available < 1 && r.id !== values.resourceId}>
                   {r.name} ({r.available < 1 ? "out of stock" : `${r.available} available`})
@@ -310,14 +310,14 @@ export default function RequestForm({
 
           <Field label="Manufacturer" htmlFor="manufacturer" error={errors.manufacturer} hint="Filled from the resource.">
             <select {...fieldProps("manufacturer")} disabled={!selected}>
-              <option value="">Select a resource first</option>
+              <option value="" disabled hidden>Select a resource first</option>
               {selected && <option value={selected.manufacturer}>{selected.manufacturer}</option>}
             </select>
           </Field>
 
           <Field label="Vendor" htmlFor="vendorId" error={errors.vendorId}>
             <select {...fieldProps("vendorId")}>
-              <option value="">Select a vendor</option>
+              <option value="" disabled hidden>Select a vendor</option>
               {refs.vendors.map((v) => (
                 <option key={v.id} value={v.id}>
                   {v.name}
@@ -333,7 +333,7 @@ export default function RequestForm({
             hint={selected ? `Up to ${maxQuantity}, the amount in stock.` : undefined}
           >
             <select {...fieldProps("quantity")} disabled={!selected}>
-              <option value="">{selected ? "Select a quantity" : "Select a resource first"}</option>
+              <option value="" disabled hidden>{selected ? "Select a quantity" : "Select a resource first"}</option>
               {Array.from({ length: maxQuantity }, (_, i) => i + 1).map((n) => (
                 <option key={n} value={n}>
                   {n}
@@ -348,7 +348,7 @@ export default function RequestForm({
 
           <Field label="Project" htmlFor="projectId" error={errors.projectId}>
             <select {...fieldProps("projectId")}>
-              <option value="">Select a project</option>
+              <option value="" disabled hidden>Select a project</option>
               {refs.projects.map((p) => (
                 <option key={p.id} value={p.id}>
                   {p.name}
@@ -359,7 +359,7 @@ export default function RequestForm({
 
           <Field label="Team" htmlFor="teamId" error={errors.teamId}>
             <select {...fieldProps("teamId")}>
-              <option value="">Select a team</option>
+              <option value="" disabled hidden>Select a team</option>
               {refs.teams.map((t) => (
                 <option key={t.id} value={t.id}>
                   {t.name}
@@ -370,7 +370,7 @@ export default function RequestForm({
 
           <Field label="Justification" htmlFor="justification" error={errors.justification}>
             <select {...fieldProps("justification")}>
-              <option value="">Select a justification</option>
+              <option value="" disabled hidden>Select a justification</option>
               {JUSTIFICATIONS.map((j) => (
                 <option key={j} value={j}>
                   {j}
@@ -381,7 +381,7 @@ export default function RequestForm({
 
           <Field label="Fulfilment Preference" htmlFor="fulfilmentPreference" error={errors.fulfilmentPreference}>
             <select {...fieldProps("fulfilmentPreference")}>
-              <option value="">Select a preference</option>
+              <option value="" disabled hidden>Select a preference</option>
               {FULFILMENT_PREFERENCES.map((f) => (
                 <option key={f} value={f}>
                   {f}
