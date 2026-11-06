@@ -94,12 +94,12 @@ export default function InventoryView({ expectedRole }: { expectedRole?: Invento
 
   const stats: { label: string; value: number; tone?: 'warn' }[] = data
     ? [
-        { label: 'Resources', value: data.summary.resources },
-        { label: 'Low in stock', value: data.lowStockCount, tone: 'warn' },
-        { label: 'Requested', value: data.summary.requested },
-        { label: 'Allocated', value: data.summary.allocated },
-        { label: 'Received', value: data.summary.received },
-      ]
+      { label: 'Resources', value: data.summary.resources },
+      { label: 'Low in stock', value: data.lowStockCount, tone: 'warn' },
+      { label: 'Requested', value: data.summary.requested },
+      { label: 'Allocated', value: data.summary.allocated },
+      { label: 'Received', value: data.summary.received },
+    ]
     : [];
 
   return (
@@ -151,11 +151,14 @@ export default function InventoryView({ expectedRole }: { expectedRole?: Invento
             <button
               type="button"
               disabled={selection.selected.length === 0}
-              className={`absolute right-4 top-2 rounded-lg px-4 py-2.5 text-sm font-medium text-white shadow-sm ${
-                selection.selected.length > 0
-                  ? 'bg-[#1f3d36] hover:bg-[#2a4d45]'
-                  : 'bg-[#1f3d36] opacity-50'
-              }`}
+              onClick={() => {
+                selection.sendToRequest();
+                router.push('/requests/team-lead?fromInventory=1');
+              }}
+              className={`absolute right-4 top-2 rounded-lg px-4 py-2.5 text-sm font-medium text-white shadow-sm ${selection.selected.length > 0
+                ? 'bg-[#1f3d36] hover:bg-[#2a4d45]'
+                : 'bg-[#1f3d36] opacity-50'
+                }`}
             >
               Send selected to request page
             </button>

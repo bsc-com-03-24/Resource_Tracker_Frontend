@@ -31,6 +31,7 @@ const SEED: ResourceRequest[] = [
     justification: "Expansion",
     quantity: 4,
     resourceId: "r3",
+    resourceSource: "internal",
     manufacturer: "HP",
     vendorId: "ven-005",
     vendor: "Computer Mart Ltd",
@@ -60,6 +61,7 @@ const SEED: ResourceRequest[] = [
     justification: "Replacement",
     quantity: 2,
     resourceId: "r4",
+    resourceSource: "internal",
     manufacturer: "TP-Link",
     vendorId: "ven-003",
     vendor: "NetWorks Ltd",
@@ -99,6 +101,7 @@ const SEED: ResourceRequest[] = [
     justification: "New project",
     quantity: 3,
     resourceId: "r7",
+    resourceSource: "internal",
     manufacturer: "Epson",
     vendorId: "ven-004",
     vendor: "OfficeWorld",
@@ -131,6 +134,7 @@ const SEED: ResourceRequest[] = [
     justification: "New project",
     quantity: 2,
     resourceId: "r2",
+    resourceSource: "internal",
     manufacturer: "Belden",
     vendorId: "ven-003",
     vendor: "NetWorks Ltd",
@@ -169,6 +173,7 @@ const SEED: ResourceRequest[] = [
     justification: "New project",
     quantity: 6,
     resourceId: "r12",
+    resourceSource: "internal",
     manufacturer: "Expolinc",
     vendorId: "ven-004",
     vendor: "OfficeWorld",
@@ -205,7 +210,13 @@ function hydrate() {
   hydrated = true;
   try {
     const raw = window.localStorage.getItem(STORAGE_KEY);
-    if (raw) requests = JSON.parse(raw) as ResourceRequest[];
+    if (raw) {
+      const saved = JSON.parse(raw) as ResourceRequest[];
+      requests = saved.map((request) => ({
+        ...request,
+        resourceSource: request.resourceSource ?? (request.resourceId ? "internal" : "external"),
+      }));
+    }
   } catch {
     // ignore unreadable storage and keep the seed data
   }

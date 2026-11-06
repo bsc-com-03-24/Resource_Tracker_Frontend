@@ -93,6 +93,12 @@ export interface ResourceRequest {
   justification: Justification;
   quantity: number;
   resourceId: string;
+  resourceSource: ResourceSource;
+  payload?: RequestPayload;
+  unitPrice?: number;
+  category?: string;
+  batchNumber?: string | null;
+  unitOfMeasure?: string;
   manufacturer: string;
   vendorId: string;
   vendor: string;
@@ -121,6 +127,12 @@ export type RequestInput = Pick<
   | "justification"
   | "quantity"
   | "resourceId"
+  | "resourceSource"
+  | "payload"
+  | "unitPrice"
+  | "category"
+  | "batchNumber"
+  | "unitOfMeasure"
   | "manufacturer"
   | "vendorId"
   | "vendor"

@@ -79,7 +79,8 @@ export default function RequestDetails({
 
   const items: [string, string][] = [
     ["Request ID", r.id],
-    ["Resource", `${r.itemDescription} (${r.resourceId})`],
+    ["Resource", `${r.itemDescription}${r.resourceId ? ` (${r.resourceId})` : ""}`],
+    ["Resource type", r.resourceSource === "external" ? "External" : "Internal"],
     ["Manufacturer", r.manufacturer],
     ["Vendor", r.vendor],
     ["Quantity", String(r.quantity)],

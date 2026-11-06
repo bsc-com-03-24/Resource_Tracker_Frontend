@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from 'react';
 import Link from 'next/link';
+import { useRouter } from 'next/navigation';
 import { fetchResource } from '../../../lib/inventory/api';
 import { formatDayTime, isLowStock } from '../../../lib/inventory/format';
 import { inventoryRole, PERMISSIONS, inventoryRoleLabel } from '../../../lib/inventory/permissions';
@@ -15,6 +16,7 @@ type Result = { key: string; data?: ResourceWithHistory; error?: string };
 const MOVEMENTS: MovementType[] = ['Requested', 'Allocated', 'Received'];
 
 export default function ResourceDetail({ id }: { id: string }) {
+  const router = useRouter();
   const { user, loading: userLoading } = useCurrentUser();
   const [reload, setReload] = useState(0);
   const [notice, setNotice] = useState('');
@@ -139,11 +141,14 @@ export default function ResourceDetail({ id }: { id: string }) {
                 <button
                   type="button"
                   disabled={selection.selected.length === 0}
-                  className={`absolute right-5 top-3 rounded-lg px-4 py-2.5 text-sm font-medium text-white shadow-sm ${
-                    selection.selected.length > 0
-                      ? 'bg-[#1f3d36] hover:bg-[#2a4d45]'
-                      : 'bg-[#1f3d36] opacity-50'
-                  }`}
+                  onClick={() => {
+                    selection.sendToRequest();
+                    router.push('/requests/team-lead?fromInventory=1');
+                  }}
+                  className={`absolute right-5 top-3 rounded-lg px-4 py-2.5 text-sm font-medium text-white shadow-sm ${selection.selected.length > 0
+                    ? 'bg-[#1f3d36] hover:bg-[#2a4d45]'
+                    : 'bg-[#1f3d36] opacity-50'
+                    }`}
                 >
                   Send selected to request page
                 </button>
