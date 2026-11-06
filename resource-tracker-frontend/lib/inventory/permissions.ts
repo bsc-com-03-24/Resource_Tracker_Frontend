@@ -18,14 +18,19 @@ type Rule = {
 
 // The single place that says who can do what in Inventory.
 // To change a privilege, edit it here. The server must enforce the same rules.
-export const PERMISSIONS: Record<InventoryRole, Rule> = {
+export const PERMISSIONS: Record<Role, Rule> = {
+  member: {
+    actions: ['view', 'search', 'viewHistory'],
+    resourceScope: 'department',
+    historyScope: 'own',
+  },
   team_lead: {
     actions: ['view', 'search', 'viewHistory'],
     resourceScope: 'department',
     historyScope: 'own',
   },
   department_manager: {
-    actions: ['view', 'search', 'viewHistory'],
+    actions: ['view', 'search', 'viewHistory', 'allocate', 'recordReturn'],
     resourceScope: 'department',
     historyScope: 'department',
   },
@@ -43,7 +48,8 @@ export const PERMISSIONS: Record<InventoryRole, Rule> = {
   },
 };
 
-export const ROLE_LABELS: Record<InventoryRole, string> = {
+export const ROLE_LABELS: Record<Role, string> = {
+  member: 'Member',
   team_lead: 'Team Lead',
   department_manager: 'Department Manager',
   managing_director: 'Managing Director',

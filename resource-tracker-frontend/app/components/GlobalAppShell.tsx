@@ -11,7 +11,7 @@ export default function GlobalAppShell({
 }) {
   const pathname = usePathname();
 
-  if (pathname === '/login') {
+  if (pathname === '/login' || pathname === '/password-setup') {
     return <>{children}</>;
   }
 

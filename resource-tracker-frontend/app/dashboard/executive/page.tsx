@@ -97,7 +97,7 @@ export default function ExecutiveDashboard() {
           action={
             <span className="inline-flex items-center gap-2 rounded-lg border border-teal-200 bg-teal-50 px-3 py-2 text-xs font-medium text-teal-900">
               <span className="h-2 w-2 rounded-full bg-teal-700" />
-              Read only · approvals handled by Line Managers
+              Read only · approvals handled by Department Managers
             </span>
           }
         />

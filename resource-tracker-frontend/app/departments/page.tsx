@@ -197,20 +197,20 @@ export default function DepartmentsPage() {
     if (!currentUser) {
         return (
             <main className="p-8">
-                <p className="text-gray-600">Loading departments...</p>
+                <p className="text-muted-foreground">Loading departments...</p>
             </main>
         );
     }
 
     if (!isDirector) {
         return (
-            <main className="min-h-screen bg-gray-50 p-6 md:p-10">
-                <div className="mx-auto max-w-3xl rounded-xl border bg-white p-8">
-                    <h1 className="text-2xl font-bold text-gray-900">
+            <main className="min-h-screen bg-background p-6 text-foreground md:p-10">
+                <div className="mx-auto max-w-3xl rounded-xl border border-border bg-surface p-8">
+                    <h1 className="text-2xl font-bold text-foreground">
                         Departments
                     </h1>
 
-                    <p className="mt-3 text-gray-600">
+                    <p className="mt-3 text-muted-foreground">
                         You do not have permission to manage departments.
                         Only the Managing Director can create, edit, delete,
                         and assign people to departments.
@@ -221,18 +221,18 @@ export default function DepartmentsPage() {
     }
 
     return (
-        <main className="min-h-screen bg-gray-50 p-5 md:p-8">
+        <main className="min-h-screen bg-background p-5 text-foreground md:p-8">
             <div className="mx-auto max-w-7xl">
                 <div className="mb-8">
-                    <p className="text-sm font-medium uppercase tracking-wide text-blue-700">
+                    <p className="text-sm font-medium uppercase tracking-wide text-highlight">
                         Resource Tracker
                     </p>
 
-                    <h1 className="mt-2 text-3xl font-bold text-gray-900">
+                    <h1 className="mt-2 text-3xl font-bold text-foreground">
                         Department Management
                     </h1>
 
-                    <p className="mt-2 text-gray-600">
+                    <p className="mt-2 text-muted-foreground">
                         Create departments, manage department managers,
                         and assign people to departments.
                     </p>
@@ -250,15 +250,15 @@ export default function DepartmentsPage() {
                 {success && (
                     <div
                         role="status"
-                        className="mb-5 rounded-lg border border-green-200 bg-green-50 p-4 text-sm text-green-700"
+                        className="mb-5 rounded-lg border border-emerald-200 bg-emerald-50 p-4 text-sm text-emerald-900"
                     >
                         {success}
                     </div>
                 )}
 
                 {/* CREATE OR EDIT DEPARTMENT */}
-                <section className="mb-8 rounded-xl border border-gray-200 bg-white p-6 shadow-sm">
-                    <h2 className="mb-5 text-xl font-semibold text-gray-900">
+                <section className="mb-8 rounded-xl border border-border bg-surface p-6 shadow-sm">
+                    <h2 className="mb-5 text-xl font-semibold text-foreground">
                         {editingDepartmentId
                             ? "Edit Department"
                             : "Create Department"}
@@ -271,7 +271,7 @@ export default function DepartmentsPage() {
                         <div>
                             <label
                                 htmlFor="departmentName"
-                                className="mb-2 block text-sm font-medium text-gray-700"
+                                className="mb-2 block text-sm font-medium text-foreground"
                             >
                                 Department Name
                             </label>
@@ -286,14 +286,14 @@ export default function DepartmentsPage() {
                                 placeholder="Enter department name"
                                 maxLength={80}
                                 required
-                                className="w-full rounded-lg border border-gray-300 px-3 py-2.5 outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-100"
+                                className="w-full rounded-lg border border-border bg-surface px-3 py-2.5 outline-none focus:border-accent focus:ring-2 focus:ring-accent/20"
                             />
                         </div>
 
                         <div>
                             <label
                                 htmlFor="departmentManager"
-                                className="mb-2 block text-sm font-medium text-gray-700"
+                                className="mb-2 block text-sm font-medium text-foreground"
                             >
                                 Department Manager
                             </label>
@@ -305,7 +305,7 @@ export default function DepartmentsPage() {
                                     setManagerId(event.target.value)
                                 }
                                 required
-                                className="w-full rounded-lg border border-gray-300 bg-white px-3 py-2.5 outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-100"
+                                className="w-full rounded-lg border border-border bg-surface px-3 py-2.5 outline-none focus:border-accent focus:ring-2 focus:ring-accent/20"
                             >
                                 <option value="">Select a manager</option>
 
@@ -320,7 +320,7 @@ export default function DepartmentsPage() {
                         <div className="flex items-end gap-3">
                             <button
                                 type="submit"
-                                className="rounded-lg bg-blue-700 px-5 py-2.5 font-medium text-white hover:bg-blue-800"
+                                className="rounded-lg bg-accent px-5 py-2.5 font-medium text-accent-foreground hover:opacity-90"
                             >
                                 {editingDepartmentId
                                     ? "Save Changes"
@@ -331,7 +331,7 @@ export default function DepartmentsPage() {
                                 <button
                                     type="button"
                                     onClick={resetForm}
-                                    className="rounded-lg border border-gray-300 px-4 py-2.5 font-medium text-gray-700 hover:bg-gray-50"
+                                    className="rounded-lg border border-border px-4 py-2.5 font-medium text-foreground hover:bg-surface-variant"
                                 >
                                     Cancel
                                 </button>
@@ -343,22 +343,22 @@ export default function DepartmentsPage() {
                 {/* DEPARTMENT LIST */}
                 <section>
                     <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
-                        <h2 className="text-xl font-semibold text-gray-900">
+                        <h2 className="text-xl font-semibold text-foreground">
                             All Departments
                         </h2>
 
-                        <span className="rounded-full bg-blue-100 px-3 py-1 text-sm font-medium text-blue-800">
+                        <span className="rounded-full bg-surface-variant px-3 py-1 text-sm font-medium text-foreground">
                             {departments.length} departments
                         </span>
                     </div>
 
                     {departments.length === 0 ? (
-                        <div className="rounded-xl border border-dashed border-gray-300 bg-white p-10 text-center">
-                            <h3 className="font-semibold text-gray-900">
+                        <div className="rounded-xl border border-dashed border-border bg-surface p-10 text-center">
+                            <h3 className="font-semibold text-foreground">
                                 No departments yet
                             </h3>
 
-                            <p className="mt-2 text-sm text-gray-500">
+                            <p className="mt-2 text-sm text-muted-foreground">
                                 Use the form above to create your first department.
                             </p>
                         </div>
@@ -383,15 +383,15 @@ export default function DepartmentsPage() {
                                 return (
                                     <article
                                         key={department.id}
-                                        className="rounded-xl border border-gray-200 bg-white p-6 shadow-sm"
+                                        className="rounded-xl border border-border bg-surface p-6 shadow-sm"
                                     >
                                         <div className="flex flex-wrap items-start justify-between gap-3">
                                             <div>
-                                                <h3 className="text-xl font-semibold text-gray-900">
+                                                <h3 className="text-xl font-semibold text-foreground">
                                                     {department.name}
                                                 </h3>
 
-                                                <p className="mt-1 text-sm text-gray-500">
+                                                <p className="mt-1 text-sm text-muted-foreground">
                                                     ID: {department.id}
                                                 </p>
                                             </div>
@@ -400,7 +400,7 @@ export default function DepartmentsPage() {
                                                 <button
                                                     type="button"
                                                     onClick={() => handleEdit(department)}
-                                                    className="rounded-lg border border-gray-300 px-3 py-2 text-sm font-medium text-gray-700 hover:bg-gray-50"
+                                                    className="rounded-lg border border-border px-3 py-2 text-sm font-medium text-foreground hover:bg-surface-variant"
                                                 >
                                                     Edit
                                                 </button>
@@ -415,37 +415,37 @@ export default function DepartmentsPage() {
                                             </div>
                                         </div>
 
-                                        <div className="mt-5 rounded-lg bg-gray-50 p-4">
-                                            <p className="text-xs font-medium uppercase tracking-wide text-gray-500">
+                                        <div className="mt-5 rounded-lg bg-surface-variant p-4">
+                                            <p className="text-xs font-medium uppercase tracking-wide text-muted-foreground">
                                                 Department Manager
                                             </p>
 
-                                            <p className="mt-1 font-medium text-gray-900">
+                                            <p className="mt-1 font-medium text-foreground">
                                                 {manager?.name ?? "No manager assigned"}
                                             </p>
 
                                             {manager && (
-                                                <p className="mt-1 text-sm text-gray-500">
+                                                <p className="mt-1 text-sm text-muted-foreground">
                                                     {manager.email}
                                                 </p>
                                             )}
                                         </div>
 
                                         <div className="mt-5 grid grid-cols-2 gap-3">
-                                            <div className="rounded-lg border border-gray-200 p-4">
-                                                <p className="text-sm text-gray-500">
+                                            <div className="rounded-lg border border-border p-4">
+                                                <p className="text-sm text-muted-foreground">
                                                     People
                                                 </p>
-                                                <p className="mt-1 text-2xl font-bold text-gray-900">
+                                                <p className="mt-1 text-2xl font-bold text-foreground">
                                                     {members.length}
                                                 </p>
                                             </div>
 
-                                            <div className="rounded-lg border border-gray-200 p-4">
-                                                <p className="text-sm text-gray-500">
+                                            <div className="rounded-lg border border-border p-4">
+                                                <p className="text-sm text-muted-foreground">
                                                     Teams
                                                 </p>
-                                                <p className="mt-1 text-2xl font-bold text-gray-900">
+                                                <p className="mt-1 text-2xl font-bold text-foreground">
                                                     {departmentTeams.length}
                                                 </p>
                                             </div>
@@ -453,7 +453,7 @@ export default function DepartmentsPage() {
 
                                         {/* ASSIGN PEOPLE */}
                                         <div className="mt-6">
-                                            <h4 className="font-semibold text-gray-900">
+                                            <h4 className="font-semibold text-foreground">
                                                 Assign People
                                             </h4>
 
@@ -467,7 +467,7 @@ export default function DepartmentsPage() {
                                                             [department.id]: event.target.value,
                                                         }))
                                                     }
-                                                    className="min-w-0 flex-1 rounded-lg border border-gray-300 bg-white px-3 py-2.5"
+                                                    className="min-w-0 flex-1 rounded-lg border border-border bg-surface px-3 py-2.5"
                                                 >
                                                     <option value="">
                                                         Select a person
@@ -489,14 +489,14 @@ export default function DepartmentsPage() {
                                                         !selectedUsers[department.id] ||
                                                         availableUsers.length === 0
                                                     }
-                                                    className="rounded-lg bg-blue-700 px-4 py-2.5 font-medium text-white hover:bg-blue-800 disabled:cursor-not-allowed disabled:bg-gray-300"
+                                                    className="rounded-lg bg-accent px-4 py-2.5 font-medium text-accent-foreground hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-50"
                                                 >
                                                     Assign
                                                 </button>
                                             </div>
 
                                             {availableUsers.length === 0 && (
-                                                <p className="mt-2 text-sm text-gray-500">
+                                                <p className="mt-2 text-sm text-muted-foreground">
                                                     No eligible people are available to assign.
                                                 </p>
                                             )}
@@ -504,27 +504,27 @@ export default function DepartmentsPage() {
 
                                         {/* CURRENT PEOPLE */}
                                         <div className="mt-6">
-                                            <h4 className="font-semibold text-gray-900">
+                                            <h4 className="font-semibold text-foreground">
                                                 Department Members
                                             </h4>
 
                                             {members.length === 0 ? (
-                                                <p className="mt-3 text-sm text-gray-500">
+                                                <p className="mt-3 text-sm text-muted-foreground">
                                                     No people are currently assigned.
                                                 </p>
                                             ) : (
-                                                <ul className="mt-3 divide-y divide-gray-100">
+                                                <ul className="mt-3 divide-y divide-border">
                                                     {members.map((member) => (
                                                         <li
                                                             key={member.id}
                                                             className="flex items-center justify-between gap-3 py-3"
                                                         >
                                                             <div className="min-w-0">
-                                                                <p className="truncate font-medium text-gray-900">
+                                                                <p className="truncate font-medium text-foreground">
                                                                     {member.name}
                                                                 </p>
 
-                                                                <p className="truncate text-sm text-gray-500">
+                                                                <p className="truncate text-sm text-muted-foreground">
                                                                     {member.title}
                                                                 </p>
                                                             </div>

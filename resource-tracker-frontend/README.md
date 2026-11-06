@@ -20,7 +20,6 @@ This repository contains the frontend of the application.
 ```text
 app/
   (team-lead)/
-  (line-manager)/
   (department-manager)/
   (managing-director)/
   layout.tsx
@@ -68,6 +67,23 @@ npm run dev
 
 Open http://localhost:3000 in your browser.
 
+## Backend API
+
+The frontend uses the Resource Tracker API at `http://localhost:8080` by default.
+The Next.js API routes proxy authenticated requests and keep access and refresh
+tokens in HttpOnly cookies.
+
+The API creates accounts without passwords and emails a single-use setup link;
+password recovery uses an email verification code. The frontend never displays
+or stores a generated password. Deleting a user is implemented as account
+deactivation (`active: false`) because the API does not provide a hard-delete
+endpoint. The API must restrict user creation, role
+changes, deactivation, and setup-email resends to Managing Directors, while
+allowing other signed-in roles to read only the directory fields they need.
+Hiding links in the frontend is not an authorization boundary.
+Password strength and verification-code expiry must also be enforced by the
+API, not only by frontend validation.
+
 
 ## Working on the Project
 
@@ -83,7 +99,6 @@ Planned Pages
 The application will have dashboards and pages for the following roles:
 
 Team Lead
-Line Manager
 Department Manager
 Managing Director
 
