@@ -1,3 +1,4 @@
+
 "use client";
 
 import { useCallback, useEffect, useMemo, useState } from "react";
@@ -18,59 +19,30 @@ export default function NotificationsPage() {
   const [markingAll, setMarkingAll] = useState(false);
 
   const loadNotifications = useCallback(async () => {
-  try {
-    const data = await notificationService.getAll();
-    setNotifications(data);
-    setError("");
-  } catch (err) {
-    setError(
-      err instanceof Error
-        ? err.message
-        : "Unable to load notifications."
-    );
-  } finally {
-    setLoading(false);
-  }
-    }, []);
-
-    const retryLoadingNotifications = () => {
-      setLoading(true);
+    try {
+      const data = await notificationService.getAll();
+      setNotifications(data);
       setError("");
-      void loadNotifications();
-    };
+    } catch (err) {
+      setError(
+        err instanceof Error
+          ? err.message
+          : "Unable to load notifications."
+      );
+    } finally {
+      setLoading(false);
+    }
+  }, []);
 
-    useEffect(() => {
-      void loadNotifications();
-    }, [loadNotifications]);
+  const retryLoadingNotifications = () => {
+    setLoading(true);
+    setError("");
+    void loadNotifications();
+  };
 
   useEffect(() => {
-    let active = true;
-
-    async function fetchNotifications() {
-      try {
-        const data = await notificationService.getAll();
-        if (active) {
-          setNotifications(data);
-          setError("");
-        }
-      } catch (err) {
-        if (active) {
-          setError(
-            err instanceof Error ? err.message : "Unable to load notifications."
-          );
-        }
-      } finally {
-        if (active) {
-          setLoading(false);
-        }
-      }
-    }
-
-    void fetchNotifications();
-    return () => {
-      active = false;
-    };
-  }, []);
+    void loadNotifications();
+  }, [loadNotifications]);
 
   const unreadCount = notifications.filter(
     (notification) => !notification.isRead
@@ -80,14 +52,8 @@ export default function NotificationsPage() {
 
   const filteredNotifications = useMemo(() => {
     return notifications.filter((notification) => {
-      if (filter === "unread") {
-        return !notification.isRead;
-      }
-
-      if (filter === "read") {
-        return notification.isRead;
-      }
-
+      if (filter === "unread") return !notification.isRead;
+      if (filter === "read") return notification.isRead;
       return true;
     });
   }, [notifications, filter]);
@@ -96,11 +62,8 @@ export default function NotificationsPage() {
     setActionError("");
     setSelectedNotification(notification);
 
-    if (notification.isRead) {
-      return;
-    }
+    if (notification.isRead) return;
 
-    // Update the interface immediately.
     setNotifications((current) =>
       current.map((item) =>
         item.id === notification.id ? { ...item, isRead: true } : item
@@ -112,7 +75,6 @@ export default function NotificationsPage() {
     try {
       await notificationService.markAsRead(notification.id);
     } catch (err) {
-      // Restore the unread state if the update fails.
       setNotifications((current) =>
         current.map((item) =>
           item.id === notification.id ? { ...item, isRead: false } : item
@@ -134,58 +96,58 @@ export default function NotificationsPage() {
   }
 
   const markAllAsRead = async () => {
-  const previousNotifications = notifications;
+    const previousNotifications = notifications;
 
-  setMarkingAll(true);
-  setActionError("");
+    setMarkingAll(true);
+    setActionError("");
 
-  setNotifications((current) =>
-    current.map((notification) => ({
-      ...notification,
-      isRead: true,
-    }))
-  );
-
-  try {
-    await notificationService.markAllAsRead();
-  } catch (error) {
-    setNotifications(previousNotifications);
-
-    setActionError(
-      error instanceof Error
-        ? error.message
-        : "Failed to mark all notifications as read."
+    setNotifications((current) =>
+      current.map((notification) => ({
+        ...notification,
+        isRead: true,
+      }))
     );
-  } finally {
-    setMarkingAll(false);
-  }
+
+    try {
+      await notificationService.markAllAsRead();
+    } catch (err) {
+      setNotifications(previousNotifications);
+
+      setActionError(
+        err instanceof Error
+          ? err.message
+          : "Failed to mark all notifications as read."
+      );
+    } finally {
+      setMarkingAll(false);
+    }
   };
 
   async function deleteNotification(id: Notification["id"]) {
-  setActionError("");
+    setActionError("");
 
-  const previousNotifications = notifications;
+    const previousNotifications = notifications;
 
-  setNotifications((current) =>
-    current.filter((notification) => notification.id !== id)
-  );
-
-  if (selectedNotification?.id === id) {
-    setSelectedNotification(null);
-  }
-
-  try {
-    await notificationService.delete(id);
-  } catch (error) {
-    setNotifications(previousNotifications);
-
-    setActionError(
-      error instanceof Error
-        ? error.message
-        : "Could not delete notification."
+    setNotifications((current) =>
+      current.filter((notification) => notification.id !== id)
     );
+
+    if (selectedNotification?.id === id) {
+      setSelectedNotification(null);
+    }
+
+    try {
+      await notificationService.delete(id);
+    } catch (err) {
+      setNotifications(previousNotifications);
+
+      setActionError(
+        err instanceof Error
+          ? err.message
+          : "Could not delete notification."
+      );
+    }
   }
-}
 
   function formatDate(date: string) {
     const parsedDate = new Date(date);
@@ -204,7 +166,7 @@ export default function NotificationsPage() {
     <main className="min-h-screen bg-slate-50 px-4 py-8 text-slate-900 sm:px-8">
       <div className="mx-auto max-w-5xl">
         <header className="mb-8">
-          <p className="mb-2 text-sm font-semibold uppercase tracking-wider text-blue-600">
+          <p className="mb-2 text-sm font-semibold uppercase tracking-wider text-[#004d4d]">
             Resource Tracker
           </p>
 
@@ -229,7 +191,7 @@ export default function NotificationsPage() {
             <p className="text-sm font-medium text-slate-500">
               Unread Notifications
             </p>
-            <p className="mt-2 text-3xl font-bold text-blue-600">
+            <p className="mt-2 text-3xl font-bold text-[#004d4d]">
               {unreadCount}
             </p>
           </div>
@@ -257,7 +219,7 @@ export default function NotificationsPage() {
                     aria-pressed={filter === item}
                     className={`rounded-lg px-4 py-2 text-sm font-medium capitalize transition ${
                       filter === item
-                        ? "bg-blue-600 text-white"
+                        ? "bg-[#004d4d] text-white"
                         : "bg-slate-100 text-slate-600 hover:bg-slate-200"
                     }`}
                   >
@@ -274,7 +236,7 @@ export default function NotificationsPage() {
                 type="button"
                 onClick={() => void markAllAsRead()}
                 disabled={unreadCount === 0 || markingAll}
-                className="rounded-lg border border-blue-200 px-4 py-2 text-sm font-medium text-blue-600 transition hover:bg-blue-50 disabled:cursor-not-allowed disabled:opacity-50"
+                className="rounded-lg border border-[#b3cccc] px-4 py-2 text-sm font-medium text-[#004d4d] transition hover:bg-[#edf5f5] disabled:cursor-not-allowed disabled:opacity-50"
               >
                 {markingAll ? "Marking..." : "Mark all as read"}
               </button>
@@ -303,7 +265,7 @@ export default function NotificationsPage() {
               <button
                 type="button"
                 onClick={retryLoadingNotifications}
-                className="mt-4 rounded-lg bg-blue-600 px-4 py-2 text-white hover:bg-blue-700"
+                className="mt-4 rounded-lg bg-[#004d4d] px-4 py-2 text-white hover:bg-[#003d3d]"
               >
                 Try again
               </button>
@@ -321,7 +283,7 @@ export default function NotificationsPage() {
                 <li
                   key={notification.id}
                   className={`flex flex-col gap-4 p-5 transition hover:bg-slate-50 sm:flex-row sm:items-start ${
-                    !notification.isRead ? "bg-blue-50/50" : ""
+                    !notification.isRead ? "bg-[#004d4d]/5" : ""
                   }`}
                 >
                   <button
@@ -331,7 +293,9 @@ export default function NotificationsPage() {
                   >
                     <span
                       className={`mt-2 h-2.5 w-2.5 shrink-0 rounded-full ${
-                        notification.isRead ? "bg-slate-300" : "bg-blue-600"
+                        notification.isRead
+                          ? "bg-slate-300"
+                          : "bg-[#004d4d]"
                       }`}
                       aria-hidden="true"
                     />
@@ -346,7 +310,7 @@ export default function NotificationsPage() {
                           className={`rounded-full px-2 py-1 text-xs font-medium ${
                             notification.isRead
                               ? "bg-slate-100 text-slate-600"
-                              : "bg-blue-100 text-blue-700"
+                              : "bg-[#d9eaea] text-[#004d4d]"
                           }`}
                         >
                           {notification.isRead ? "Read" : "Unread"}
@@ -371,7 +335,6 @@ export default function NotificationsPage() {
                   >
                     Delete
                   </button>
-
                 </li>
               ))}
             </ul>
@@ -395,7 +358,7 @@ export default function NotificationsPage() {
             >
               <div className="flex items-start justify-between gap-4">
                 <div>
-                  <p className="mb-2 text-sm font-medium text-blue-600">
+                  <p className="mb-2 text-sm font-medium text-[#004d4d]">
                     Notification details
                   </p>
 
@@ -424,7 +387,7 @@ export default function NotificationsPage() {
                     {formatDate(selectedNotification.createdAt)}
                   </p>
 
-                  <p className="mt-1 text-sm font-medium text-green-700">
+                  <p className="mt-1 text-sm font-medium text-[#004d4d]">
                     {selectedNotification.isRead ? "Read" : "Unread"}
                   </p>
                 </div>
@@ -432,7 +395,7 @@ export default function NotificationsPage() {
                 <button
                   type="button"
                   onClick={() => setSelectedNotification(null)}
-                  className="rounded-lg bg-blue-600 px-4 py-2 font-medium text-white hover:bg-blue-700"
+                  className="rounded-lg bg-[#004d4d] px-4 py-2 font-medium text-white hover:bg-[#003d3d]"
                 >
                   Close
                 </button>

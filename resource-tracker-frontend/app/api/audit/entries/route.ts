@@ -37,10 +37,14 @@ export async function GET(request: NextRequest) {
       },
     );
 
-    const data = await response.json();
+    const body = await response.text();
 
-    return NextResponse.json(data, {
+    return new NextResponse(body || null, {
       status: response.status,
+      headers: {
+        "Content-Type":
+          response.headers.get("content-type") ?? "application/json",
+      },
     });
   } catch {
     return NextResponse.json(

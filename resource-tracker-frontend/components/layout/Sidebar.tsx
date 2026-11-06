@@ -1,3 +1,4 @@
+
 'use client';
 
 import Link from 'next/link';
@@ -8,17 +9,37 @@ type Role = keyof typeof NAV;
 
 interface Props {
   role?: Role;
+  user: {
+    name: string;
+    role: string;
+  };
   open: boolean;
   onClose: () => void;
+  onSignOut: () => void | Promise<void>;
 }
 
-export default function Sidebar({ role, open, onClose }: Props) {
+function getInitials(name: string) {
+  return (
+    name
+      .trim()
+      .split(/\s+/)
+      .slice(0, 2)
+      .map((part) => part[0])
+      .join('')
+      .toUpperCase() || '?'
+  );
+}
+
+export function Sidebar({
+  role,
+  user,
+  open,
+  onClose,
+  onSignOut,
+}: Props) {
   const pathname = usePathname();
   const items = role ? NAV[role] : [];
-  console.log('SIDEBAR DEBUG:', {
-  role,
-  links: items.map((item) => item.label),
-  });
+
   return (
     <>
       <div
@@ -32,7 +53,23 @@ export default function Sidebar({ role, open, onClose }: Props) {
         className={`sidebar ${open ? 'is-open' : ''}`}
         aria-label="Main navigation"
       >
-        <nav>
+        <div className="sidebar__brand">
+          <span className="sidebar__brand-icon">◇</span>
+          <span>Resource Tracker</span>
+        </div>
+
+        <div className="sidebar__user">
+          <span className="sidebar__avatar">
+            {getInitials(user.name)}
+          </span>
+
+          <div className="sidebar__user-info">
+            <strong>{user.name}</strong>
+            <span>{user.role.replaceAll('_', ' ')}</span>
+          </div>
+        </div>
+
+        <nav className="sidebar__nav">
           <ul>
             {items.map((item) => {
               const active = item.end
@@ -55,6 +92,15 @@ export default function Sidebar({ role, open, onClose }: Props) {
             })}
           </ul>
         </nav>
+
+        <button
+          type="button"
+          className="sidebar__logout"
+          onClick={onSignOut}
+        >
+          <span aria-hidden="true">⇥</span>
+          Logout
+        </button>
       </aside>
     </>
   );

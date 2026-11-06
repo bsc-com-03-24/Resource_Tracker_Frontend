@@ -3,7 +3,12 @@
 
 import { useEffect, useState } from "react";
 import Link from "next/link";
-import { getAuditEntries } from "@/lib/audit/api";
+import {
+  getAuditEntries,
+  getAuditEntriesByActions,
+  getAuditEntriesByActor,
+} from "@/lib/audit/api";
+import { AUDIT_ACTIONS } from "@/types/audit";
 
 type AuditEntry = {
   id: string | number;
@@ -113,6 +118,9 @@ function RequestCell({ entry }: { entry: AuditEntry }) {
 export default function AuditView() {
   const [query, setQuery] = useState("");
   const [action, setAction] = useState("");
+  const [actorId, setActorId] = useState("");
+  const [from, setFrom] = useState("");
+  const [to, setTo] = useState("");
   const [page, setPage] = useState(0);
   const [auditData, setAuditData] = useState<AuditPageResponse | null>(null);
   const [loading, setLoading] = useState(true);
@@ -128,11 +136,48 @@ export default function AuditView() {
       setError("");
 
       try {
-        const result = await getAuditEntries({
+        const numericActorId = actorId.trim() ? Number(actorId) : undefined;
+        if (
+          numericActorId !== undefined &&
+          (!Number.isInteger(numericActorId) || numericActorId < 1)
+        ) {
+          throw new Error("Actor ID must be a positive whole number.");
+        }
+
+        if (from && to && from > to) {
+          throw new Error("The start date must be on or before the end date.");
+        }
+
+        if (from && to) {
+          const latestAllowedEnd = new Date(`${from}T00:00:00.000Z`);
+          latestAllowedEnd.setUTCFullYear(
+            latestAllowedEnd.getUTCFullYear() + 1,
+          );
+          if (new Date(`${to}T00:00:00.000Z`) > latestAllowedEnd) {
+            throw new Error("The date range cannot exceed one year.");
+          }
+        }
+
+        const dateFilters = {
           page,
           size: pageSize,
-          action: action || undefined,
-        });
+          from: from || undefined,
+          to: to || undefined,
+        };
+        const result =
+          numericActorId !== undefined && !action
+            ? await getAuditEntriesByActor(numericActorId, dateFilters)
+            : action && !numericActorId && from && to
+              ? await getAuditEntriesByActions([action], {
+                  ...dateFilters,
+                  from,
+                  to,
+                })
+              : await getAuditEntries({
+                  ...dateFilters,
+                  actorId: numericActorId,
+                  action: action || undefined,
+                });
 
         if (active) {
           setAuditData(result);
@@ -157,11 +202,9 @@ export default function AuditView() {
     return () => {
       active = false;
     };
-  }, [page, action]);
+  }, [page, action, actorId, from, to]);
 
   const rows = auditData?.content ?? [];
-
-  const actions = [...new Set(rows.map((row) => row.action))].sort();
 
   const searchTerm = query.trim().toLocaleLowerCase();
 
@@ -193,6 +236,14 @@ export default function AuditView() {
   function clearFilters() {
     setQuery("");
     setAction("");
+    setActorId("");
+    setFrom("");
+    setTo("");
+    setPage(0);
+  }
+
+  function changeFilter(setter: (value: string) => void, value: string) {
+    setter(value);
     setPage(0);
   }
 
@@ -203,8 +254,8 @@ export default function AuditView() {
 
   return (
     <div className="mt-6">
-      <div className="flex flex-col gap-3 sm:flex-row sm:items-end">
-        <div className="flex-1 sm:max-w-sm">
+      <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+        <div>
           <label
             htmlFor="audit-search"
             className="text-sm font-medium text-stone-800"
@@ -222,7 +273,7 @@ export default function AuditView() {
           />
         </div>
 
-        <div className="sm:w-56">
+        <div>
           <label
             htmlFor="audit-action"
             className="text-sm font-medium text-stone-800"
@@ -238,7 +289,7 @@ export default function AuditView() {
           >
             <option value="">All actions</option>
 
-            {actions.map((item) => (
+            {AUDIT_ACTIONS.map((item) => (
               <option key={item} value={item}>
                 {item}
               </option>
@@ -246,10 +297,61 @@ export default function AuditView() {
           </select>
         </div>
 
+        <div>
+          <label
+            htmlFor="audit-actor"
+            className="text-sm font-medium text-stone-800"
+          >
+            Actor ID
+          </label>
+          <input
+            id="audit-actor"
+            type="number"
+            min="1"
+            step="1"
+            value={actorId}
+            onChange={(event) => changeFilter(setActorId, event.target.value)}
+            placeholder="Filter by actor ID"
+            className={inputbase}
+          />
+        </div>
+
+        <div>
+          <label
+            htmlFor="audit-from"
+            className="text-sm font-medium text-stone-800"
+          >
+            From
+          </label>
+          <input
+            id="audit-from"
+            type="date"
+            value={from}
+            onChange={(event) => changeFilter(setFrom, event.target.value)}
+            className={inputbase}
+          />
+        </div>
+
+        <div>
+          <label
+            htmlFor="audit-to"
+            className="text-sm font-medium text-stone-800"
+          >
+            To
+          </label>
+          <input
+            id="audit-to"
+            type="date"
+            value={to}
+            onChange={(event) => changeFilter(setTo, event.target.value)}
+            className={inputbase}
+          />
+        </div>
+
         <button
           type="button"
           onClick={clearFilters}
-          disabled={!query && !action}
+          disabled={!query && !action && !actorId && !from && !to}
           className="rounded-md border border-stone-300 bg-white px-4 py-2 text-base font-medium text-stone-800 hover:bg-stone-100 disabled:cursor-not-allowed disabled:opacity-50"
         >
           Clear the filter

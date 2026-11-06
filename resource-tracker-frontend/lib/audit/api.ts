@@ -1,11 +1,7 @@
 
 import type { AuditFilters, AuditPageResponse } from "@/types/audit";
 
-export async function getAuditEntries(
-  filters: AuditFilters = {}
-): Promise<AuditPageResponse> {
-  const params = new URLSearchParams();
-
+function addFilters(params: URLSearchParams, filters: AuditFilters) {
   if (filters.page !== undefined) {
     params.set("page", String(filters.page));
   }
@@ -37,14 +33,13 @@ export async function getAuditEntries(
   if (filters.to) {
     params.set("to", filters.to);
   }
+}
 
-  const response = await fetch(
-    `/api/audit/entries?${params.toString()}`,
-    {
-      method: "GET",
-      cache: "no-store",
-    }
-  );
+async function fetchAuditPage(url: string): Promise<AuditPageResponse> {
+  const response = await fetch(url, {
+    method: "GET",
+    cache: "no-store",
+  });
 
   const data = await response.json();
 
@@ -55,4 +50,36 @@ export async function getAuditEntries(
   }
 
   return data as AuditPageResponse;
+}
+
+export async function getAuditEntries(
+  filters: AuditFilters = {}
+): Promise<AuditPageResponse> {
+  const params = new URLSearchParams();
+  addFilters(params, filters);
+
+  return fetchAuditPage(`/api/audit/entries?${params.toString()}`);
+}
+
+export async function getAuditEntriesByActions(
+  actions: string[],
+  filters: Pick<AuditFilters, "from" | "to" | "page" | "size">
+): Promise<AuditPageResponse> {
+  const params = new URLSearchParams();
+  actions.forEach((action) => params.append("actions", action));
+  addFilters(params, filters);
+
+  return fetchAuditPage(`/api/audit/actions?${params.toString()}`);
+}
+
+export async function getAuditEntriesByActor(
+  actorId: number,
+  filters: Pick<AuditFilters, "from" | "to" | "page" | "size"> = {}
+): Promise<AuditPageResponse> {
+  const params = new URLSearchParams();
+  addFilters(params, filters);
+
+  return fetchAuditPage(
+    `/api/audit/actors/${encodeURIComponent(String(actorId))}?${params.toString()}`
+  );
 }

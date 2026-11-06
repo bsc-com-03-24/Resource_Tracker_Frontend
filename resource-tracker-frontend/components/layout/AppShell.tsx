@@ -5,8 +5,8 @@ import { useEffect, useState, type ReactNode } from 'react';
 import { useCurrentUser } from '@/lib/useCurrentUser';
 import { DASHBOARD_ROUTES } from '@/lib/nav';
 import { usePathname, useRouter } from 'next/navigation';
-import Sidebar from './Sidebar';
-import TopBar from './TopBar';
+import { Sidebar } from './Sidebar';
+import { Topbar } from './TopBar';
 import type { ShellUser } from './ProfileMenu';
 import './shell.css';
 
@@ -43,6 +43,19 @@ export default function AppShell({
 
   const menuOpen = menuOpenPath === pathname;
   const role = currentUser?.role;
+  const handleSignOut = async () => {
+    const response = await fetch('/api/auth/logout', {
+      method: 'POST',
+      credentials: 'include',
+    });
+
+    if (!response.ok) {
+      throw new Error(`Sign out failed (${response.status}).`);
+    }
+
+    router.replace('/login');
+  };
+  const signOut = onSignOut ?? handleSignOut;
 
   // Find whether the current URL is one of the role-specific dashboards.
   const requiredRole =
@@ -105,17 +118,16 @@ export default function AppShell({
 
   return (
     <div className="shell">
-      <TopBar
-        role={role}
+      <Topbar
         user={
           currentUser
             ? {
-                name: currentUser.name,
-                email: user.email,
-              }
+              name: currentUser.name,
+              email: user.email,
+            }
             : user
         }
-        onSignOut={onSignOut}
+        onSignOut={signOut}
         menuOpen={menuOpen}
         onToggleMenu={() =>
           setMenuOpenPath(menuOpen ? null : pathname)
@@ -123,10 +135,15 @@ export default function AppShell({
       />
 
       <Sidebar
-        role={role}
-        open={menuOpen}
-        onClose={() => setMenuOpenPath(null)}
-      />
+      role={role}
+      user={{
+        name: currentUser?.name ?? user.name,
+        role: currentUser?.role ?? 'User',
+      }}
+      open={menuOpen}
+      onClose={() => setMenuOpenPath(null)}
+      onSignOut={signOut}
+    />
 
       <main className="content">
         <div className="content__inner">{children}</div>
