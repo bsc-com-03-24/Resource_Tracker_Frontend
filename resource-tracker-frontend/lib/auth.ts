@@ -4,6 +4,13 @@ export type Role =
   | 'department_manager'
   | 'managing_director';
 
+export const ROLE_LABELS: Record<Role, string> = {
+  team_lead: 'Team Lead',
+  line_manager: 'Line Manager',
+  department_manager: 'Department Manager',
+  managing_director: 'Managing Director',
+};
+
 export type User = {
   id: number;
   name: string;
