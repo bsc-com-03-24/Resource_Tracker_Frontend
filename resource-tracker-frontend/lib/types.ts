@@ -1,4 +1,4 @@
-export type Role = "team_lead" | "line_manager" | "department_manager" | "managing_director";
+export type Role = "team_lead" | "department_manager" | "managing_director";
 
 export type RequestStatus = "pending" | "approved" | "rejected" | "fulfilled" | "cancelled";
 export type Priority = "low" | "medium" | "high" | "urgent";

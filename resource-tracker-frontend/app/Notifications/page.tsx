@@ -290,10 +290,10 @@ export default function NotificationsPage() {
   }
 
   return (
-    <main className="min-h-screen bg-slate-50 px-4 py-8 text-slate-900 sm:px-8">
+    <main className="min-h-screen bg-background px-4 py-8 text-foreground sm:px-8">
       <div className="mx-auto max-w-5xl">
         <header className="mb-8">
-          <p className="mb-2 text-sm font-semibold uppercase tracking-wider text-blue-600">
+          <p className="mb-2 text-sm font-semibold uppercase tracking-wider text-highlight">
             Resource Tracker
           </p>
 
@@ -301,34 +301,48 @@ export default function NotificationsPage() {
             Notifications
           </h1>
 
-          <p className="mt-2 text-slate-600">
+          <p className="mt-2 text-muted-foreground">
             View and manage your notifications.
           </p>
         </header>
 
         <section className="mb-8 grid grid-cols-1 gap-4 sm:grid-cols-2">
-          <div className="rounded-xl border border-slate-200 bg-white p-5 shadow-sm">
-            <p className="text-sm font-medium text-slate-500">
+          <div className="rounded-xl border border-border bg-surface p-5 shadow-sm">
+            <p className="text-sm font-medium text-muted-foreground">
               Total Notifications
             </p>
-            <p className="mt-2 text-3xl font-bold">{totalCount}</p>
+            {loading ? (
+              <div
+                aria-hidden="true"
+                className="mt-3 h-8 w-14 animate-pulse rounded bg-surface-variant"
+              />
+            ) : (
+              <p className="mt-2 text-3xl font-bold">{totalCount}</p>
+            )}
           </div>
 
-          <div className="rounded-xl border border-slate-200 bg-white p-5 shadow-sm">
-            <p className="text-sm font-medium text-slate-500">
+          <div className="rounded-xl border border-border bg-surface p-5 shadow-sm">
+            <p className="text-sm font-medium text-muted-foreground">
               Unread Notifications
             </p>
-            <p className="mt-2 text-3xl font-bold text-blue-600">
-              {unreadCount}
-            </p>
+            {loading ? (
+              <div
+                aria-hidden="true"
+                className="mt-3 h-8 w-14 animate-pulse rounded bg-surface-variant"
+              />
+            ) : (
+              <p className="mt-2 text-3xl font-bold text-highlight">
+                {unreadCount}
+              </p>
+            )}
           </div>
         </section>
 
-        <section className="overflow-hidden rounded-xl border border-slate-200 bg-white shadow-sm">
-          <div className="flex flex-col gap-4 border-b border-slate-200 p-5 sm:flex-row sm:items-center sm:justify-between">
+        <section className="overflow-hidden rounded-xl border border-border bg-surface shadow-sm">
+          <div className="flex flex-col gap-4 border-b border-border p-5 sm:flex-row sm:items-center sm:justify-between">
             <div>
               <h2 className="text-lg font-semibold">Your notifications</h2>
-              <p className="mt-1 text-sm text-slate-500">
+              <p className="mt-1 text-sm text-muted-foreground">
                 Select a notification to view its details.
               </p>
             </div>
@@ -346,8 +360,8 @@ export default function NotificationsPage() {
                     aria-pressed={filter === item}
                     className={`rounded-lg px-4 py-2 text-sm font-medium capitalize transition ${
                       filter === item
-                        ? "bg-blue-600 text-white"
-                        : "bg-slate-100 text-slate-600 hover:bg-slate-200"
+                        ? "bg-accent text-accent-foreground"
+                        : "bg-surface-variant text-foreground hover:opacity-80"
                     }`}
                   >
                     {item === "all"
@@ -363,7 +377,7 @@ export default function NotificationsPage() {
                 type="button"
                 onClick={() => void markAllAsRead()}
                 disabled={unreadCount === 0 || markingAll}
-                className="rounded-lg border border-blue-200 px-4 py-2 text-sm font-medium text-blue-600 transition hover:bg-blue-50 disabled:cursor-not-allowed disabled:opacity-50"
+                className="rounded-lg border border-border px-4 py-2 text-sm font-medium text-foreground transition hover:bg-surface-variant disabled:cursor-not-allowed disabled:opacity-50"
               >
                 {markingAll ? "Marking..." : "Mark all as read"}
               </button>
@@ -380,9 +394,27 @@ export default function NotificationsPage() {
           )}
 
           {loading ? (
-            <p className="p-10 text-center text-slate-500" role="status">
-              Loading notifications...
-            </p>
+            <div role="status" aria-label="Loading notifications">
+              <span className="sr-only">Loading notifications...</span>
+              <ul aria-hidden="true" className="divide-y divide-border">
+                {[0, 1, 2].map((item) => (
+                  <li
+                    key={item}
+                    className="flex gap-3 p-5"
+                  >
+                    <span className="mt-1 h-3 w-3 shrink-0 animate-pulse rounded-full bg-surface-variant" />
+                    <span className="flex-1 space-y-3">
+                      <span className="flex items-center gap-2">
+                        <span className="block h-4 w-1/3 animate-pulse rounded bg-surface-variant" />
+                        <span className="block h-5 w-14 animate-pulse rounded-full bg-surface-variant" />
+                      </span>
+                      <span className="block h-4 w-full animate-pulse rounded bg-surface-variant" />
+                      <span className="block h-3 w-24 animate-pulse rounded bg-surface-variant" />
+                    </span>
+                  </li>
+                ))}
+              </ul>
+            </div>
           ) : error ? (
             <div className="p-10 text-center">
               <p className="text-red-600" role="alert">
@@ -392,7 +424,7 @@ export default function NotificationsPage() {
               <button
                 type="button"
                 onClick={retryLoadingNotifications}
-                className="mt-4 rounded-lg bg-blue-600 px-4 py-2 text-white hover:bg-blue-700"
+                className="mt-4 rounded-lg bg-accent px-4 py-2 text-accent-foreground hover:opacity-90"
               >
                 Try again
               </button>
@@ -400,17 +432,17 @@ export default function NotificationsPage() {
           ) : filteredNotifications.length === 0 ? (
             <div className="px-5 py-12 text-center">
               <h3 className="font-semibold">No notifications found</h3>
-              <p className="mt-2 text-sm text-slate-500">
+              <p className="mt-2 text-sm text-muted-foreground">
                 There are no notifications in this category.
               </p>
             </div>
           ) : (
-            <ul className="divide-y divide-slate-100">
+            <ul className="divide-y divide-border">
               {filteredNotifications.map((notification) => (
                 <li
                   key={notification.id}
-                  className={`flex flex-col gap-4 p-5 transition hover:bg-slate-50 sm:flex-row sm:items-start ${
-                    !notification.isRead ? "bg-blue-50/50" : ""
+                  className={`flex flex-col gap-4 p-5 transition hover:bg-surface-variant sm:flex-row sm:items-start ${
+                    !notification.isRead ? "bg-highlight/10" : ""
                   }`}
                 >
                   <button
@@ -420,7 +452,7 @@ export default function NotificationsPage() {
                   >
                     <span
                       className={`mt-2 h-2.5 w-2.5 shrink-0 rounded-full ${
-                        notification.isRead ? "bg-slate-300" : "bg-blue-600"
+                        notification.isRead ? "bg-border" : "bg-highlight"
                       }`}
                       aria-hidden="true"
                     />
@@ -434,19 +466,19 @@ export default function NotificationsPage() {
                         <span
                           className={`rounded-full px-2 py-1 text-xs font-medium ${
                             notification.isRead
-                              ? "bg-slate-100 text-slate-600"
-                              : "bg-blue-100 text-blue-700"
+                              ? "bg-surface-variant text-muted-foreground"
+                              : "bg-highlight/15 text-foreground"
                           }`}
                         >
                           {notification.isRead ? "Read" : "Unread"}
                         </span>
                       </span>
 
-                      <span className="mt-2 block text-sm leading-6 text-slate-600">
+                      <span className="mt-2 block text-sm leading-6 text-muted-foreground">
                         {notification.message}
                       </span>
 
-                      <span className="mt-2 block text-xs text-slate-400">
+                      <span className="mt-2 block text-xs text-muted-foreground">
                         {formatDate(notification.createdAt)}
                       </span>
                     </span>
@@ -468,7 +500,7 @@ export default function NotificationsPage() {
 
         {selectedNotification && (
           <div
-            className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/50 p-4"
+            className="fixed inset-0 z-50 flex items-center justify-center bg-foreground/50 p-4"
             onMouseDown={(event) => {
               if (event.target === event.currentTarget) {
                 setSelectedNotification(null);
@@ -479,11 +511,11 @@ export default function NotificationsPage() {
               role="dialog"
               aria-modal="true"
               aria-labelledby="notification-title"
-              className="w-full max-w-lg rounded-2xl bg-white p-6 shadow-xl"
+              className="w-full max-w-lg rounded-2xl bg-surface p-6 shadow-xl"
             >
               <div className="flex items-start justify-between gap-4">
                 <div>
-                  <p className="mb-2 text-sm font-medium text-blue-600">
+                  <p className="mb-2 text-sm font-medium text-highlight">
                     Notification details
                   </p>
 
@@ -496,23 +528,23 @@ export default function NotificationsPage() {
                   type="button"
                   onClick={() => setSelectedNotification(null)}
                   aria-label="Close notification"
-                  className="rounded-lg px-3 py-1 text-xl text-slate-500 hover:bg-slate-100"
+                  className="rounded-lg px-3 py-1 text-xl text-muted-foreground hover:bg-surface-variant"
                 >
                   &times;
                 </button>
               </div>
 
-              <p className="mt-5 leading-7 text-slate-600">
+              <p className="mt-5 leading-7 text-muted-foreground">
                 {selectedNotification.message}
               </p>
 
-              <div className="mt-5 flex flex-wrap items-center justify-between gap-3 border-t border-slate-100 pt-4">
+              <div className="mt-5 flex flex-wrap items-center justify-between gap-3 border-t border-border pt-4">
                 <div>
-                  <p className="text-xs text-slate-500">
+                  <p className="text-xs text-muted-foreground">
                     {formatDate(selectedNotification.createdAt)}
                   </p>
 
-                  <p className="mt-1 text-sm font-medium text-green-700">
+                  <p className="mt-1 text-sm font-medium text-highlight">
                     {selectedNotification.isRead ? "Read" : "Unread"}
                   </p>
                 </div>
@@ -520,7 +552,7 @@ export default function NotificationsPage() {
                 <button
                   type="button"
                   onClick={() => setSelectedNotification(null)}
-                  className="rounded-lg bg-blue-600 px-4 py-2 font-medium text-white hover:bg-blue-700"
+                  className="rounded-lg bg-accent px-4 py-2 font-medium text-accent-foreground hover:opacity-90"
                 >
                   Close
                 </button>
@@ -533,7 +565,7 @@ export default function NotificationsPage() {
           <div
             role="status"
             aria-live="polite"
-            className="fixed inset-x-4 bottom-6 z-50 mx-auto flex max-w-md items-center justify-between gap-4 rounded-xl bg-slate-900 px-4 py-3 text-sm text-white shadow-lg"
+            className="fixed inset-x-4 bottom-6 z-50 mx-auto flex max-w-md items-center justify-between gap-4 rounded-xl bg-primary px-4 py-3 text-sm text-primary-foreground shadow-lg"
           >
             <p className="min-w-0 flex-1 truncate">
               Deleted &ldquo;{pendingDelete.notification.title}&rdquo;
@@ -543,7 +575,7 @@ export default function NotificationsPage() {
               <button
                 type="button"
                 onClick={undoDelete}
-                className="rounded-lg px-3 py-1 font-semibold text-blue-300 hover:bg-slate-800"
+                className="rounded-lg px-3 py-1 font-semibold text-highlight hover:bg-primary/80"
               >
                 Undo
               </button>
@@ -552,7 +584,7 @@ export default function NotificationsPage() {
                 type="button"
                 onClick={dismissUndo}
                 aria-label="Dismiss"
-                className="rounded-lg px-2 py-1 text-lg text-slate-400 hover:bg-slate-800"
+                className="rounded-lg px-2 py-1 text-lg text-primary-foreground/70 hover:bg-primary/80"
               >
                 &times;
               </button>

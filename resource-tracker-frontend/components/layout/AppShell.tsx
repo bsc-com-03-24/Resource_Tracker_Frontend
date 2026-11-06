@@ -27,7 +27,7 @@ export default function AppShell({
   onSignOut,
 }: Props) {
   const pathname = usePathname();
-  const { user: currentUser, loading } = useCurrentUser();
+  const { user: currentUser, loading, error } = useCurrentUser();
   const [menuOpenPath, setMenuOpenPath] = useState<string | null>(null);
   const menuOpen = menuOpenPath === pathname;
 
@@ -52,13 +52,21 @@ export default function AppShell({
     return <div className="shell">{children}</div>;
   }
 
+  if (error) {
+    return (
+      <main className="m-6 rounded-xl border border-red-200 bg-red-50 p-6 text-sm text-red-800" role="alert">
+        {error}
+      </main>
+    );
+  }
+
   return (
     <div className="shell">
       <TopBar
         role={role}
         user={currentUser ? {
           name: currentUser.name,
-          email: user.email,
+          email: currentUser.email,
         } : user}
         onSignOut={onSignOut}
         menuOpen={menuOpen}

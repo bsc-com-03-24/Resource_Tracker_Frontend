@@ -21,7 +21,7 @@ export const STATUS_LABELS: Record<RequestStatus, string> = {
 export const EDITABLE_STATUSES: RequestStatus[] = ["pending", "queried", "rejected"];
 export const CANCELLABLE_STATUSES: RequestStatus[] = ["pending", "queried"];
 
-// Priority is assigned by the Line Manager during review
+// Priority is assigned by the Department Manager during review
 export type Priority = "low" | "medium" | "high" | "critical";
 export const PRIORITIES: Priority[] = ["low", "medium", "high", "critical"];
 
@@ -68,7 +68,7 @@ export interface ResourceAssignment {
 
 export type ReturnCondition = "good" | "fair" | "damaged";
 
-// Resource return workflow: Team Lead submits, Line Manager confirms
+// Resource return workflow: Team Lead submits, Department Manager confirms
 export interface ResourceReturn {
   quantityReturned: number;
   condition: ReturnCondition;
@@ -100,11 +100,8 @@ export interface ResourceRequest {
   project: string;
   teamId: string;
   team: string;
-  department: string;
-  fulfilmentPreference: FulfilmentPreference;
-  requiredDate: string; // YYYY-MM-DD
-  date: string; // the day the request was made
-  priority?: Priority; // not set until a Line Manager assigns it
+  date: string; // request date, YYYY-MM-DD
+  priority?: Priority; // not set until a Department Manager assigns it
   status: RequestStatus;
   requester: string;
   assignedApprover: string;

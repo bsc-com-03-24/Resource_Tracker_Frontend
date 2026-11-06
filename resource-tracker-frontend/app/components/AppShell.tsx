@@ -52,12 +52,14 @@ function navItems(dashboardHref: string,requestsHref: string,role?: string): Nav
     { label: "Requests", href: requestsHref, icon: "list" },
     { label: "Inventory", href: "/inventory", icon: "box" },
     { label: "Notifications", href: "/Notifications", icon: "bell" },
-    { label: "Audit Trail", href: "/app/audit-trail", icon: "shield" },
+    { label: "Audit Trail", href: "/audit-trail", icon: "shield" },
     { label: "Settings", href: "/settings", icon: "sliders" },
     { label: "Teams", href: "/teams", icon: "user" },
+    { label: "User directory", href: "/directory", icon: "user" },
   ];
 
   if (role === "managing_director") {
+    items.push({ label: "User management", href: "/users", icon: "user" });
     items.push({
       label: "Departments",
       href: "/departments",
@@ -76,26 +78,18 @@ export default function AppShell({ children }: { children: ReactNode }) {
   const pathname = usePathname();
   const { user } = useCurrentUser();
   const [open, setOpen] = useState(false);
-  const inInventory = pathname === '/inventory' || pathname.startsWith('/inventory/');
-  const roleLabel = user ? ROLE_LABELS[user.role] : '';
 
-  
-const requestsHref = user
-  ? {
-      team_lead: '/requests',
-      line_manager: '/requests',
-      department_manager: '/requests',
-      managing_director: '/requests',
-    }[user.role]
-    : '/login';
-
-  const items = navItems(user ? dashboardFor(user.role) : '/', requestsHref,user?.role);
+  const items = navItems(
+    user ? dashboardFor(user.role) : '/',
+    '/requests',
+    user?.role
+  );
 
   async function logout() {
     try {
-      await fetch(`${process.env.NEXT_PUBLIC_API_URL ?? ''}/api/auth/logout`, {
+      await fetch('/api/auth/logout', {
         method: 'POST',
-        credentials: 'include',
+        credentials: 'same-origin',
       });
     } catch {
       // Leave the page anyway.
@@ -185,7 +179,7 @@ const requestsHref = user
           </div>
 
           <div className="flex items-center gap-4">
-            <Link href="/notifications" aria-label="Notifications" className="text-[#5f6b66] hover:text-[#1f3d36]">
+            <Link href="/Notifications" aria-label="Notifications" className="text-[#5f6b66] hover:text-[#1f3d36]">
               <Icon name="bell" />
             </Link>
             <div className="flex items-center gap-2">

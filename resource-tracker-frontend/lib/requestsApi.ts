@@ -9,7 +9,7 @@ import {
 } from "@/types/request";
 
 const CURRENT_USER = "Team Lead (You)";
-const DEFAULT_APPROVER = "Line Manager";
+const DEFAULT_APPROVER = "Department Manager";
 // Mock only: the real server must check the caller's role before allowing these actions
 const REVIEWER = DEFAULT_APPROVER;
 
@@ -339,7 +339,7 @@ export async function cancelRequest(id: string): Promise<ResourceRequest> {
   });
 }
 
-// ---------- Line Manager: approval workflow ----------
+// ---------- Department Manager: approval workflow ----------
 // pending -> under_review -> approved | rejected | queried
 
 export async function startReview(id: string): Promise<ResourceRequest> {
@@ -473,7 +473,7 @@ export async function returnResource(id: string, input: ReturnInput): Promise<Re
   });
 }
 
-// Line Manager confirms they received the returned resource
+// Department Manager confirms they received the returned resource
 export async function confirmReturn(id: string): Promise<ResourceRequest> {
   await maybeFail();
   const existing = find(id);

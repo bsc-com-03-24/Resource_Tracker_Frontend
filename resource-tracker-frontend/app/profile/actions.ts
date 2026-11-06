@@ -3,8 +3,6 @@
 import { revalidatePath } from 'next/cache';
 import {
   saveProfile,
-  setPassword,
-  verifyCurrentPassword,
   type Profile,
 } from '@/lib/profile';
 
@@ -41,30 +39,4 @@ export async function updateProfileAction(
   await saveProfile(data);
   revalidatePath('/profile');
   return { ok: true, message: 'Profile updated.' };
-}
-
-export async function changePasswordAction(
-  _prev: FormState,
-  formData: FormData,
-): Promise<FormState> {
-  const current = String(formData.get('current') ?? '');
-  const next = String(formData.get('next') ?? '');
-  const confirm = String(formData.get('confirm') ?? '');
-
-  const errors: Record<string, string> = {};
-  if (!current) {
-    errors.current = 'Enter your current password.';
-  } else if (!(await verifyCurrentPassword(current))) {
-    errors.current = 'Current password is incorrect.';
-  }
-  if (next.length < 8) errors.next = 'Use at least 8 characters.';
-  if (next && next === current) errors.next = 'Choose a password you have not used here.';
-  if (next !== confirm) errors.confirm = 'Passwords do not match.';
-
-  if (Object.keys(errors).length > 0) {
-    return { ok: false, errors };
-  }
-
-  await setPassword(next);
-  return { ok: true, message: 'Password changed.' };
 }
