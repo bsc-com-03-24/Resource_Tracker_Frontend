@@ -4,20 +4,22 @@ import { useEffect, useState } from 'react';
 import Link from 'next/link';
 import { fetchResource } from '../../../lib/inventory/api';
 import { formatDayTime, isLowStock } from '../../../lib/inventory/format';
-import { PERMISSIONS, ROLE_LABELS } from '../../../lib/inventory/permissions';
+import { inventoryRole, PERMISSIONS, inventoryRoleLabel } from '../../../lib/inventory/permissions';
 import type { MovementType, ResourceWithHistory } from '../../../lib/inventory/types';
 import { useCurrentUser } from '../../../lib/useCurrentUser';
-import InventoryActions from '../InventoryActions';
+import InventoryActions from '../../../components/inventory/InventoryActions';
+import { useSelectedResources } from '../../../components/inventory/useSelectedResources';
 
 type Result = { key: string; data?: ResourceWithHistory; error?: string };
 
-const MOVEMENTS: MovementType[] = ['Requested', 'Issued', 'Allocated', 'Received'];
+const MOVEMENTS: MovementType[] = ['Requested', 'Allocated', 'Received'];
 
 export default function ResourceDetail({ id }: { id: string }) {
   const { user, loading: userLoading } = useCurrentUser();
   const [reload, setReload] = useState(0);
   const [notice, setNotice] = useState('');
   const [result, setResult] = useState<Result | null>(null);
+  const selection = useSelectedResources(user?.id ?? 0);
 
   const key = `${id}|${reload}|${user?.id ?? 'none'}`;
 
@@ -43,14 +45,31 @@ export default function ResourceDetail({ id }: { id: string }) {
 
   const backHref = '/inventory';
   const data = result?.data;
-  const scope = PERMISSIONS[user.role].historyScope;
+  const scope = PERMISSIONS[inventoryRole(user.role)].historyScope;
+  const isTeamLead = inventoryRole(user.role) === 'team_lead';
   const card = 'rounded-xl border border-[#e3e0d8] bg-[#fdfcf8] p-5';
   const cell = 'border-b border-[#e3e0d8] px-3 py-2.5';
 
   return (
     <>
       <main className="mx-auto max-w-6xl px-6 py-6">
-        <Link href={backHref} className="text-sm text-[#9a4a2f] underline">
+        <Link
+          href={backHref}
+          className="inline-flex items-center gap-2 rounded-lg bg-[#1f3d36] px-4 py-2.5 text-sm font-medium text-white shadow-sm hover:bg-[#2a4d45] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#1f3d36]"
+        >
+          <svg
+            viewBox="0 0 24 24"
+            width="18"
+            height="18"
+            fill="none"
+            stroke="currentColor"
+            strokeWidth="2"
+            strokeLinecap="round"
+            strokeLinejoin="round"
+            aria-hidden="true"
+          >
+            <path d="M19 12H5M12 19l-7-7 7-7" />
+          </svg>
           Back to inventory
         </Link>
 
@@ -81,7 +100,55 @@ export default function ResourceDetail({ id }: { id: string }) {
                   setReload((n) => n + 1);
                 }}
               />
+              {isTeamLead && (
+                <button
+                  type="button"
+                  onClick={() => selection.toggle(data.resource)}
+                  className="rounded-lg bg-[#1f3d36] px-4 py-2.5 text-sm font-medium text-white shadow-sm hover:bg-[#2a4d45]"
+                >
+                  {selection.isSelected(data.resource.id) ? 'Deselect resource' : 'Select resource'}
+                </button>
+              )}
             </div>
+
+            {isTeamLead && (
+              <section className={`${card} relative mt-4`} aria-labelledby="selected-resources">
+                <div>
+                  <div>
+                    <h2 id="selected-resources" className="pr-72 font-semibold">
+                      Selected resources ({selection.selected.length})
+                    </h2>
+                    <ul className="mt-4 flex flex-wrap gap-2 text-sm text-[#5f6b66]">
+                      {selection.selected.map((resource) => (
+                        <li key={resource.id} className="relative rounded bg-[#e4ece7] px-3 py-2 pr-7">
+                          {resource.name}
+                          <button
+                            type="button"
+                            onClick={() => selection.deselect(resource.id)}
+                            aria-label={`Deselect ${resource.name}`}
+                            title={`Deselect ${resource.name}`}
+                            className="absolute right-0.5 top-0.5 flex size-5 items-center justify-center rounded-full bg-[#1f3d36] text-xs font-bold leading-none text-white shadow-sm hover:bg-[#2a4d45]"
+                          >
+                            ×
+                          </button>
+                        </li>
+                      ))}
+                    </ul>
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  disabled={selection.selected.length === 0}
+                  className={`absolute right-5 top-3 rounded-lg px-4 py-2.5 text-sm font-medium text-white shadow-sm ${
+                    selection.selected.length > 0
+                      ? 'bg-[#1f3d36] hover:bg-[#2a4d45]'
+                      : 'bg-[#1f3d36] opacity-50'
+                  }`}
+                >
+                  Send selected to request page
+                </button>
+              </section>
+            )}
 
             {notice && (
               <p role="status" className="mt-4 flex items-center justify-between gap-4 rounded-lg border border-[#1f3d36] bg-[#e4ece7] px-4 py-2.5 text-sm">
@@ -154,7 +221,7 @@ export default function ResourceDetail({ id }: { id: string }) {
                           <td className={cell}>{h.type}</td>
                           <td className={cell}>{h.quantity}</td>
                           <td className={cell}>{h.party}</td>
-                          <td className={cell}>{ROLE_LABELS[h.recordedBy]}</td>
+                          <td className={cell}>{inventoryRoleLabel(h.recordedBy)}</td>
                         </tr>
                       ))}
                     </tbody>

@@ -25,11 +25,21 @@ export const CANCELLABLE_STATUSES: RequestStatus[] = ["pending", "queried"];
 export type Priority = "low" | "medium" | "high" | "critical";
 export const PRIORITIES: Priority[] = ["low", "medium", "high", "critical"];
 
+// Department names as used by Inventory
 export const DEPARTMENTS = [
-  "Marketing & Procurement",
-  "Infrastructure",
   "Engineering",
+  "Infrastructure",
+  "Operations",
+  "Administration",
+  "Marketing",
 ] as const;
+
+// Not stored in the database: fixed choices
+export const JUSTIFICATIONS = ["New project", "Replacement", "Upgrade", "Expansion", "Other"] as const;
+export type Justification = (typeof JUSTIFICATIONS)[number];
+
+export const FULFILMENT_PREFERENCES = ["Deliver to team", "Collect from store"] as const;
+export type FulfilmentPreference = (typeof FULFILMENT_PREFERENCES)[number];
 
 export interface RequestComment {
   id: string;
@@ -75,13 +85,20 @@ export interface ReturnInput {
   remarks?: string;
 }
 
+// An internal request: for stock that already exists in Inventory
 export interface ResourceRequest {
   id: string; // e.g. REQ-001
-  itemDescription: string;
+  itemDescription: string; // the resource name, shown as the request title
+  description: string; // free text written by the Team Lead
+  justification: Justification;
   quantity: number;
+  resourceId: string;
+  manufacturer: string;
+  vendorId: string;
   vendor: string;
-  department: string;
+  projectId: string;
   project: string;
+  teamId: string;
   team: string;
   date: string; // request date, YYYY-MM-DD
   priority?: Priority; // not set until a Department Manager assigns it
@@ -99,5 +116,19 @@ export interface ResourceRequest {
 // Fields the Team Lead fills in on the form
 export type RequestInput = Pick<
   ResourceRequest,
-  "itemDescription" | "vendor" | "quantity" | "department" | "project" | "team" | "date"
+  | "itemDescription"
+  | "description"
+  | "justification"
+  | "quantity"
+  | "resourceId"
+  | "manufacturer"
+  | "vendorId"
+  | "vendor"
+  | "projectId"
+  | "project"
+  | "teamId"
+  | "team"
+  | "department"
+  | "fulfilmentPreference"
+  | "requiredDate"
 >;

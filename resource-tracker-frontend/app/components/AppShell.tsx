@@ -3,8 +3,8 @@
 import { useState, type ReactNode } from 'react';
 import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
-import { dashboardFor } from '../../lib/auth';
-import { ROLE_LABELS } from '../../lib/inventory/permissions';
+import { dashboardFor, ROLE_LABELS } from '../../lib/auth';
+import { inventoryRole } from '../../lib/inventory/permissions';
 import { useCurrentUser } from '../../lib/useCurrentUser';
 
 type IconName = 'home' | 'list' | 'history' | 'box' | 'bell' | 'shield' | 'user' | 'sliders' | 'logout' | 'menu';
@@ -33,6 +33,15 @@ function Icon({ name }: { name: IconName }) {
 }
 
 type NavItem = { label: string; href: string; icon: IconName };
+
+function inventoryPath(role: Parameters<typeof inventoryRole>[0]): string {
+  const inventoryRoleName = inventoryRole(role);
+  return inventoryRoleName === 'team_lead'
+    ? '/inventory/team-lead'
+    : inventoryRoleName === 'department_manager'
+      ? '/inventory/department-manager'
+      : '/inventory/managing-director';
+}
 
 // Pages that do not exist yet simply show the "Page not available" screen
 // (app/not-found.tsx). When a teammate builds one at that route, the link works.
@@ -89,7 +98,7 @@ export default function AppShell({ children }: { children: ReactNode }) {
   }
 
   return (
-    <div className="flex min-h-screen bg-[#f1f0ec] text-[#1f3d36]">
+    <div className="flex min-h-screen overflow-x-auto bg-[#f1f0ec] text-[#1f3d36]">
       {open && (
         <button
           type="button"
@@ -114,7 +123,7 @@ export default function AppShell({ children }: { children: ReactNode }) {
           </span>
           <div className="min-w-0">
             <p className="truncate text-sm font-semibold">{user?.name ?? 'Loading...'}</p>
-            <p className="truncate text-xs text-white/70">{user ? ROLE_LABELS[user.role] : ''}</p>
+            <p className="truncate text-xs text-white/70">{roleLabel}</p>
           </div>
         </div>
 
@@ -149,7 +158,9 @@ export default function AppShell({ children }: { children: ReactNode }) {
         </button>
       </aside>
 
-      <div className="min-w-0 flex-1">
+      <div
+        className={`min-w-0 flex-1 transition-[margin] duration-300 ${open ? 'ml-64 lg:ml-0' : ''}`}
+      >
         <header className="flex items-center justify-between gap-3 border-b border-[#e3e0d8] bg-[#fdfcf8] px-5 py-3">
           <div className="flex items-center gap-3">
             <button
@@ -163,7 +174,7 @@ export default function AppShell({ children }: { children: ReactNode }) {
               <Icon name="menu" />
             </button>
             <p className="text-sm text-[#5f6b66]">
-              {user ? `${ROLE_LABELS[user.role]}${user.department ? ` \u00b7 ${user.department}` : ''}` : ''}
+              {user ? `${roleLabel}${user.department ? ` \u00b7 ${user.department}` : ''}` : ''}
             </p>
           </div>
 

@@ -11,7 +11,7 @@ import type {
   ResourceWithHistory,
 } from './types';
 import { isLowStock } from './format';
-import { PERMISSIONS, can, type InventoryAction } from './permissions';
+import { inventoryRole, PERMISSIONS, can, type InventoryAction } from './permissions';
 import type { SessionUser } from '../useCurrentUser';
 
 const r = (
@@ -56,7 +56,7 @@ const wait = () => new Promise((resolve) => setTimeout(resolve, 200));
 const unique = (values: string[]) => Array.from(new Set(values)).sort();
 
 function inScope(user: SessionUser, res: Resource): boolean {
-  return PERMISSIONS[user.role].resourceScope === 'all' || res.department === user.department;
+  return PERMISSIONS[inventoryRole(user.role)].resourceScope === 'all' || res.department === user.department;
 }
 
 // Mirrors what the real server does: the UI hides buttons, the server refuses.
@@ -74,7 +74,7 @@ function record(res: Resource, type: MovementType, input: MovementInput, user: S
   const now = new Date().toISOString();
   res.updatedAt = now;
   history = [
-    { id: `h${nextId++}`, resourceId: res.id, date: now, type, quantity: input.quantity, party: input.party, recordedBy: user.role, department: res.department },
+    { id: `h${nextId++}`, resourceId: res.id, date: now, type, quantity: input.quantity, party: input.party, recordedBy: inventoryRole(user.role), department: res.department },
     ...history,
   ];
 }
@@ -105,7 +105,6 @@ export async function mockList(p: ListParams, user: SessionUser): Promise<Resour
     summary: {
       resources: scoped.length,
       requested: count('Requested'),
-      issued: count('Issued'),
       allocated: count('Allocated'),
       received: count('Received'),
     },
@@ -120,13 +119,13 @@ export async function mockGet(id: string, user: SessionUser): Promise<ResourceWi
   await wait();
   require(user, 'view');
   const res = find(user, id);
-  const scope = PERMISSIONS[user.role].historyScope;
+  const scope = PERMISSIONS[inventoryRole(user.role)].historyScope;
   const entries = history.filter(
     (x) =>
       x.resourceId === id &&
       (scope === 'all' ||
         (scope === 'department' && x.department === user.department) ||
-        (scope === 'own' && x.recordedBy === user.role))
+        (scope === 'own' && x.recordedBy === inventoryRole(user.role)))
   );
   return { resource: { ...res }, history: entries.map((x) => ({ ...x })) };
 }
@@ -152,16 +151,6 @@ export async function mockEdit(id: string, input: ResourceInput, user: SessionUs
   Object.assign(res, input);
   res.available = Math.min(res.total, Math.max(0, res.available + diff));
   res.updatedAt = new Date().toISOString();
-  return { ...res };
-}
-
-export async function mockAllocate(id: string, input: MovementInput, user: SessionUser): Promise<Resource> {
-  await wait();
-  require(user, 'allocate');
-  const res = find(user, id);
-  if (input.quantity > res.available) throw new Error(`Only ${res.available} available.`);
-  res.available -= input.quantity;
-  record(res, 'Allocated', input, user);
   return { ...res };
 }
 

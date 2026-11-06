@@ -1,10 +1,11 @@
 import type { Role } from '../auth';
 
+export type InventoryRole = 'team_lead' | 'department_manager' | 'managing_director';
+
 export type InventoryAction =
   | 'view'
   | 'search'
   | 'viewHistory'
-  | 'allocate'
   | 'addResource'
   | 'editResource'
   | 'recordReturn';
@@ -54,6 +55,14 @@ export const ROLE_LABELS: Record<Role, string> = {
   managing_director: 'Managing Director',
 };
 
+export function inventoryRole(role: Role): InventoryRole {
+  return role in PERMISSIONS ? (role as InventoryRole) : 'managing_director';
+}
+
+export function inventoryRoleLabel(role: Role): string {
+  return ROLE_LABELS[inventoryRole(role)];
+}
+
 export function can(role: Role, action: InventoryAction): boolean {
-  return PERMISSIONS[role].actions.includes(action);
+  return PERMISSIONS[inventoryRole(role)].actions.includes(action);
 }

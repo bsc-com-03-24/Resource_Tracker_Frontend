@@ -79,14 +79,19 @@ export default function RequestDetails({
 
   const items: [string, string][] = [
     ["Request ID", r.id],
+    ["Resource", `${r.itemDescription} (${r.resourceId})`],
+    ["Manufacturer", r.manufacturer],
     ["Vendor", r.vendor],
-    ["Department", r.department],
+    ["Quantity", String(r.quantity)],
+    ["Required by", r.requiredDate],
     ["Project", r.project],
     ["Requesting team", r.team],
+    ["Department", r.department],
+    ["Justification", r.justification],
+    ["Fulfilment preference", r.fulfilmentPreference],
     ["Requester", r.requester],
     ["Assigned approver", r.assignedApprover],
     ["Priority", r.priority ?? "Not set yet"],
-    ["Quantity", String(r.quantity)],
     ["Request date", r.date],
     ["Submitted", new Date(r.createdAt).toLocaleString()],
   ];
@@ -114,6 +119,11 @@ export default function RequestDetails({
           <p>{r.rejectionReason}</p>
         </div>
       )}
+
+      <div>
+        <p className="text-sm text-gray-500">Description</p>
+        <p className="mt-1 text-sm">{r.description}</p>
+      </div>
 
       <dl className="grid grid-cols-2 gap-3 text-sm">
         {items.map(([label, value]) => (

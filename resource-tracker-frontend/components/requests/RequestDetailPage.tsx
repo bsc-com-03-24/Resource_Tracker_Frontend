@@ -2,7 +2,8 @@
 
 import Link from "next/link";
 import { useEffect, useState } from "react";
-import type { Role } from "@/lib/auth";
+import RequestForm from "@/app/requests/RequestForm";
+import type { SessionUser } from "@/lib/useCurrentUser";
 import type { Priority, RequestInput, ResourceRequest, ReturnInput } from "@/types/request";
 import {
   approveRequest,
@@ -17,19 +18,20 @@ import {
   updateRequest,
 } from "@/lib/requestsApi";
 import RequestDetails from "./RequestDetails";
-import RequestForm from "./RequestForm";
 import ReturnResource from "./ReturnResource";
 import ReviewActions from "./ReviewActions";
 
 interface Props {
   id: string;
-  role: Role;
-  /** Department Manager only sees requests from their own department */
-  department?: string;
+  user: SessionUser;
 }
 
 // One request on its own page. What you can do here depends on your role.
-export default function RequestDetailPage({ id, role, department }: Props) {
+export default function RequestDetailPage({ id, user }: Props) {
+  const role = user.role;
+  // The Department Manager only sees requests from their own department
+  const department = role === "department_manager" ? user.department : undefined;
+
   const [request, setRequest] = useState<ResourceRequest | null | undefined>(undefined);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [reloadKey, setReloadKey] = useState(0);
@@ -59,7 +61,7 @@ export default function RequestDetailPage({ id, role, department }: Props) {
 
   if (loadError) {
     return (
-      <div className="space-y-6">
+      <div className="space-y-8">
         {back}
         <div className="flex items-center justify-between rounded-md bg-red-50 p-4 text-sm text-red-700">
           <span>{loadError}</span>
@@ -84,7 +86,7 @@ export default function RequestDetailPage({ id, role, department }: Props) {
 
   if (request === null) {
     return (
-      <div className="space-y-6">
+      <div className="space-y-8">
         {back}
         <p className="rounded-xl border border-white bg-white p-8 text-center text-sm text-gray-500 shadow-sm">
           This request could not be found.
@@ -118,14 +120,23 @@ export default function RequestDetailPage({ id, role, department }: Props) {
         <h1 className="text-2xl font-semibold">Edit Request {r.id}</h1>
         <RequestForm
           key={r.id}
+          user={user}
           initial={{
             itemDescription: r.itemDescription,
-            vendor: r.vendor,
-            department: r.department,
-            project: r.project,
-            team: r.team,
+            description: r.description,
+            justification: r.justification,
             quantity: r.quantity,
-            date: r.date,
+            resourceId: r.resourceId,
+            manufacturer: r.manufacturer,
+            vendorId: r.vendorId,
+            vendor: r.vendor,
+            projectId: r.projectId,
+            project: r.project,
+            teamId: r.teamId,
+            team: r.team,
+            department: r.department,
+            fulfilmentPreference: r.fulfilmentPreference,
+            requiredDate: r.requiredDate,
           }}
           submitLabel="Resubmit for Review"
           onSubmit={handleEdit}
