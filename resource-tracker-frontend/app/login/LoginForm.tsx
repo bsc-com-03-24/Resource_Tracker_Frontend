@@ -2,7 +2,7 @@
 
 import { FormEvent, useState } from 'react';
 import Link from 'next/link';
-import { useRouter } from 'next/navigation';
+import { useRouter, useSearchParams } from 'next/navigation';
 import { login, dashboardFor } from '../../lib/auth';
 
 const inputBase =
@@ -12,6 +12,7 @@ const inputBase =
 
 export default function LoginForm() {
   const router = useRouter();
+  const params = useSearchParams();
 
   const [username, setUsername] = useState('');
   const [password, setPassword] = useState('');
@@ -43,7 +44,10 @@ export default function LoginForm() {
       return;
     }
 
-    router.replace(dashboardFor(result.user.role));
+    const next = params.get('next');
+    const safeNext =
+      next && next.startsWith('/') && !next.startsWith('//') ? next : null;
+    router.replace(safeNext ?? dashboardFor(result.user.role));
   }
 
   return (

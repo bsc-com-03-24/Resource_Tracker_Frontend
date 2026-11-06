@@ -16,7 +16,7 @@ export const departments: Department[] = [
 
 export const users: User[] = [
   { id: "user-1", name: "Tadala Banda", email: "tadala@example.com", role: "team_lead", teamId: "team-facilities", departmentId: "dept-operations", title: "Facilities Team Lead" },
-  { id: "user-2", name: "Chisomo Phiri", email: "chisomo@example.com", role: "line_manager", teamId: "team-platform", departmentId: "dept-technology", title: "Engineering Line Manager" },
+  { id: "user-2", name: "Chisomo Phiri", email: "chisomo@example.com", role: "department_manager", teamId: "team-platform", departmentId: "dept-technology", title: "Engineering Department Manager" },
   { id: "user-3", name: "Mphatso Mbewe", email: "mphatso@example.com", role: "department_manager", teamId: "team-facilities", departmentId: "dept-operations", title: "Operations Manager" },
   { id: "user-4", name: "Lina Zulu", email: "lina@example.com", role: "department_manager", teamId: "team-platform", departmentId: "dept-technology", title: "Technology Manager" },
   { id: "user-5", name: "Grace Chirwa", email: "grace@example.com", role: "department_manager", teamId: "team-outreach", departmentId: "dept-community", title: "Community Services Manager" },
@@ -101,4 +101,3 @@ export const auditTrail: AuditLog[] = [
   { id: "audit-009", userId: "user-2", action: "Feedback added",    requestId: "request-006", timestamp: "2026-10-07T11:01:00.000Z", details: "Budget already allocated for this quarter." },
 
 ];
-

@@ -15,13 +15,13 @@ interface Props {
   onEdit?: () => void;
   onCancelRequest?: () => void;
   onRespond?: (message: string) => Promise<void>;
-  /** Extra actions shown at the bottom (e.g. Line Manager review buttons). */
+  /** Extra actions shown at the bottom (e.g. Department Manager review buttons). */
   footer?: ReactNode;
 }
 
 const STATUS_HELP: Record<RequestStatus, string> = {
-  pending: "Waiting for a Line Manager to start the review.",
-  under_review: "A Line Manager is reviewing this request. It can't be edited right now.",
+  pending: "Waiting for a Department Manager to start the review.",
+  under_review: "A Department Manager is reviewing this request. It can't be edited right now.",
   approved: "This request was approved and the resource was assigned to the requesting team.",
   rejected: "This request was rejected. You can edit it and resubmit.",
   queried: "The reviewer has a question. Reply below, then edit and resubmit.",
@@ -150,7 +150,7 @@ export default function RequestDetails({
               ? `Confirmed by ${r.resourceReturn.confirmedBy} on ${new Date(
                   r.resourceReturn.confirmedAt
                 ).toLocaleString()}`
-              : "Waiting for the Line Manager to confirm."}
+              : "Waiting for the Department Manager to confirm."}
           </p>
         </div>
       )}

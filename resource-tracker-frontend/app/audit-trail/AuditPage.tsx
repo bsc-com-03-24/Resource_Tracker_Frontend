@@ -5,7 +5,6 @@ import { auditTrail, requests, users } from "@/lib/mock-data";
 
 const RoleLabels: Record<string, string> = {
   team_lead: "Team Lead",
-  line_manager: "Line Manager",
   department_manager: "Department Manager",
   managing_director: "Managing Director",
 };

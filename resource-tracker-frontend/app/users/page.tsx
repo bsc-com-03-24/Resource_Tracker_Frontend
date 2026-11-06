@@ -20,7 +20,6 @@ import {
 const ROLE_OPTIONS: Array<{ value: ManagedRole; label: string }> = [
   { value: 'MEMBER', label: 'Member' },
   { value: 'TEAM_LEAD', label: 'Team Lead' },
-  { value: 'LINE_MANAGER', label: 'Line Manager' },
   { value: 'DEPARTMENT_MANAGER', label: 'Department Manager' },
   { value: 'MANAGING_DIRECTOR', label: 'Managing Director' },
 ];
@@ -51,8 +50,13 @@ export default function UsersPage() {
   const [form, setForm] = useState<CreateUserInput>(INITIAL_FORM);
   const [showForm, setShowForm] = useState(false);
   const [loading, setLoading] = useState(true);
+  const [departmentsLoading, setDepartmentsLoading] = useState(true);
+  const [teamsLoading, setTeamsLoading] = useState(true);
+  const [departmentsError, setDepartmentsError] = useState('');
+  const [teamsError, setTeamsError] = useState('');
   const [saving, setSaving] = useState(false);
   const [busyUsers, setBusyUsers] = useState<number[]>([]);
+  const [usersLoadError, setUsersLoadError] = useState('');
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
 
@@ -61,32 +65,55 @@ export default function UsersPage() {
   const departmentTeams = useMemo(
     () =>
       form.departmentId === undefined
-        ? []
+        ? teams
         : teams.filter((team) => team.departmentId === form.departmentId),
     [form.departmentId, teams]
   );
+  const requiresTeam = form.role === 'MEMBER' || form.role === 'TEAM_LEAD';
 
   const loadData = useCallback(async () => {
     setLoading(true);
+    setDepartmentsLoading(true);
     setError('');
-    try {
-      const [nextUsers, nextDepartments, nextTeams] = await Promise.all([
-        getUsers(),
-        getDepartments(),
-        getTeams(),
-      ]);
-      setUsers(nextUsers);
-      setDepartments(nextDepartments);
-      setTeams(nextTeams);
-    } catch (loadError) {
-      setError(
-        loadError instanceof Error
-          ? loadError.message
-          : 'Unable to load user management data.'
-      );
-    } finally {
-      setLoading(false);
-    }
+    setUsersLoadError('');
+    setDepartmentsError('');
+    setTeamsError('');
+    setTeamsLoading(true);
+
+    const usersRequest = getUsers()
+      .then(setUsers)
+      .catch((loadError: unknown) => {
+        const message =
+          loadError instanceof Error
+            ? loadError.message
+            : 'Unable to load users from the database.';
+        setUsersLoadError(message);
+      })
+      .finally(() => setLoading(false));
+
+    const departmentsRequest = getDepartments()
+      .then(setDepartments)
+      .catch((loadError: unknown) => {
+        setDepartmentsError(
+          loadError instanceof Error
+            ? loadError.message
+            : 'Unable to load departments.'
+        );
+      })
+      .finally(() => setDepartmentsLoading(false));
+
+    const teamsRequest = getTeams()
+      .then(setTeams)
+      .catch((loadError: unknown) => {
+        setTeamsError(
+          loadError instanceof Error
+            ? loadError.message
+            : 'Unable to load teams.'
+        );
+      });
+    const trackedTeamsRequest = teamsRequest.finally(() => setTeamsLoading(false));
+
+    await Promise.all([usersRequest, departmentsRequest, trackedTeamsRequest]);
   }, []);
 
   useEffect(() => {
@@ -108,10 +135,7 @@ export default function UsersPage() {
     event.preventDefault();
     setError('');
     setNotice('');
-    if (
-      (form.role === 'MEMBER' || form.role === 'TEAM_LEAD') &&
-      form.teamIds.length === 0
-    ) {
+    if (requiresTeam && form.teamIds.length === 0) {
       setError('Select at least one team for a Member or Team Lead account.');
       return;
     }
@@ -313,6 +337,7 @@ export default function UsersPage() {
               Department
               <select
                 value={form.departmentId ?? ''}
+                disabled={departmentsLoading || Boolean(departmentsError)}
                 onChange={(event) =>
                   setForm((current) => ({
                     ...current,
@@ -324,7 +349,13 @@ export default function UsersPage() {
                 }
                 className="rounded-lg border border-border bg-surface px-3 py-2.5 font-normal"
               >
-                <option value="">No department</option>
+                <option value="">
+                  {departmentsLoading
+                    ? 'Loading departments…'
+                    : departmentsError
+                      ? 'Departments unavailable'
+                      : 'No department'}
+                </option>
                 {departments.map((department) => (
                   <option key={department.id} value={department.id}>
                     {department.name}
@@ -332,14 +363,28 @@ export default function UsersPage() {
                 ))}
               </select>
             </label>
-            {departmentTeams.length > 0 && (
-              <fieldset className="md:col-span-2">
-                <legend className="mb-2 text-sm font-medium">
-                  Teams
-                  {form.role === 'MEMBER' || form.role === 'TEAM_LEAD'
-                    ? ' (required for this role)'
-                    : ''}
-                </legend>
+            {departmentsError && (
+              <p role="alert" className="text-sm text-danger md:col-span-2">
+                Could not load departments: {departmentsError}
+              </p>
+            )}
+            <fieldset className="md:col-span-2">
+              <legend className="mb-2 text-sm font-medium">
+                Teams{requiresTeam ? ' (required for this role)' : ' (optional)'}
+              </legend>
+              {teamsLoading ? (
+                <p className="text-sm text-muted-foreground">Loading teams…</p>
+              ) : teamsError ? (
+                <p className="text-sm text-danger" role="alert">
+                  Teams are unavailable, so team assignments cannot be selected.
+                </p>
+              ) : departmentTeams.length === 0 ? (
+                <p className="text-sm text-muted-foreground">
+                  {form.departmentId === undefined
+                    ? 'No active teams are available.'
+                    : 'No active teams are available in this department.'}
+                </p>
+              ) : (
                 <div className="flex flex-wrap gap-3">
                   {departmentTeams.map((team) => (
                     <label key={team.id} className="flex items-center gap-2 text-sm">
@@ -359,12 +404,24 @@ export default function UsersPage() {
                     </label>
                   ))}
                 </div>
-              </fieldset>
-            )}
+              )}
+            </fieldset>
             <div className="md:col-span-2">
+              {teamsError && (
+                <p role="alert" className="mb-3 text-sm text-danger">
+                  Could not load teams: {teamsError}
+                </p>
+              )}
               <button
                 type="submit"
-                disabled={saving}
+                disabled={
+                  saving ||
+                  departmentsLoading ||
+                  Boolean(departmentsError) ||
+                  teamsLoading ||
+                  (requiresTeam &&
+                    (Boolean(teamsError) || departmentTeams.length === 0))
+                }
                 className="rounded-lg bg-accent px-4 py-2.5 text-sm font-medium text-accent-foreground disabled:opacity-60"
               >
                 {saving ? 'Creating…' : 'Create account'}
@@ -383,6 +440,10 @@ export default function UsersPage() {
         </div>
         {loading ? (
           <p className="p-5 text-sm text-muted-foreground">Loading users…</p>
+        ) : usersLoadError ? (
+          <p role="alert" className="p-5 text-sm text-danger">
+            Could not load users: {usersLoadError}
+          </p>
         ) : users.length === 0 ? (
           <p className="p-5 text-sm text-muted-foreground">No users found.</p>
         ) : (

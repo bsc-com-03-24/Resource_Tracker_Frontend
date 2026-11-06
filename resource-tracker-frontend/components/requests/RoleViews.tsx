@@ -86,12 +86,16 @@ export function RequestsHome() {
                 }
               />
             );
-          case "line_manager":
+          case "department_manager":
+            if (!user.department) {
+              return <Message>Your account has no department yet. Ask an administrator to assign one.</Message>;
+            }
             return (
               <RequestHistory
-                title="Request Review"
-                description="Pending requests are shown first. Open one to set a priority, approve or reject it. Change the status filter to see past decisions."
+                title="Department Request Review"
+                description={`Review and manage requests for the ${user.department} department.`}
                 basePath="/requests"
+                department={user.department}
                 initialStatus="pending"
                 showPriority
                 action={
@@ -99,19 +103,6 @@ export function RequestsHome() {
                     Receiving
                   </Link>
                 }
-              />
-            );
-          case "department_manager":
-            if (!user.department) {
-              return <Message>Your account has no department yet. Ask an administrator to assign one.</Message>;
-            }
-            return (
-              <RequestHistory
-                title="Department Requests"
-                description={`Request history for the ${user.department} department.`}
-                basePath="/requests"
-                department={user.department}
-                showPriority
               />
             );
           case "managing_director":
@@ -171,14 +162,18 @@ export function TeamResourcesView() {
   );
 }
 
-// /requests/receiving (Line Manager)
+// /requests/receiving (Department Manager)
 export function ReceivingView() {
   return (
-    <Gate allow={["line_manager"]}>
-      {() => (
+    <Gate allow={["department_manager"]}>
+      {(user) => (
         <div className="space-y-8">
           <BackLink href="/requests">← Back to requests</BackLink>
-          <ReturnsQueue />
+          {user.department ? (
+            <ReturnsQueue department={user.department} />
+          ) : (
+            <Message>Your account has no department yet. Ask an administrator to assign one.</Message>
+          )}
         </div>
       )}
     </Gate>

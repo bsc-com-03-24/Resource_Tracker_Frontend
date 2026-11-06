@@ -1,7 +1,6 @@
 export type ManagedRole =
   | 'MEMBER'
   | 'TEAM_LEAD'
-  | 'LINE_MANAGER'
   | 'DEPARTMENT_MANAGER'
   | 'MANAGING_DIRECTOR';
 
@@ -135,7 +134,15 @@ async function apiRequest(
       isRecord(body) && typeof body.message === 'string'
         ? body.message
         : `The API request failed (${response.status}).`;
-    throw new Error(message);
+    const details =
+      isRecord(body) && Array.isArray(body.details)
+        ? body.details.filter(
+            (detail): detail is string => typeof detail === 'string'
+          )
+        : [];
+    throw new Error(
+      details.length ? `${message} ${details.join(' ')}` : message
+    );
   }
 
   if (response.status === 204) return undefined;

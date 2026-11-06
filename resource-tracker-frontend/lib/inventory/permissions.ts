@@ -28,13 +28,8 @@ export const PERMISSIONS: Record<Role, Rule> = {
     resourceScope: 'department',
     historyScope: 'own',
   },
-  line_manager: {
-    actions: ['view', 'search', 'viewHistory', 'allocate', 'recordReturn'],
-    resourceScope: 'all',
-    historyScope: 'all',
-  },
   department_manager: {
-    actions: ['view', 'search', 'viewHistory'],
+    actions: ['view', 'search', 'viewHistory', 'allocate', 'recordReturn'],
     resourceScope: 'department',
     historyScope: 'department',
   },
@@ -55,7 +50,6 @@ export const PERMISSIONS: Record<Role, Rule> = {
 export const ROLE_LABELS: Record<Role, string> = {
   member: 'Member',
   team_lead: 'Team Lead',
-  line_manager: 'Line Manager',
   department_manager: 'Department Manager',
   managing_director: 'Managing Director',
 };

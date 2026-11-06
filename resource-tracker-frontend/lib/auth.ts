@@ -1,7 +1,6 @@
 export type Role =
   | 'member'
   | 'team_lead'
-  | 'line_manager'
   | 'department_manager'
   | 'managing_director';
 
@@ -23,7 +22,6 @@ export type LoginResult =
 const API_ROLE_MAP: Record<string, Role> = {
   MEMBER: 'member',
   TEAM_LEAD: 'team_lead',
-  LINE_MANAGER: 'line_manager',
   DEPARTMENT_MANAGER: 'department_manager',
   MANAGING_DIRECTOR: 'managing_director',
 };
@@ -101,7 +99,7 @@ export async function login(
   }
 
   if (response.status === 401) {
-    return { ok: false, message: 'Incorrect email or password.' };
+    return { ok: false, message: 'Incorrect username or password.' };
   }
 
   let data: unknown;
@@ -141,7 +139,6 @@ export function dashboardFor(role: Role): string {
   const routes: Record<Role, string> = {
     member: '/directory',
     team_lead: '/dashboard/team-lead',
-    line_manager: '/dashboard/line-manager',
     department_manager: '/dashboard/department',
     managing_director: '/dashboard/executive',
   };

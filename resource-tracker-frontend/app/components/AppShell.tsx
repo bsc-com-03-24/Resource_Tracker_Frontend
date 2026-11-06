@@ -43,7 +43,7 @@ function navItems(dashboardHref: string,requestsHref: string,role?: string): Nav
     { label: "Requests", href: requestsHref, icon: "list" },
     { label: "Inventory", href: "/inventory", icon: "box" },
     { label: "Notifications", href: "/Notifications", icon: "bell" },
-    { label: "Audit Trail", href: "/app/audit-trail", icon: "shield" },
+    { label: "Audit Trail", href: "/audit-trail", icon: "shield" },
     { label: "Settings", href: "/settings", icon: "sliders" },
     { label: "Teams", href: "/teams", icon: "user" },
     { label: "User directory", href: "/directory", icon: "user" },
@@ -70,18 +70,11 @@ export default function AppShell({ children }: { children: ReactNode }) {
   const { user } = useCurrentUser();
   const [open, setOpen] = useState(false);
 
-  const requestsHref = user
-    ? {
-      team_lead: '/team-lead/requests',
-      line_manager: '/line-manager/requests',
-      department_manager: '/department-manager/requests',
-      managing_director: '/managing-director/requests',
-      member: '/directory',
-
-    }[user.role]
-    : '/login';
-
-  const items = navItems(user ? dashboardFor(user.role) : '/', requestsHref,user?.role);
+  const items = navItems(
+    user ? dashboardFor(user.role) : '/',
+    '/requests',
+    user?.role
+  );
 
   async function logout() {
     try {
@@ -175,7 +168,7 @@ export default function AppShell({ children }: { children: ReactNode }) {
           </div>
 
           <div className="flex items-center gap-4">
-            <Link href="/notifications" aria-label="Notifications" className="text-[#5f6b66] hover:text-[#1f3d36]">
+            <Link href="/Notifications" aria-label="Notifications" className="text-[#5f6b66] hover:text-[#1f3d36]">
               <Icon name="bell" />
             </Link>
             <div className="flex items-center gap-2">
