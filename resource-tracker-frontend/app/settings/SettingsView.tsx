@@ -1,6 +1,9 @@
 'use client';
 
 import { useEffect, useState, useSyncExternalStore, type CSSProperties } from 'react';
+import Link from 'next/link';
+import { useRouter } from 'next/navigation';
+import type { Role } from '../../lib/auth';
 import { fetchSettings, saveSettings } from '../../lib/settings/api';
 import type { Theme, UserSettings } from '../../lib/settings/types';
 import { useCurrentUser } from '../../lib/useCurrentUser';
@@ -34,6 +37,16 @@ const OPTIONS: { value: Theme; label: string; description: string }[] = [
   { value: 'dark', label: 'Dark', description: 'Dark background that is easier on the eyes at night.' },
   { value: 'system', label: 'System default', description: 'Matches your device’s setting and changes with it.' },
 ];
+
+const ROLE_LABELS: Record<Role, string> = {
+  team_lead: 'Team Lead',
+  line_manager: 'Line Manager',
+  department_manager: 'Department Manager',
+  managing_director: 'Managing Director',
+};
+
+const initials = (name: string) =>
+  name.split(' ').filter(Boolean).slice(0, 2).map((w) => w[0]?.toUpperCase()).join('');
 
 function Swatch({ kind }: { kind: Theme }) {
   if (kind === 'system') {
@@ -70,6 +83,7 @@ type Result = { key: string; data?: UserSettings; error?: string };
 type Status = 'idle' | 'saving' | 'saved' | 'error';
 
 export default function SettingsView() {
+  const router = useRouter();
   const { user, loading: userLoading } = useCurrentUser();
   const [reload, setReload] = useState(0);
   const [result, setResult] = useState<Result | null>(null);
@@ -126,12 +140,52 @@ export default function SettingsView() {
   }
 
   return (
-    // 61px is the height of the shared header, so the themed area reaches the bottom.
+    <>
+      <header className="flex items-center justify-between gap-3 border-b border-[#e3e0d8] bg-[#fdfcf8] px-5 py-3 text-[#1f3d36]">
+        <p className="text-sm text-[#5f6b66]">
+          {ROLE_LABELS[user.role]}
+          {user.department ? ` \u00b7 ${user.department}` : ''}
+        </p>
+        <div className="flex items-center gap-4">
+          <Link href="/notifications" aria-label="Notifications" className="text-[#5f6b66] hover:text-[#1f3d36]">
+            <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+              <path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9" />
+              <path d="M10.3 21a1.94 1.94 0 0 0 3.4 0" />
+            </svg>
+          </Link>
+          <div className="flex items-center gap-2">
+            <span className="flex size-9 items-center justify-center rounded-full bg-[#dbe5df] text-sm font-bold">
+              {initials(user.name)}
+            </span>
+            <span className="hidden text-sm font-medium text-[#5f6b66] sm:inline">{user.name}</span>
+          </div>
+        </div>
+      </header>
     <div
       style={toVars(PALETTE[resolved])}
       className="min-h-[calc(100vh-61px)] bg-[var(--st-bg)] px-8 py-7 text-[var(--st-text)]"
     >
-      <div className="max-w-3xl">
+      <div className="mx-auto max-w-3xl">
+        <button
+          type="button"
+          onClick={() => router.back()}
+          className="mb-5 inline-flex items-center gap-2 rounded-lg border border-[var(--st-accent)] bg-[var(--st-card)] px-3.5 py-2 text-sm font-medium text-[var(--st-text)] hover:bg-[var(--st-selected)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--st-accent)]"
+        >
+          <svg
+            viewBox="0 0 24 24"
+            width="18"
+            height="18"
+            fill="none"
+            stroke="currentColor"
+            strokeWidth="2"
+            strokeLinecap="round"
+            strokeLinejoin="round"
+            aria-hidden="true"
+          >
+            <path d="M19 12H5M12 19l-7-7 7-7" />
+          </svg>
+          Back
+        </button>
         <h1 className="text-3xl font-semibold">Settings</h1>
         <p className="mb-6 mt-1.5 text-sm text-[var(--st-muted)]">
           Manage your personal preferences. They are saved to your account.
@@ -220,5 +274,6 @@ export default function SettingsView() {
         </section>
       </div>
     </div>
+    </>
   );
 }

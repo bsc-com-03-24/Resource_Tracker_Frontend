@@ -5,7 +5,6 @@
 //   GET   /api/inventory/:id                  -> { resource, history }
 //   POST  /api/inventory                      body ResourceInput        -> Resource
 //   PATCH /api/inventory/:id                  body ResourceInput        -> Resource
-//   POST  /api/inventory/:id/allocations      body { quantity, party }  -> Resource
 //   POST  /api/inventory/:id/returns          body { quantity, party }  -> Resource
 // 401 = not logged in, 403 = not allowed, other errors may include { "message": "..." }.
 // The server scopes results by the logged-in user's role and department.
@@ -22,7 +21,6 @@ import type {
 } from './types';
 import {
   mockAdd,
-  mockAllocate,
   mockEdit,
   mockGet,
   mockList,
@@ -82,11 +80,6 @@ export function addResource(input: ResourceInput, user: SessionUser): Promise<Re
 export function editResource(id: string, input: ResourceInput, user: SessionUser): Promise<Resource> {
   if (USE_MOCK) return mockEdit(id, input, user);
   return request<Resource>(`/api/inventory/${encodeURIComponent(id)}`, send('PATCH', input));
-}
-
-export function allocateResource(id: string, input: MovementInput, user: SessionUser): Promise<Resource> {
-  if (USE_MOCK) return mockAllocate(id, input, user);
-  return request<Resource>(`/api/inventory/${encodeURIComponent(id)}/allocations`, send('POST', input));
 }
 
 export function recordReturn(id: string, input: MovementInput, user: SessionUser): Promise<Resource> {

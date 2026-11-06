@@ -3,12 +3,13 @@
 import { useCallback, useEffect, useState } from 'react';
 import { usePathname, useRouter, useSearchParams } from 'next/navigation';
 import { fetchResources } from '../../lib/inventory/api';
-import { PERMISSIONS, ROLE_LABELS } from '../../lib/inventory/permissions';
+import { inventoryRole, PERMISSIONS, inventoryRoleLabel, type InventoryRole } from '../../lib/inventory/permissions';
 import type { ListParams, ResourceList } from '../../lib/inventory/types';
 import { useCurrentUser } from '../../lib/useCurrentUser';
 import FilterBar, { type Change } from './FilterBar';
 import InventoryActions from './InventoryActions';
 import ResourceTable from './ResourceTable';
+import { useSelectedResources } from './useSelectedResources';
 
 const PAGE_SIZE = 8;
 
@@ -25,7 +26,7 @@ function parseFilters(sp: Pick<URLSearchParams, 'get'>): ListParams {
 
 type Result = { key: string; data?: ResourceList; error?: string };
 
-export default function InventoryView() {
+export default function InventoryView({ expectedRole }: { expectedRole?: InventoryRole }) {
   const router = useRouter();
   const pathname = usePathname();
   const params = useSearchParams();
@@ -38,6 +39,14 @@ export default function InventoryView() {
   const paramsString = params.toString();
   const filters = parseFilters(params);
   const key = `${paramsString}|${reload}|${user?.id ?? 'none'}`;
+  const actualRole = user ? inventoryRole(user.role) : null;
+  const selection = useSelectedResources(user?.id ?? 0);
+
+  useEffect(() => {
+    if (user && expectedRole && actualRole !== expectedRole) {
+      router.replace(`/inventory/${actualRole === 'team_lead' ? 'team-lead' : actualRole === 'department_manager' ? 'department-manager' : 'managing-director'}`);
+    }
+  }, [actualRole, expectedRole, router, user]);
 
   useEffect(() => {
     if (!user) return;
@@ -72,11 +81,12 @@ export default function InventoryView() {
     [params, pathname, router]
   );
 
-  if (userLoading || !user) {
+  if (userLoading || !user || (expectedRole && actualRole !== expectedRole)) {
     return <p className="p-8 text-[#5f6b66]">Loading...</p>;
   }
 
-  const rule = PERMISSIONS[user.role];
+  const rule = PERMISSIONS[inventoryRole(user.role)];
+  const isTeamLead = inventoryRole(user.role) === 'team_lead';
   const data = result?.data;
   const loading = !result || result.key !== key;
   const totalPages = data ? Math.max(1, Math.ceil(data.total / data.pageSize)) : 1;
@@ -87,7 +97,6 @@ export default function InventoryView() {
         { label: 'Resources', value: data.summary.resources },
         { label: 'Low in stock', value: data.lowStockCount, tone: 'warn' },
         { label: 'Requested', value: data.summary.requested },
-        { label: 'Issued', value: data.summary.issued },
         { label: 'Allocated', value: data.summary.allocated },
         { label: 'Received', value: data.summary.received },
       ]
@@ -100,7 +109,7 @@ export default function InventoryView() {
           <div>
             <h1 className="text-3xl font-semibold">Inventory</h1>
             <p className="mt-1 text-sm text-[#5f6b66]">
-              {user.name}, {ROLE_LABELS[user.role]}
+              {user.name}, {inventoryRoleLabel(user.role)}
               {rule.resourceScope === 'department' && user.department
                 ? `. Showing resources in ${user.department}.`
                 : '. Showing all departments.'}
@@ -114,6 +123,44 @@ export default function InventoryView() {
             }}
           />
         </div>
+        {isTeamLead && (
+          <section className="relative mt-4 rounded-xl border border-[#e3e0d8] bg-[#fdfcf8] p-4" aria-labelledby="selected-resources">
+            <div>
+              <div>
+                <h2 id="selected-resources" className="pr-72 font-semibold">Selected resources ({selection.selected.length})</h2>
+                {selection.selected.length > 0 && (
+                  <ul className="mt-4 flex flex-wrap gap-2 text-sm text-[#5f6b66]">
+                    {selection.selected.map((resource) => (
+                      <li key={resource.id} className="relative rounded bg-[#e4ece7] px-3 py-2 pr-7">
+                        {resource.name}
+                        <button
+                          type="button"
+                          onClick={() => selection.deselect(resource.id)}
+                          aria-label={`Deselect ${resource.name}`}
+                          title={`Deselect ${resource.name}`}
+                          className="absolute right-0.5 top-0.5 flex size-5 items-center justify-center rounded-full bg-[#1f3d36] text-xs font-bold leading-none text-white shadow-sm hover:bg-[#2a4d45]"
+                        >
+                          ×
+                        </button>
+                      </li>
+                    ))}
+                  </ul>
+                )}
+              </div>
+            </div>
+            <button
+              type="button"
+              disabled={selection.selected.length === 0}
+              className={`absolute right-4 top-2 rounded-lg px-4 py-2.5 text-sm font-medium text-white shadow-sm ${
+                selection.selected.length > 0
+                  ? 'bg-[#1f3d36] hover:bg-[#2a4d45]'
+                  : 'bg-[#1f3d36] opacity-50'
+              }`}
+            >
+              Send selected to request page
+            </button>
+          </section>
+        )}
 
         {notice && (
           <p
@@ -128,7 +175,7 @@ export default function InventoryView() {
         )}
 
         {data && (
-          <dl className="mt-5 grid grid-cols-2 overflow-hidden rounded-xl border border-[#e3e0d8] bg-[#fdfcf8] sm:grid-cols-3 lg:grid-cols-6">
+          <dl className="mt-5 grid grid-cols-2 overflow-hidden rounded-xl border border-[#e3e0d8] bg-[#fdfcf8] sm:grid-cols-3 lg:grid-cols-5">
             {stats.map((s) => (
               <div key={s.label} className="border-[#e3e0d8] px-5 py-3.5 [&:not(:first-child)]:border-l">
                 <dt className={`text-sm ${s.tone === 'warn' ? 'text-[#9a4a2f]' : 'text-[#5f6b66]'}`}>
@@ -185,6 +232,8 @@ export default function InventoryView() {
               items={data.items}
               highlightId={notice?.id}
               dimmed={loading}
+              selectedIds={isTeamLead ? new Set(selection.selected.map((resource) => resource.id)) : undefined}
+              onToggle={isTeamLead ? selection.toggle : undefined}
             />
             <div className="mt-3 flex items-center justify-between text-sm text-[#5f6b66]">
               <span>

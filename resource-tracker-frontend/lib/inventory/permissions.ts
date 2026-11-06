@@ -1,10 +1,11 @@
 import type { Role } from '../auth';
 
+export type InventoryRole = 'team_lead' | 'department_manager' | 'managing_director';
+
 export type InventoryAction =
   | 'view'
   | 'search'
   | 'viewHistory'
-  | 'allocate'
   | 'addResource'
   | 'editResource'
   | 'recordReturn';
@@ -17,16 +18,11 @@ type Rule = {
 
 // The single place that says who can do what in Inventory.
 // To change a privilege, edit it here. The server must enforce the same rules.
-export const PERMISSIONS: Record<Role, Rule> = {
+export const PERMISSIONS: Record<InventoryRole, Rule> = {
   team_lead: {
     actions: ['view', 'search', 'viewHistory'],
     resourceScope: 'department',
     historyScope: 'own',
-  },
-  line_manager: {
-    actions: ['view', 'search', 'viewHistory', 'allocate', 'recordReturn'],
-    resourceScope: 'all',
-    historyScope: 'all',
   },
   department_manager: {
     actions: ['view', 'search', 'viewHistory'],
@@ -47,13 +43,20 @@ export const PERMISSIONS: Record<Role, Rule> = {
   },
 };
 
-export const ROLE_LABELS: Record<Role, string> = {
+export const ROLE_LABELS: Record<InventoryRole, string> = {
   team_lead: 'Team Lead',
-  line_manager: 'Line Manager',
   department_manager: 'Department Manager',
   managing_director: 'Managing Director',
 };
 
+export function inventoryRole(role: Role): InventoryRole {
+  return role in PERMISSIONS ? (role as InventoryRole) : 'managing_director';
+}
+
+export function inventoryRoleLabel(role: Role): string {
+  return ROLE_LABELS[inventoryRole(role)];
+}
+
 export function can(role: Role, action: InventoryAction): boolean {
-  return PERMISSIONS[role].actions.includes(action);
+  return PERMISSIONS[inventoryRole(role)].actions.includes(action);
 }
