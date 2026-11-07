@@ -1,7 +1,8 @@
 'use client';
 
 import { FormEvent, useState } from 'react';
-import { useRouter } from 'next/navigation';
+import Link from 'next/link';
+import { useRouter, useSearchParams } from 'next/navigation';
 import { login, dashboardFor } from '../../lib/auth';
 
 const inputBase =
@@ -11,6 +12,7 @@ const inputBase =
 
 export default function LoginForm() {
   const router = useRouter();
+  const params = useSearchParams();
 
   const [username, setUsername] = useState('');
   const [password, setPassword] = useState('');
@@ -42,7 +44,10 @@ export default function LoginForm() {
       return;
     }
 
-    router.replace(dashboardFor(result.user.role));
+    const next = params.get('next');
+    const safeNext =
+      next && next.startsWith('/') && !next.startsWith('//') ? next : null;
+    router.replace(safeNext ?? dashboardFor(result.user.role));
   }
 
   return (
@@ -82,7 +87,6 @@ export default function LoginForm() {
           </p>
         )}
       </div>
-
       <div className="mt-4">
         <label htmlFor="password" className="text-sm font-medium text-stone-800">
           Password
@@ -124,7 +128,9 @@ export default function LoginForm() {
         {submitting ? 'Logging in...' : 'Log in'}
       </button>
 
-      
+      <Link href="/password-setup" className="mt-4 block text-center text-sm text-teal-800 underline">
+        Set or reset your password
+      </Link>
     </form>
   );
 }

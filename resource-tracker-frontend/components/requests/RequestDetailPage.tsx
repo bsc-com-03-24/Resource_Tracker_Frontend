@@ -127,6 +127,11 @@ export default function RequestDetailPage({ id, user }: Props) {
             justification: r.justification,
             quantity: r.quantity,
             resourceId: r.resourceId,
+            resourceSource: r.resourceSource,
+            unitPrice: r.unitPrice,
+            category: r.category,
+            batchNumber: r.batchNumber,
+            unitOfMeasure: r.unitOfMeasure,
             manufacturer: r.manufacturer,
             vendorId: r.vendorId,
             vendor: r.vendor,
@@ -149,7 +154,7 @@ export default function RequestDetailPage({ id, user }: Props) {
   const footer =
     role === "team_lead" ? (
       <ReturnResource key={r.id} request={r} onReturn={handleReturn} />
-    ) : role === "line_manager" ? (
+    ) : role === "department_manager" ? (
       <ReviewActions
         key={r.id}
         request={r}

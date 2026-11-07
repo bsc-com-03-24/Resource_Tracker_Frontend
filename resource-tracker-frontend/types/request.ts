@@ -21,7 +21,7 @@ export const STATUS_LABELS: Record<RequestStatus, string> = {
 export const EDITABLE_STATUSES: RequestStatus[] = ["pending", "queried", "rejected"];
 export const CANCELLABLE_STATUSES: RequestStatus[] = ["pending", "queried"];
 
-// Priority is assigned by the Line Manager during review
+// Priority is assigned by the Department Manager during review
 export type Priority = "low" | "medium" | "high" | "critical";
 export const PRIORITIES: Priority[] = ["low", "medium", "high", "critical"];
 
@@ -38,8 +38,28 @@ export const DEPARTMENTS = [
 export const JUSTIFICATIONS = ["New project", "Replacement", "Upgrade", "Expansion", "Other"] as const;
 export type Justification = (typeof JUSTIFICATIONS)[number];
 
-export const FULFILMENT_PREFERENCES = ["Deliver to team", "Collect from store"] as const;
+export const FULFILMENT_PREFERENCES = ["Internal request", "External request"] as const;
 export type FulfilmentPreference = (typeof FULFILMENT_PREFERENCES)[number];
+export type ResourceSource = "internal" | "external";
+
+export interface RequestPayload {
+  teamId: number;
+  projectId: number;
+  vendorId: number | null;
+  justification: Justification | string;
+  requiredDate: string;
+  lineItems: Array<{
+    resourceId: number | null;
+    quantity: number;
+    description?: string;
+    manufacturer?: string;
+    unitPrice?: number;
+    category?: string;
+    batchNumber?: string | null;
+    unitOfMeasure?: string;
+    fulfillmentPreference?: string;
+  }>;
+}
 
 export interface RequestComment {
   id: string;
@@ -68,7 +88,7 @@ export interface ResourceAssignment {
 
 export type ReturnCondition = "good" | "fair" | "damaged";
 
-// Resource return workflow: Team Lead submits, Line Manager confirms
+// Resource return workflow: Team Lead submits, Department Manager confirms
 export interface ResourceReturn {
   quantityReturned: number;
   condition: ReturnCondition;
@@ -93,6 +113,12 @@ export interface ResourceRequest {
   justification: Justification;
   quantity: number;
   resourceId: string;
+  resourceSource: ResourceSource;
+  payload?: RequestPayload;
+  unitPrice?: number;
+  category?: string;
+  batchNumber?: string | null;
+  unitOfMeasure?: string;
   manufacturer: string;
   vendorId: string;
   vendor: string;
@@ -102,9 +128,9 @@ export interface ResourceRequest {
   team: string;
   department: string;
   fulfilmentPreference: FulfilmentPreference;
-  requiredDate: string; // YYYY-MM-DD
-  date: string; // the day the request was made
-  priority?: Priority; // not set until a Line Manager assigns it
+  requiredDate: string;
+  date: string; // request date, YYYY-MM-DD
+  priority?: Priority; // not set until a Department Manager assigns it
   status: RequestStatus;
   requester: string;
   assignedApprover: string;
@@ -124,6 +150,12 @@ export type RequestInput = Pick<
   | "justification"
   | "quantity"
   | "resourceId"
+  | "resourceSource"
+  | "payload"
+  | "unitPrice"
+  | "category"
+  | "batchNumber"
+  | "unitOfMeasure"
   | "manufacturer"
   | "vendorId"
   | "vendor"

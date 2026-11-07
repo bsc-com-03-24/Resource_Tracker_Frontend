@@ -36,27 +36,17 @@ type NavItem = { label: string; href: string; icon: IconName };
 
 // Pages that do not exist yet simply show the "Page not available" screen
 // (app/not-found.tsx). When a teammate builds one at that route, the link works.
-function navItems(dashboardHref: string, requestsHref: string, role?: string): NavItem[] {
-  const items: NavItem[] = [
+
+function navItems(dashboardHref: string, requestsHref: string): NavItem[] {
+  return [
     { label: 'Profile', href: '/profile', icon: 'user' },
     { label: 'Dashboard', href: dashboardHref, icon: 'home' },
     { label: 'Requests', href: requestsHref, icon: 'list' },
     { label: 'Inventory', href: '/inventory', icon: 'box' },
-    { label: 'Notifications', href: '/notifications', icon: 'bell' },
-    { label: 'Audit Trail', href: '/app/audit-trail', icon: 'shield' },
+    { label: 'Notifications', href: '/Notifications', icon: 'bell' },
+    { label: 'Audit Trail', href: '/audit-trail', icon: 'shield' },
     { label: 'Settings', href: '/settings', icon: 'sliders' },
-    { label: 'Teams', href: '/teams', icon: 'user' },
   ];
-
-  if (role === 'managing_director') {
-    items.push({
-      label: 'Departments',
-      href: '/departments',
-      icon: 'box',
-    });
-  }
-
-  return items;
 }
 
 const initials = (name: string) =>
@@ -73,17 +63,16 @@ export default function AppShell({ children }: { children: ReactNode }) {
   const { user } = useCurrentUser();
   const [open, setOpen] = useState(false);
 
-  
 const requestsHref = user
   ? {
-      team_lead: '/requests',
-      line_manager: '/requests',
-      department_manager: '/requests',
-      managing_director: '/requests',
+      team_lead: '/team-lead/requests',
+      department_manager: '/department-manager/requests',
+      managing_director: '/managing-director/requests',
+      admin: '/admin/requests',
     }[user.role]
-    : '/login';
+  : '/login';
 
-  const items = navItems(user ? dashboardFor(user.role) : '/', requestsHref, user?.role);
+const items = navItems( user ? dashboardFor(user.role) : '/',requestsHref,);
 
   async function logout() {
     try {
@@ -140,7 +129,7 @@ const requestsHref = user
                     className={`flex items-center gap-3 rounded-xl px-3 py-2.5 text-sm font-medium ${active ? 'bg-[#e4ece7] text-[#1f3d36]' : 'text-white/90 hover:bg-white/10'}`}
                   >
                     <Icon name={item.icon} />
-                    {item.label}
+                      {item.label}
                   </Link>
                 </li>
               );

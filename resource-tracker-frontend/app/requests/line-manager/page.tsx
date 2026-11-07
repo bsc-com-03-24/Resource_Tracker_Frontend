@@ -7,7 +7,7 @@ import RoleGate from "@/components/requests/RoleGate";
 // Line Manager: request history, with approve, reject and priority on each request
 export default function LineManagerRequestsPage() {
   return (
-    <RoleGate allow="line_manager">
+    <RoleGate allow="department_manager">
       {() => (
         <RequestHistory
           title="Request Review"
