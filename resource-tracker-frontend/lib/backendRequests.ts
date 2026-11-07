@@ -55,6 +55,14 @@ function mapRequest(request: BackendRequest): ResourceRequest {
       (total, item) => total + (Number(item.quantity) || 0),
       0
     ),
+    description: "",
+    justification: "Other",
+    resourceId: "",
+    resourceSource: "internal",
+    manufacturer: "",
+    vendorId: request.vendorId != null ? String(request.vendorId) : "",
+    projectId: request.projectId != null ? String(request.projectId) : "",
+    teamId: request.teamId != null ? String(request.teamId) : "",
     vendor:
       request.vendorId != null
         ? `Vendor #${request.vendorId}`
@@ -70,6 +78,8 @@ function mapRequest(request: BackendRequest): ResourceRequest {
     team:
       request.teamId != null ? `Team #${request.teamId}` : "Not specified",
     date: (request.requiredDate || request.createdAt || "").slice(0, 10),
+    requiredDate: (request.requiredDate || "").slice(0, 10),
+    fulfilmentPreference: "Deliver to team",
     status: mapStatus(request.status),
     requester:
       request.requesterId != null

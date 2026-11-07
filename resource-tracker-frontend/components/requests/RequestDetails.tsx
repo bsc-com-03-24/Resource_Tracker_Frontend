@@ -15,14 +15,14 @@ interface Props {
   onEdit?: () => void;
   onCancelRequest?: () => void;
   onRespond?: (message: string) => Promise<void>;
-  /** Extra actions shown at the bottom (e.g. Line Manager review buttons). */
+  /** Extra actions shown at the bottom (e.g. Department Manager review buttons). */
   footer?: ReactNode;
 }
 
 const STATUS_HELP: Record<RequestStatus, string> = {
-  pending: "Waiting for a Line Manager to start the review.",
-  under_review: "A Line Manager is reviewing this request. It can't be edited right now.",
-  approved: "This request was approved.",
+  pending: "Waiting for a Department Manager to start the review.",
+  under_review: "A Department Manager is reviewing this request. It can't be edited right now.",
+  approved: "This request was approved and the resource was assigned to the requesting team.",
   rejected: "This request was rejected. You can edit it and resubmit.",
   queried: "The reviewer has a question. Reply below, then edit and resubmit.",
   cancelled: "This request was cancelled.",
@@ -79,20 +79,26 @@ export default function RequestDetails({
 
   const items: [string, string][] = [
     ["Request ID", r.id],
+    ["Resource", `${r.itemDescription}${r.resourceId ? ` (${r.resourceId})` : ""}`],
+    ["Resource type", r.resourceSource === "external" ? "External" : "Internal"],
+    ["Manufacturer", r.manufacturer],
     ["Vendor", r.vendor],
-    ["Department", r.department],
+    ["Quantity", String(r.quantity)],
+    ["Required by", r.requiredDate],
     ["Project", r.project],
     ["Requesting team", r.team],
+    ["Department", r.department],
+    ["Justification", r.justification],
+    ["Fulfilment preference", r.fulfilmentPreference],
     ["Requester", r.requester],
     ["Assigned approver", r.assignedApprover],
     ["Priority", r.priority ?? "Not set yet"],
-    ["Quantity", String(r.quantity)],
     ["Request date", r.date],
     ["Submitted", new Date(r.createdAt).toLocaleString()],
   ];
 
   return (
-    <div className="space-y-5 rounded-lg border bg-white p-5 shadow-sm border-white">
+    <div className="space-y-8 rounded-xl border bg-white p-6 shadow-sm border-white sm:p-10">
       <div className="flex items-start justify-between gap-2">
         <h2 className="text-lg font-semibold">{r.itemDescription}</h2>
         <StatusBadge status={r.status} />
@@ -115,6 +121,11 @@ export default function RequestDetails({
         </div>
       )}
 
+      <div>
+        <p className="text-sm text-gray-500">Description</p>
+        <p className="mt-1 text-sm">{r.description}</p>
+      </div>
+
       <dl className="grid grid-cols-2 gap-3 text-sm">
         {items.map(([label, value]) => (
           <div key={label}>
@@ -123,6 +134,19 @@ export default function RequestDetails({
           </div>
         ))}
       </dl>
+
+      {r.assignment && (
+        <div className="rounded-md bg-green-50 p-4 text-sm text-green-900">
+          <p className="font-medium">Resource assigned</p>
+          <p>
+            {r.assignment.quantity} x {r.itemDescription} assigned to {r.assignment.team} (
+            {r.assignment.department})
+          </p>
+          <p className="text-xs">
+            By {r.assignment.assignedBy} on {new Date(r.assignment.assignedAt).toLocaleString()}
+          </p>
+        </div>
+      )}
 
       {r.resourceReturn && (
         <div className="rounded-md bg-gray-50 p-3 text-sm">
@@ -137,7 +161,7 @@ export default function RequestDetails({
               ? `Confirmed by ${r.resourceReturn.confirmedBy} on ${new Date(
                   r.resourceReturn.confirmedAt
                 ).toLocaleString()}`
-              : "Waiting for the Line Manager to confirm."}
+              : "Waiting for the Department Manager to confirm."}
           </p>
         </div>
       )}

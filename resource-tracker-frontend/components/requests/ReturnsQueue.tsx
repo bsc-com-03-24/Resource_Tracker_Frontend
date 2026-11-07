@@ -4,8 +4,8 @@ import { useEffect, useState } from "react";
 import type { ResourceRequest } from "@/types/request";
 import { confirmReturn, getRequests } from "@/lib/requestsApi";
 
-// Line Manager confirms resources that Team Leads have returned
-export default function ReturnsQueue() {
+// Department Managers confirm resources that Team Leads have returned
+export default function ReturnsQueue({ department }: { department?: string }) {
   const [requests, setRequests] = useState<ResourceRequest[]>([]);
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState<string | null>(null);
@@ -49,13 +49,18 @@ export default function ReturnsQueue() {
     }
   }
 
-  const waiting = requests.filter((r) => r.resourceReturn && !r.resourceReturn.confirmedAt);
-  const confirmed = requests.filter((r) => r.resourceReturn?.confirmedAt);
+  const departmentRequests = department
+    ? requests.filter((request) => request.department === department)
+    : requests;
+  const waiting = departmentRequests.filter(
+    (r) => r.resourceReturn && !r.resourceReturn.confirmedAt
+  );
+  const confirmed = departmentRequests.filter((r) => r.resourceReturn?.confirmedAt);
 
   function Card({ r, action }: { r: ResourceRequest; action: boolean }) {
     const ret = r.resourceReturn!;
     return (
-      <li className="space-y-2 rounded-lg border border-white bg-white p-4 shadow-sm">
+      <li className="space-y-3 rounded-xl border border-white bg-white p-6 shadow-sm">
         <div className="flex items-start justify-between gap-3">
           <div>
             <p className="font-medium">{r.itemDescription}</p>
@@ -88,7 +93,7 @@ export default function ReturnsQueue() {
   }
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-10">
       <h1 className="text-2xl font-semibold">Receiving</h1>
 
       {loading && <p className="text-sm text-gray-500">Loading returns...</p>}

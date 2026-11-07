@@ -11,7 +11,7 @@ export default function LoginPage() {
           Log in to Resource Tracker
         </h1>
         <p className="mt-2 text-sm text-stone-600">
-          Use the username and password for your account.
+          Use your username and password.
         </p>
         <Suspense fallback={null}>
           <LoginForm />

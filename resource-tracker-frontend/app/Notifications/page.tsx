@@ -41,6 +41,8 @@ export default function NotificationsPage() {
   };
 
   useEffect(() => {
+    // Loading from the notification service is an external synchronization.
+    // eslint-disable-next-line react-hooks/set-state-in-effect
     void loadNotifications();
   }, [loadNotifications]);
 

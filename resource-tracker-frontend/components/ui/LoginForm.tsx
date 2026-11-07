@@ -1,6 +1,7 @@
 'use client';
 
 import { FormEvent, useState } from 'react';
+import Link from 'next/link';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { login, dashboardFor } from '@/lib/auth';
 
@@ -127,8 +128,9 @@ export default function LoginForm() {
         {submitting ? 'Logging in...' : 'Log in'}
       </button>
 
-      
+      <Link href="/password-setup" className="mt-4 block text-center text-sm text-teal-800 underline">
+        Set or reset your password
+      </Link>
     </form>
   );
 }
-
