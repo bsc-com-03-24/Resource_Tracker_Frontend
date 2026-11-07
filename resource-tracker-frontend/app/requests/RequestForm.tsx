@@ -442,12 +442,22 @@ export default function RequestForm({
             <input id="resourceIdDisplay" type="text" readOnly value={values.resourceId} className={readOnlyClass} />
           </Field>
 
-          <Field label="Manufacturer" htmlFor="manufacturer" error={errors.manufacturer} hint={selected ? "Filled from Inventory." : "Enter the manufacturer for an external resource."}>
-            <input {...fieldProps("manufacturer")} readOnly={!!selected} placeholder={selected ? "Filled from Inventory" : "Type a manufacturer"} />
+          <Field label="Manufacturer" htmlFor="manufacturer" error={errors.manufacturer} hint="Filled from the resource.">
+            <select {...fieldProps("manufacturer")} disabled={!selected}>
+              <option value="" disabled hidden>Select a resource first</option>
+              {selected && <option value={selected.manufacturer}>{selected.manufacturer}</option>}
+            </select>
           </Field>
 
-          <Field label="Vendor ID" htmlFor="vendorId" error={errors.vendorId} hint="Optional. Leave blank to send null.">
-            <input type="number" min="1" placeholder="e.g. 5" {...fieldProps("vendorId")} />
+          <Field label="Vendor" htmlFor="vendorId" error={errors.vendorId}>
+            <select {...fieldProps("vendorId")}>
+              <option value="" disabled hidden>Select a vendor</option>
+              {refs.vendors.map((v) => (
+                <option key={v.id} value={v.id}>
+                  {v.name}
+                </option>
+              ))}
+            </select>
           </Field>
 
           {values.resourceSource === "external" && (
@@ -504,7 +514,7 @@ export default function RequestForm({
 
           <Field label="Justification" htmlFor="justification" error={errors.justification}>
             <select {...fieldProps("justification")}>
-              <option value="">Select a justification</option>
+              <option value="" disabled hidden>Select a justification</option>
               {JUSTIFICATIONS.map((j) => (
                 <option key={j} value={j}>
                   {j}

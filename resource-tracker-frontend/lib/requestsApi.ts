@@ -40,7 +40,7 @@ const SEED: ResourceRequest[] = [
     teamId: "team-platform",
     team: "Platform",
     department: "Engineering",
-    fulfilmentPreference: "Deliver to team",
+    fulfilmentPreference: "Internal request",
     requiredDate: "2026-11-20",
     date: "2026-10-05",
     priority: "medium",
@@ -70,7 +70,7 @@ const SEED: ResourceRequest[] = [
     teamId: "team-support",
     team: "IT Support",
     department: "Infrastructure",
-    fulfilmentPreference: "Collect from store",
+    fulfilmentPreference: "Internal request",
     requiredDate: "2026-10-10",
     date: "2026-10-03",
     priority: "critical",
@@ -110,7 +110,7 @@ const SEED: ResourceRequest[] = [
     teamId: "team-outreach",
     team: "Outreach",
     department: "Marketing",
-    fulfilmentPreference: "Deliver to team",
+    fulfilmentPreference: "Internal request",
     requiredDate: "2026-10-15",
     date: "2026-10-01",
     priority: "low",
@@ -143,7 +143,7 @@ const SEED: ResourceRequest[] = [
     teamId: "team-support",
     team: "IT Support",
     department: "Infrastructure",
-    fulfilmentPreference: "Collect from store",
+    fulfilmentPreference: "Internal request",
     requiredDate: "2026-11-05",
     date: "2026-10-06",
     priority: "high",
@@ -182,7 +182,7 @@ const SEED: ResourceRequest[] = [
     teamId: "team-outreach",
     team: "Outreach",
     department: "Marketing",
-    fulfilmentPreference: "Deliver to team",
+    fulfilmentPreference: "Internal request",
     requiredDate: "2026-11-12",
     date: "2026-10-08",
     status: "under_review",
@@ -202,7 +202,7 @@ let requests: ResourceRequest[] = SEED;
 
 // Mock persistence so changes survive a page reload (browser only).
 // To reset the demo data, clear this key in the browser's local storage.
-const STORAGE_KEY = "resource-tracker-requests-v3";
+const STORAGE_KEY = "resource-tracker-requests-v4";
 let hydrated = false;
 
 function hydrate() {
