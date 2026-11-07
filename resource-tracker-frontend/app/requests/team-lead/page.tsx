@@ -22,6 +22,8 @@ function TeamLeadRequestContent({ user }: { user: Parameters<React.ComponentProp
 
   useEffect(() => {
     if (handedOff.length === 0) return;
+    // Hydrate the one-time handoff from session storage into this page.
+    // eslint-disable-next-line react-hooks/set-state-in-effect
     setHandoffQueue(handedOff);
     setCreating(true);
   }, [handedOff]);

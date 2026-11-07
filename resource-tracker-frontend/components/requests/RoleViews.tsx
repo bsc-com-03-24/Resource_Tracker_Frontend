@@ -9,7 +9,7 @@ import { type SessionUser, useCurrentUser } from "@/lib/useCurrentUser";
 import type { RequestInput } from "@/types/request";
 import AssignedResources from "./AssignedResources";
 import RequestDetailPage from "./RequestDetailPage";
-import RequestForm from "./RequestForm";
+import RequestForm from "@/app/requests/RequestForm";
 import RequestHistory from "./RequestHistory";
 import ReturnsQueue from "./ReturnsQueue";
 
@@ -58,15 +58,6 @@ export function RequestsHome() {
     <Gate>
       {(user) => {
         switch (user.role) {
-          case "member":
-            return (
-              <RequestHistory
-                title="My Requests"
-                description="Your requests and their current status."
-                basePath="/requests"
-                filters="basic"
-              />
-            );
           case "team_lead":
             return (
               <RequestHistory
@@ -136,6 +127,7 @@ export function NewRequestView() {
           <BackLink href="/requests">← Back to my requests</BackLink>
           <h1 className="text-2xl font-semibold">New Request</h1>
           <RequestForm
+            user={user}
             // TODO: the team should come from the user's profile too
             initial={{ department: user.department ?? "", team: "Development Team" }}
             submitLabel="Submit Request"
@@ -188,11 +180,7 @@ export function RequestDetailView({ id }: { id: string }) {
         user.role === "department_manager" && !user.department ? (
           <Message>Your account has no department yet. Ask an administrator to assign one.</Message>
         ) : (
-          <RequestDetailPage
-            id={id}
-            role={user.role}
-            department={user.role === "department_manager" ? user.department : undefined}
-          />
+          <RequestDetailPage id={id} user={user} />
         )
       }
     </Gate>

@@ -43,7 +43,7 @@ function roleLabel(role: string): string {
 }
 
 export default function UsersPage() {
-  const { user, loading: userLoading, error: userError } = useCurrentUser();
+  const { user, loading: userLoading } = useCurrentUser();
   const [users, setUsers] = useState<ManagedUser[]>([]);
   const [departments, setDepartments] = useState<DepartmentOption[]>([]);
   const [teams, setTeams] = useState<TeamOption[]>([]);
@@ -117,6 +117,8 @@ export default function UsersPage() {
   }, []);
 
   useEffect(() => {
+    // Load remote user data when the current user's role is known.
+    // eslint-disable-next-line react-hooks/set-state-in-effect
     if (director) void loadData();
     else if (!userLoading && user && !director) setLoading(false);
   }, [director, loadData, user, userLoading]);
@@ -231,9 +233,6 @@ export default function UsersPage() {
 
   if (userLoading) {
     return <main className="p-6 text-sm text-muted-foreground">Loading account…</main>;
-  }
-  if (userError) {
-    return <main className="p-6 text-sm text-danger" role="alert">{userError}</main>;
   }
   if (!director) {
     return (

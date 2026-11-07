@@ -1,136 +1,134 @@
-import { NextResponse } from 'next/server';
-import { mapApiUser } from '@/lib/auth';
-import {
-  applyAuthCookies,
-  backendApiUrl,
-  parseTokenPair,
-} from '@/lib/server-api';
+import { NextRequest, NextResponse } from 'next/server';
 
-export async function POST(request: Request) {
-  const body: unknown = await request.json().catch(() => null);
-  if (typeof body !== 'object' || body === null) {
+const API_URL = process.env.NEXT_PUBLIC_API_URL;
+
+const roleMap: Record<string, string> = {
+  ADMIN: 'admin',
+  TEAM_LEAD: 'team_lead',
+  DEPARTMENT_MANAGER: 'department_manager',
+  MANAGING_DIRECTOR: 'managing_director',
+
+  admin: 'admin',
+  team_lead: 'team_lead',
+  department_manager: 'department_manager',
+  managing_director: 'managing_director',
+};
+
+export async function POST(request: NextRequest) {
+  if (!API_URL) {
     return NextResponse.json(
-      { message: 'Enter your username and password.' },
-      { status: 400 }
+      { message: 'Backend URL is not configured.' },
+      { status: 503 }
     );
   }
 
-  const values = body as Record<string, unknown>;
-  if (
-    typeof values.username !== 'string' ||
-    !values.username.trim() ||
-    typeof values.password !== 'string' ||
-    !values.password
-  ) {
-    return NextResponse.json(
-      { message: 'Enter your username and password.' },
-      { status: 400 }
-    );
-  }
-
-  let loginResponse: Response;
   try {
-    loginResponse = await fetch(backendApiUrl('auth/login'), {
+    const body = await request.json();
+    const { username, password } = body;
+
+    if (
+      typeof username !== 'string' ||
+      !username.trim() ||
+      typeof password !== 'string' ||
+      !password
+    ) {
+      return NextResponse.json(
+        { message: 'Username and password are required.' },
+        { status: 400 }
+      );
+    }
+
+    // Step 1: Authenticate with the backend.
+    const loginResponse = await fetch(`${API_URL}/api/v1/auth/login`, {
       method: 'POST',
-      headers: { 'content-type': 'application/json' },
+      headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
-        username: values.username.trim(),
-        password: values.password,
+        username: username.trim(),
+        password,
       }),
       cache: 'no-store',
     });
-  } catch {
-    return NextResponse.json(
-      { message: 'Unable to reach the Resource Tracker API.' },
-      { status: 502 }
-    );
-  }
 
-  if (!loginResponse.ok) {
-    const errorBody = await loginResponse.text();
-    return new NextResponse(errorBody, {
-      status: loginResponse.status,
+    const tokens = await loginResponse.json().catch(() => null);
+
+    if (!loginResponse.ok) {
+      return NextResponse.json(
+        { message: tokens?.message || 'Login failed.' },
+        { status: loginResponse.status }
+      );
+    }
+
+    if (!tokens?.accessToken || !tokens?.refreshToken) {
+      return NextResponse.json(
+        { message: 'The backend did not return the required tokens.' },
+        { status: 502 }
+      );
+    }
+
+    // Step 2: Retrieve the profile using the access token.
+    const profileResponse = await fetch(`${API_URL}/api/v1/auth/me`, {
       headers: {
-        'content-type':
-          loginResponse.headers.get('content-type') ?? 'application/json',
+        Authorization: `Bearer ${tokens.accessToken}`,
+        Accept: 'application/json',
       },
-    });
-  }
-
-  let loginData: unknown;
-  try {
-    loginData = await loginResponse.json();
-  } catch {
-    return NextResponse.json(
-      { message: 'The Resource Tracker API returned invalid login data.' },
-      { status: 502 }
-    );
-  }
-
-  const tokens = parseTokenPair(loginData);
-  if (!tokens) {
-    return NextResponse.json(
-      { message: 'The Resource Tracker API returned invalid login tokens.' },
-      { status: 502 }
-    );
-  }
-
-  let profileResponse: Response;
-  try {
-    profileResponse = await fetch(backendApiUrl('auth/me'), {
-      headers: { authorization: `Bearer ${tokens.accessToken}` },
       cache: 'no-store',
     });
-  } catch {
-    return NextResponse.json(
-      { message: 'Unable to load your account from the Resource Tracker API.' },
-      { status: 502 }
-    );
-  }
 
-  if (!profileResponse.ok) {
-    return NextResponse.json(
-      { message: 'Unable to load your account from the Resource Tracker API.' },
-      { status: profileResponse.status }
-    );
-  }
+    const profile = await profileResponse.json().catch(() => null);
 
-  let profile: unknown;
-  try {
-    profile = await profileResponse.json();
-  } catch {
-    return NextResponse.json(
-      { message: 'The Resource Tracker API returned an invalid profile.' },
-      { status: 502 }
-    );
-  }
+    if (!profileResponse.ok) {
+      return NextResponse.json(
+        { message: profile?.message || 'Could not retrieve your profile.' },
+        { status: profileResponse.status }
+      );
+    }
 
-  const role =
-    typeof profile === 'object' &&
-    profile !== null &&
-    'role' in profile &&
-    typeof profile.role === 'string'
-      ? profile.role.toUpperCase()
-      : '';
-  if (role === 'ADMIN') {
-    return NextResponse.json(
-      { message: 'Administrator accounts are not allowed to use this application.' },
-      { status: 403 }
-    );
-  }
+    const role = roleMap[profile?.role];
+    const name = profile?.fullName;
 
-  const user = mapApiUser(profile);
-  if (!user) {
-    return NextResponse.json(
-      {
-        message:
-          'This account has a role that is not supported by the application.',
+    if (
+      typeof profile?.id !== 'number' ||
+      typeof name !== 'string' ||
+      !role ||
+      profile.active === false
+    ) {
+      return NextResponse.json(
+        { message: 'Your account has an unsupported role or is inactive.' },
+        { status: 403 }
+      );
+    }
+
+    // Step 3: Create the frontend session.
+    const response = NextResponse.json({
+      user: {
+        id: profile.id,
+        name,
+        role,
+        department: profile.department ?? undefined,
       },
-      { status: 403 }
+    });
+
+    response.cookies.set('accessToken', tokens.accessToken, {
+      httpOnly: true,
+      secure: process.env.NODE_ENV === 'production',
+      sameSite: 'lax',
+      path: '/',
+      maxAge: Number(tokens.accessTokenExpiresIn) || 900,
+    });
+
+    response.cookies.set('refreshToken', tokens.refreshToken, {
+      httpOnly: true,
+      secure: process.env.NODE_ENV === 'production',
+      sameSite: 'lax',
+      path: '/',
+      maxAge: Number(tokens.refreshTokenExpiresIn) || 604800,
+    });
+
+    return response;
+  } catch {
+    return NextResponse.json(
+      { message: 'Unable to connect to the authentication service.' },
+      { status: 502 }
     );
   }
-
-  const response = NextResponse.json({ user });
-  applyAuthCookies(response, tokens);
-  return response;
 }

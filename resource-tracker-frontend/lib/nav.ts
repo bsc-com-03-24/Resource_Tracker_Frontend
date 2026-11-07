@@ -1,3 +1,4 @@
+
 import type { Role } from './auth';
 
 export type NavItem = {
@@ -7,44 +8,53 @@ export type NavItem = {
 };
 
 export const DASHBOARD_ROUTES: Record<Role, string> = {
-  member: '/directory',
+  admin: '/dashboard/Admin',
   team_lead: '/dashboard/team-lead',
   department_manager: '/dashboard/department',
   managing_director: '/dashboard/executive',
 };
 
-const commonPages: NavItem[] = [
-  { label: 'User directory', href: '/directory' },
-  { label: 'Profile', href: '/profile' },
-  { label: 'Requests', href: '/requests' },
-  { label: 'Inventory', href: '/inventory' },
-  { label: 'Notifications', href: '/Notifications' },
-  { label: 'Audit Trail', href: '/audit-trail' },
-  { label: 'Settings', href: '/settings' },
-
-];
-
 export const NAV: Record<Role, NavItem[]> = {
-  member: [...commonPages],
+  admin: [
+    { label: 'Dashboard', href: DASHBOARD_ROUTES.admin, end: true },
+    { label: 'Users', href: '/users' },
+    { label: 'Audit Trail', href: '/audit-trail' },
+    { label: 'Settings', href: '/settings' },
+  ],
+
   team_lead: [
     { label: 'Dashboard', href: DASHBOARD_ROUTES.team_lead, end: true },
-    ...commonPages,
+    { label: 'Profile', href: '/profile' },
+    { label: 'Requests', href: '/requests' },
+    { label: 'Inventory', href: '/inventory' },
+    { label: 'Notifications', href: '/Notifications' },
+    { label: 'Settings', href: '/settings' },
   ],
+
   department_manager: [
     { label: 'Dashboard', href: DASHBOARD_ROUTES.department_manager, end: true },
-    ...commonPages,
+    { label: 'Profile', href: '/profile' },
+    { label: 'Requests', href: '/requests' },
+    { label: 'Inventory', href: '/inventory' },
+    { label: 'Notifications', href: '/Notifications' },
+    { label: 'Settings', href: '/settings' },
   ],
+
   managing_director: [
     { label: 'Dashboard', href: DASHBOARD_ROUTES.managing_director, end: true },
-    { label: 'User management', href: '/users' },
-    ...commonPages,
+    { label: 'Profile', href: '/profile' },
+    { label: 'Requests', href: '/requests' },
+    { label: 'Inventory', href: '/inventory' },
+    { label: 'Notifications', href: '/Notifications' },
+    { label: 'Audit Trail', href: '/audit-trail' },
+    { label: 'Settings', href: '/settings' },
   ],
 };
 
 export function isRole(value: string): value is Role {
   return [
+    'admin',
     'team_lead',
-    'member',
     'department_manager',
     'managing_director',
   ].includes(value);

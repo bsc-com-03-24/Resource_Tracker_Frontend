@@ -1,45 +1,44 @@
-import { cookies } from 'next/headers';
+
 import { NextResponse } from 'next/server';
-import {
-  ACCESS_TOKEN_COOKIE,
-  REFRESH_TOKEN_COOKIE,
-  backendApiUrl,
-  clearAuthCookies,
-} from '@/lib/server-api';
+import { cookies } from 'next/headers';
+
+const API_URL = process.env.NEXT_PUBLIC_API_URL;
 
 export async function POST() {
   const cookieStore = await cookies();
-  const accessToken = cookieStore.get(ACCESS_TOKEN_COOKIE)?.value;
-  const refreshToken = cookieStore.get(REFRESH_TOKEN_COOKIE)?.value;
-  let response = new NextResponse(null, { status: 204 });
+  const accessToken = cookieStore.get('accessToken')?.value;
+  const refreshToken = cookieStore.get('refreshToken')?.value;
 
-  if (refreshToken) {
+  if (API_URL && accessToken && refreshToken) {
     try {
-      const upstream = await fetch(backendApiUrl('auth/logout'), {
+      await fetch(`${API_URL}/api/v1/auth/logout`, {
         method: 'POST',
         headers: {
-          'content-type': 'application/json',
-          ...(accessToken
-            ? { authorization: `Bearer ${accessToken}` }
-            : {}),
+          Authorization: `Bearer ${accessToken}`,
+          'Content-Type': 'application/json',
         },
         body: JSON.stringify({ refreshToken }),
         cache: 'no-store',
       });
-      if (!upstream.ok && upstream.status !== 401) {
-        response = NextResponse.json(
-          { message: 'The API could not revoke the current session.' },
-          { status: upstream.status }
-        );
-      }
     } catch {
-      response = NextResponse.json(
-        { message: 'Unable to reach the API while signing out.' },
-        { status: 502 }
-      );
+      // Clear the local session even if the backend is unreachable.
     }
   }
 
-  clearAuthCookies(response);
+  const response = NextResponse.json({ ok: true });
+
+  response.cookies.set('accessToken', '', {
+    httpOnly: true,
+    path: '/',
+    maxAge: 0,
+  });
+
+  response.cookies.set('refreshToken', '', {
+    httpOnly: true,
+    path: '/',
+    maxAge: 0,
+  });
+
   return response;
 }
+  

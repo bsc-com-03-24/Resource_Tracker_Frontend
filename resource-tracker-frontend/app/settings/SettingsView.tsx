@@ -39,8 +39,8 @@ const OPTIONS: { value: Theme; label: string; description: string }[] = [
 ];
 
 const ROLE_LABELS: Record<Role, string> = {
+  admin: 'Administrator',
   team_lead: 'Team Lead',
-  line_manager: 'Line Manager',
   department_manager: 'Department Manager',
   managing_director: 'Managing Director',
 };
