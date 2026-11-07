@@ -50,7 +50,12 @@ function navItems(dashboardHref: string, requestsHref: string): NavItem[] {
 }
 
 const initials = (name: string) =>
-  name.split(' ').filter(Boolean).slice(0, 2).map((w) => w[0]?.toUpperCase()).join('');
+  name
+    .split(' ')
+    .filter(Boolean)
+    .slice(0, 2)
+    .map((w) => w[0]?.toUpperCase())
+    .join('');
 
 export default function AppShell({ children }: { children: ReactNode }) {
   const router = useRouter();

@@ -1,20 +1,11 @@
 "use client";
 
-import { useState } from "react";
+import { useState, type FormEvent } from "react";
 import { useCurrentUser } from "../../lib/useCurrentUser";
-import {
-    assignUserToDepartment,
-    createDepartment,
-    deleteDepartment,
-    getAssignableUsers,
-    getDepartmentUsers,
-    getDepartments,
-    removeUserFromDepartment,
-    updateDepartment,
-} from "../../lib/departmentsApi";
+import { assignUserToDepartment, createDepartment, deleteDepartment, getAssignableUsers, getDepartmentUsers, getDepartments, removeUserFromDepartment, updateDepartment } from "../../lib/departmentsApi";
 import { getTeams } from "../../lib/teamsApi";
 import { users } from "../../lib/mock-data";
-import type { Department} from "../../lib/types";
+import type { Department } from "../../lib/types";
 
 export default function DepartmentsPage() {
     const { user: currentUser } = useCurrentUser();
@@ -557,9 +548,4 @@ export default function DepartmentsPage() {
             </div>
         </main>
     );
-}
-
-// Keep this helper separate so the department card stays readable.
-function getTeamsForDepartment(departmentId: string) {
-    return getTeams(departmentId);
 }
