@@ -40,15 +40,15 @@ const h = (
 ): HistoryEntry => ({ id, resourceId, date, type, quantity, party, recordedBy, department });
 
 let history: HistoryEntry[] = [
-  h('h1', 'r1', '2026-10-13T08:40:00', 'Allocated', 2, 'Team Alpha, project 14', 'managing_director', 'Engineering'),
+  h('h1', 'r1', '2026-10-13T08:40:00', 'Issued', 2, 'Team Alpha, project 14', 'department_manager', 'Engineering'),
   h('h2', 'r1', '2026-10-08T14:05:00', 'Received', 10, 'Supplier delivery, batch B-2291', 'managing_director', 'Engineering'),
-  h('h3', 'r1', '2026-10-02T10:30:00', 'Allocated', 5, 'Engineering department', 'managing_director', 'Engineering'),
+  h('h3', 'r1', '2026-10-02T10:30:00', 'Allocated', 5, 'Engineering department', 'department_manager', 'Engineering'),
   h('h4', 'r1', '2026-09-29T16:12:00', 'Requested', 3, 'Team Beta, project 18', 'team_lead', 'Engineering'),
-  h('h5', 'r2', '2026-10-13T09:12:00', 'Allocated', 4, 'Network upgrade, project 21', 'managing_director', 'Infrastructure'),
+  h('h5', 'r2', '2026-10-13T09:12:00', 'Issued', 4, 'Network upgrade, project 21', 'department_manager', 'Infrastructure'),
   h('h6', 'r2', '2026-10-06T10:00:00', 'Received', 10, 'Supplier delivery, batch B-0905', 'managing_director', 'Infrastructure'),
-  h('h7', 'r3', '2026-10-12T11:20:00', 'Allocated', 4, 'Team Alpha, project 14', 'managing_director', 'Engineering'),
+  h('h7', 'r3', '2026-10-12T11:20:00', 'Allocated', 4, 'Team Alpha, project 14', 'department_manager', 'Engineering'),
   h('h8', 'r3', '2026-10-01T09:00:00', 'Requested', 4, 'Team Alpha, project 14', 'team_lead', 'Engineering'),
-  h('h9', 'r5', '2026-10-11T15:30:00', 'Allocated', 6, 'Site safety week', 'managing_director', 'Operations'),
+  h('h9', 'r5', '2026-10-11T15:30:00', 'Issued', 6, 'Site safety week', 'department_manager', 'Operations'),
 ];
 
 let nextId = 100;

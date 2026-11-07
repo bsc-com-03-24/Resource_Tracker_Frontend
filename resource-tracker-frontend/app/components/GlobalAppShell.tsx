@@ -2,7 +2,7 @@
 
 import type { ReactNode } from 'react';
 import { usePathname } from 'next/navigation';
-import AppShell from './AppShell';
+import AppShell from '../../components/layout/AppShell';
 
 export default function GlobalAppShell({
   children,
@@ -11,7 +11,7 @@ export default function GlobalAppShell({
 }) {
   const pathname = usePathname();
 
-  if (pathname === '/login') {
+  if (pathname === '/login' || pathname === '/password-setup') {
     return <>{children}</>;
   }
 

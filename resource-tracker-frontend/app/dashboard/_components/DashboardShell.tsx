@@ -3,7 +3,6 @@ import { type ReactNode } from "react";
 
 type Role =
   | "team_lead"
-  | "line_manager"
   | "department_manager"
   | "managing_director";
 

@@ -3,8 +3,8 @@
 import { useState, type ReactNode } from 'react';
 import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
-import { dashboardFor, ROLE_LABELS } from '../../lib/auth';
-import { inventoryRole } from '../../lib/inventory/permissions';
+import { dashboardFor } from '../../lib/auth';
+import { ROLE_LABELS } from '../../lib/inventory/permissions';
 import { useCurrentUser } from '../../lib/useCurrentUser';
 
 type IconName = 'home' | 'list' | 'history' | 'box' | 'bell' | 'shield' | 'user' | 'sliders' | 'logout' | 'menu';
@@ -36,27 +36,17 @@ type NavItem = { label: string; href: string; icon: IconName };
 
 // Pages that do not exist yet simply show the "Page not available" screen
 // (app/not-found.tsx). When a teammate builds one at that route, the link works.
-function navItems(dashboardHref: string, requestsHref: string, role?: string): NavItem[] {
-  const items: NavItem[] = [
+
+function navItems(dashboardHref: string, requestsHref: string): NavItem[] {
+  return [
     { label: 'Profile', href: '/profile', icon: 'user' },
     { label: 'Dashboard', href: dashboardHref, icon: 'home' },
     { label: 'Requests', href: requestsHref, icon: 'list' },
     { label: 'Inventory', href: '/inventory', icon: 'box' },
     { label: 'Notifications', href: '/Notifications', icon: 'bell' },
-    { label: 'Audit Trail', href: '/app/audit-trail', icon: 'shield' },
+    { label: 'Audit Trail', href: '/audit-trail', icon: 'shield' },
     { label: 'Settings', href: '/settings', icon: 'sliders' },
-    { label: 'Teams', href: '/teams', icon: 'user' },
   ];
-
-  if (role === 'managing_director') {
-    items.push({
-      label: 'Departments',
-      href: '/departments',
-      icon: 'box',
-    });
-  }
-
-  return items;
 }
 
 const initials = (name: string) =>
@@ -67,18 +57,17 @@ export default function AppShell({ children }: { children: ReactNode }) {
   const pathname = usePathname();
   const { user } = useCurrentUser();
   const [open, setOpen] = useState(false);
-  const roleLabel = user ? ROLE_LABELS[user.role] : '';
 
-  const requestsHref = user
-    ? {
-        team_lead: '/requests',
-        line_manager: '/requests',
-        department_manager: '/requests',
-        managing_director: '/requests',
-      }[user.role]
-    : '/login';
+const requestsHref = user
+  ? {
+      team_lead: '/team-lead/requests',
+      department_manager: '/department-manager/requests',
+      managing_director: '/managing-director/requests',
+      admin: '/admin/requests',
+    }[user.role]
+  : '/login';
 
-  const items = navItems(user ? dashboardFor(user.role) : '/', requestsHref, user?.role);
+const items = navItems( user ? dashboardFor(user.role) : '/',requestsHref,);
 
   async function logout() {
     try {
@@ -93,7 +82,7 @@ export default function AppShell({ children }: { children: ReactNode }) {
   }
 
   return (
-    <div className="flex min-h-screen overflow-x-auto bg-[#f1f0ec] text-[#1f3d36]">
+    <div className="flex min-h-screen bg-[#f1f0ec] text-[#1f3d36]">
       {open && (
         <button
           type="button"
@@ -118,7 +107,7 @@ export default function AppShell({ children }: { children: ReactNode }) {
           </span>
           <div className="min-w-0">
             <p className="truncate text-sm font-semibold">{user?.name ?? 'Loading...'}</p>
-            <p className="truncate text-xs text-white/70">{roleLabel}</p>
+            <p className="truncate text-xs text-white/70">{user ? ROLE_LABELS[user.role] : ''}</p>
           </div>
         </div>
 
@@ -135,7 +124,7 @@ export default function AppShell({ children }: { children: ReactNode }) {
                     className={`flex items-center gap-3 rounded-xl px-3 py-2.5 text-sm font-medium ${active ? 'bg-[#e4ece7] text-[#1f3d36]' : 'text-white/90 hover:bg-white/10'}`}
                   >
                     <Icon name={item.icon} />
-                    {item.label}
+                      {item.label}
                   </Link>
                 </li>
               );
@@ -153,9 +142,7 @@ export default function AppShell({ children }: { children: ReactNode }) {
         </button>
       </aside>
 
-      <div
-        className={`min-w-0 flex-1 transition-[margin] duration-300 ${open ? 'ml-64 lg:ml-0' : ''}`}
-      >
+      <div className="min-w-0 flex-1">
         <header className="flex items-center justify-between gap-3 border-b border-[#e3e0d8] bg-[#fdfcf8] px-5 py-3">
           <div className="flex items-center gap-3">
             <button
@@ -169,7 +156,7 @@ export default function AppShell({ children }: { children: ReactNode }) {
               <Icon name="menu" />
             </button>
             <p className="text-sm text-[#5f6b66]">
-              {user ? `${roleLabel}${user.department ? ` \u00b7 ${user.department}` : ''}` : ''}
+              {user ? `${ROLE_LABELS[user.role]}${user.department ? ` \u00b7 ${user.department}` : ''}` : ''}
             </p>
           </div>
 

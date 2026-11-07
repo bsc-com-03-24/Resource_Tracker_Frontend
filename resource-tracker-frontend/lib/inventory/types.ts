@@ -4,6 +4,7 @@ export type MovementType =
   | 'Requested'
   | 'Allocated'
   | 'Received'
+  | 'Issued'
   | 'Returned';
 
 export type Resource = {
