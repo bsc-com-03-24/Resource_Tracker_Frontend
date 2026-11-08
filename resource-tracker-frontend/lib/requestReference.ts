@@ -9,5 +9,11 @@ export async function getProjects(department?: string, teamId?: number): Promise
   return page.content.filter(team => (teamId === undefined || team.id === teamId) && (!department || team.department?.name === department)).flatMap(team => team.projects.map(project => ({ id: String(project.id), name: project.name, department: team.department?.name ?? '', teamId: team.id })));
 }
 
+export function projectsForTeams(teams: Awaited<ReturnType<typeof fetchTeams>>['content'], department?: string, teamId?: number): ProjectOption[] {
+  return teams
+    .filter(team => (teamId === undefined || team.id === teamId) && (!department || team.department?.name === department))
+    .flatMap(team => team.projects.map(project => ({ id: String(project.id), name: project.name, department: team.department?.name ?? '', teamId: team.id })));
+}
+
 // The documented API set has no vendor catalogue endpoint. Empty means the form must submit vendorId:null.
 export async function getVendors(): Promise<VendorOption[]> { return []; }

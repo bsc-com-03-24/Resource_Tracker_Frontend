@@ -9,12 +9,16 @@ const number = (v: unknown, fallback = 0) => typeof v === 'number' && Number.isF
 const nameOf = (v: unknown) => typeof v === 'string' ? v : typeof record(v).name === 'string' ? record(v).name as string : '';
 
 async function request<T>(path: string, init?: RequestInit): Promise<T> {
+  const endpoint = `/api/v1${path}`;
   let response: Response;
   try {
-    response = await fetch(`/api/v1${path}`, { ...init, credentials: 'same-origin', cache: 'no-store', headers: { Accept: 'application/json', ...(init?.body ? { 'Content-Type': 'application/json' } : {}), ...init?.headers } });
-  } catch { throw new Error("Can't reach the server. Check your connection and try again."); }
+    response = await fetch(endpoint, { ...init, credentials: 'same-origin', cache: 'no-store', headers: { Accept: 'application/json', ...(init?.body ? { 'Content-Type': 'application/json' } : {}), ...init?.headers } });
+  } catch (error) { throw new Error(`${endpoint}: network error${error instanceof Error ? ` (${error.message})` : ''}`); }
   const body = await response.json().catch(() => null);
-  if (!response.ok) throw new Error(body?.message ?? body?.error ?? `Inventory request failed (${response.status}).`);
+  if (!response.ok) {
+    const message = body?.message ?? body?.error ?? 'Request failed.';
+    throw new Error(`${endpoint} returned ${response.status}: ${String(message)}`);
+  }
   return body as T;
 }
 
@@ -35,7 +39,8 @@ function mapResource(value: unknown): Resource {
 
 function unwrapList(value: unknown): { content: unknown[]; total: number; page: number; size: number } {
   const v = record(value);
-  const content = Array.isArray(v.content) ? v.content : Array.isArray(v.items) ? v.items : Array.isArray(value) ? value : [];
+  const content = Array.isArray(v.content) ? v.content : Array.isArray(v.items) ? v.items : Array.isArray(value) ? value : null;
+  if (!content) throw new Error('The API returned an unexpected resource list response (expected an array, content, or items).');
   return { content, total: number(v.totalElements, number(v.total, content.length)), page: number(v.number, number(v.page, 0)), size: number(v.size, number(v.pageSize, content.length || 1)) };
 }
 
@@ -51,8 +56,11 @@ export async function fetchResources(p: ListParams, _user?: SessionUser): Promis
     qs.set('departmentId', String(departmentId));
   }
   if (p.lowStock) qs.set('status', 'LOW_STOCK');
+  const endpoint = `/api/v1/resources?${qs}`;
   const raw = await request<unknown>(`/resources?${qs}`);
-  const page = unwrapList(raw);
+  let page: ReturnType<typeof unwrapList>;
+  try { page = unwrapList(raw); }
+  catch (error) { throw new Error(`${endpoint}: ${error instanceof Error ? error.message : String(error)}`); }
   const items = page.content.map(mapResource);
   const facets = record(raw);
   const summary = record(facets.summary);
