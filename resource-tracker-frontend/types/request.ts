@@ -40,7 +40,7 @@ export const DEPARTMENTS = [
 export const JUSTIFICATIONS = ["New project", "Replacement", "Upgrade", "Expansion", "Other"] as const;
 export type Justification = (typeof JUSTIFICATIONS)[number];
 
-export const FULFILMENT_PREFERENCES = ["Deliver to team", "Collect from store"] as const;
+export const FULFILMENT_PREFERENCES = ["Internal request", "External request"] as const;
 export type FulfilmentPreference = (typeof FULFILMENT_PREFERENCES)[number];
 export type ResourceSource = "internal" | "external";
 

@@ -50,13 +50,19 @@ function navItems(dashboardHref: string, requestsHref: string): NavItem[] {
 }
 
 const initials = (name: string) =>
-  name.split(' ').filter(Boolean).slice(0, 2).map((w) => w[0]?.toUpperCase()).join('');
+  name
+    .split(' ')
+    .filter(Boolean)
+    .slice(0, 2)
+    .map((w) => w[0]?.toUpperCase())
+    .join('');
 
 export default function AppShell({ children }: { children: ReactNode }) {
   const router = useRouter();
   const pathname = usePathname();
   const { user } = useCurrentUser();
   const [open, setOpen] = useState(false);
+  const roleLabel = user ? ROLE_LABELS[user.role] ?? user.role : '';
 
 const requestsHref = user
   ? {
