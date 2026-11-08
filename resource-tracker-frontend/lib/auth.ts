@@ -22,6 +22,27 @@ const roles: Role[] = [
   'managing_director',
 ];
 
+export function isRole(value: string): value is Role {
+  return roles.includes(value as Role);
+}
+
+function responseErrorMessage(data: unknown, status: number): string {
+  if (typeof data !== 'object' || data === null) {
+    return `Login failed (${status})`;
+  }
+
+  const error = data as Record<string, unknown>;
+  const message = typeof error.message === 'string' ? error.message : '';
+  const details = Array.isArray(error.details)
+    ? error.details.filter((detail): detail is string => typeof detail === 'string')
+    : [];
+
+  if (message && details.length) return `${message} ${details.join(' ')}`;
+  if (message) return message;
+  if (details.length) return details.join(' ');
+  return `Login failed (${status})`;
+}
+
 function isUser(value: unknown): value is User {
   if (typeof value !== 'object' || value === null) return false;
 
@@ -31,7 +52,7 @@ function isUser(value: unknown): value is User {
     typeof user.id === 'number' &&
     typeof user.name === 'string' &&
     typeof user.role === 'string' &&
-    roles.includes(user.role as Role)
+    isRole(user.role)
   );
 }
 
@@ -49,17 +70,8 @@ export async function login(
 
     const data: unknown = await res.json().catch(() => null);
 
-    if (res.status === 401) {
-      return { ok: false, message: 'Incorrect username or password.' };
-    }
-
     if (!res.ok) {
-      const message =
-        typeof data === 'object' && data !== null && 'message' in data
-          ? String(data.message)
-          : `Login failed (${res.status})`;
-
-      return { ok: false, message };
+      return { ok: false, message: responseErrorMessage(data, res.status) };
     }
 
     if (

@@ -2,25 +2,22 @@
 
 import { useEffect, useState } from 'react';
 import { usePathname, useRouter } from 'next/navigation';
-import type { Role, User } from './auth';
+import { isRole, type User } from './auth';
 
 // The logged-in user, as reported by the backend. `department` is needed for
 // Team Lead and Department Manager, whose view is limited to their department.
-export type SessionUser = User & { department?: string };
-
-const API_URL = process.env.NEXT_PUBLIC_API_URL ?? '';
-const ROLES: Role[] = ['admin', 'team_lead', 'department_manager', 'managing_director'];
-const isRole = (v: string): v is Role => (ROLES as string[]).includes(v);
-
-export function demoUser(role: Role): SessionUser {
-  const names: Record<Role, string> = {
-    admin:'admin',
-    team_lead: 'Team Lead',
-    department_manager: 'Department Manager',
-    managing_director: 'Managing Director',
-  };
-  return { id: ROLES.indexOf(role) + 1, name: names[role], role, department: 'Engineering' };
-}
+export type SessionUser = User & {
+  username?: string;
+  email?: string;
+  position?: string;
+  address?: string;
+  contact?: string;
+  department?: string;
+  departmentId?: number;
+  teams?: Array<{ id?: number; name?: string }>;
+  teamIds?: number[];
+  active?: boolean;
+};
 
 // THE ONE PLACE that decides who the user is. Everything else in Inventory
 // (what is shown, which buttons appear) follows from the user returned here.
@@ -29,22 +26,72 @@ export function demoUser(role: Role): SessionUser {
 // for a logged-in user and 401 otherwise. If the team's login stores the user
 // somewhere else (a context, for example), change this function only.
 async function getCurrentUser(): Promise<SessionUser | null> {
-  if (API_URL === '') {
-    // No backend configured. Only allowed during development, never in production.
-    if (process.env.NODE_ENV === 'production') return null;
-    // To try another role locally, put NEXT_PUBLIC_DEV_ROLE=team_lead in .env.local
-    // and restart `npm run dev`. There is no role picker in the page.
-    const dev = process.env.NEXT_PUBLIC_DEV_ROLE ?? '';
-    return demoUser(isRole(dev) ? dev : 'department_manager');
-  }
   try {
     const res = await fetch('/api/auth/me', {
     credentials: 'include',
     cache: 'no-store',
     });
     if (!res.ok) return null;
-    const data = await res.json();
-    return data.user as SessionUser;
+    const data: unknown = await res.json();
+    if (typeof data !== 'object' || data === null) {
+      return null;
+    }
+    const value = 'user' in data ? data.user : data;
+    const roleMap: Record<string, SessionUser['role']> = {
+      ADMIN: 'admin', TEAM_LEAD: 'team_lead',
+      DEPARTMENT_MANAGER: 'department_manager', MANAGING_DIRECTOR: 'managing_director',
+    };
+    const mappedRole = typeof value === 'object' && value !== null && 'role' in value && typeof value.role === 'string'
+      ? roleMap[value.role] ?? value.role
+      : undefined;
+    if (
+      typeof value !== 'object' || value === null ||
+      !('id' in value) || typeof value.id !== 'number' ||
+      !(('name' in value && typeof value.name === 'string') || ('fullName' in value && typeof value.fullName === 'string')) ||
+      typeof mappedRole !== 'string' || !isRole(mappedRole)
+    ) return null;
+    const department = 'department' in value ? value.department : undefined;
+    const departmentName = typeof department === 'string'
+      ? department
+      : typeof department === 'object' && department !== null && 'name' in department && typeof department.name === 'string'
+        ? department.name
+        : undefined;
+    const departmentId = typeof department === 'object' && department !== null && 'id' in department && typeof department.id === 'number'
+      ? department.id
+      : undefined;
+    const profileRecord = value as Record<string, unknown>;
+    const userName = typeof profileRecord.name === 'string'
+      ? profileRecord.name
+      : typeof profileRecord.fullName === 'string' ? profileRecord.fullName : '';
+    return {
+      id: value.id,
+      name: userName,
+      role: mappedRole,
+      username: 'username' in value && typeof value.username === 'string' ? value.username : undefined,
+      email: 'email' in value && typeof value.email === 'string' ? value.email : undefined,
+      position: 'position' in value && typeof value.position === 'string'
+        ? value.position
+        : 'jobTitle' in value && typeof value.jobTitle === 'string' ? value.jobTitle : undefined,
+      address: 'address' in value && typeof value.address === 'string' ? value.address : undefined,
+      contact: 'contactNumber' in value && typeof value.contactNumber === 'string'
+        ? value.contactNumber
+        : 'phoneNumber' in value && typeof value.phoneNumber === 'string'
+          ? value.phoneNumber
+          : 'contact' in value && typeof value.contact === 'string' ? value.contact : undefined,
+      department: departmentName,
+      departmentId,
+      teams: 'teams' in value && Array.isArray(value.teams)
+        ? value.teams.flatMap((team): Array<{ id?: number; name?: string }> => typeof team === 'object' && team !== null
+            ? [team as { id?: number; name?: string }]
+            : typeof team === 'string' ? [{ name: team }] : [])
+        : 'teamNames' in value && Array.isArray(value.teamNames)
+          ? value.teamNames.flatMap((team): Array<{ name?: string }> => typeof team === 'string' ? [{ name: team }] : [])
+          : undefined,
+      teamIds: 'teamIds' in value && Array.isArray(value.teamIds)
+        ? value.teamIds.filter((id): id is number => typeof id === 'number')
+        : undefined,
+      active: 'active' in value && typeof value.active === 'boolean' ? value.active : undefined,
+    };
   } catch {
     return null;
   }

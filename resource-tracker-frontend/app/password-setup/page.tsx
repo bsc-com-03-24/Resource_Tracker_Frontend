@@ -16,7 +16,7 @@ export default async function PasswordSetupPage({
       <section className="w-full max-w-md rounded-xl border border-border bg-surface p-6">
         <h1 className="text-xl font-semibold">Set or reset your password</h1>
         <p className="mb-5 mt-2 text-sm text-muted-foreground">
-          Verify your email address and create a strong password.
+          Use an eight-digit setup or reset code to create a strong password.
         </p>
         <PasswordSetupForm initialCode={initialCode} />
         <Link href="/login" className="mt-5 block text-sm text-muted-foreground underline">

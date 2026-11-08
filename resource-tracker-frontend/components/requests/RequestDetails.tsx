@@ -25,6 +25,7 @@ const STATUS_HELP: Record<RequestStatus, string> = {
   approved: "This request was approved and the resource was assigned to the requesting team.",
   rejected: "This request was rejected. You can edit it and resubmit.",
   queried: "The reviewer has a question. Reply below, then edit and resubmit.",
+  waitlisted: "This request is waiting for resources to become available.",
   cancelled: "This request was cancelled.",
   fulfilled: "This request has been fulfilled.",
 };
@@ -35,6 +36,7 @@ const BANNER: Record<RequestStatus, string> = {
   approved: "bg-green-50 text-green-800",
   rejected: "bg-red-50 text-red-800",
   queried: "bg-blue-50 text-blue-800",
+  waitlisted: "bg-yellow-50 text-yellow-800",
   cancelled: "bg-gray-100 text-gray-700",
   fulfilled: "bg-teal-50 text-teal-800",
 };

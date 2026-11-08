@@ -4,6 +4,7 @@ export type RequestStatus =
   | "approved"
   | "rejected"
   | "queried"
+  | "waitlisted"
   | "cancelled"
   | "fulfilled";
 
@@ -13,6 +14,7 @@ export const STATUS_LABELS: Record<RequestStatus, string> = {
   approved: "Approved",
   rejected: "Rejected",
   queried: "Queried",
+  waitlisted: "Waitlisted",
   cancelled: "Cancelled",
   fulfilled: "Fulfilled",
 };
@@ -49,8 +51,9 @@ export interface RequestPayload {
   justification: Justification | string;
   requiredDate: string;
   lineItems: Array<{
-    resourceId: number | null;
+    resourceId: number;
     quantity: number;
+    requestedDurationDays?: number;
     description?: string;
     manufacturer?: string;
     unitPrice?: number;

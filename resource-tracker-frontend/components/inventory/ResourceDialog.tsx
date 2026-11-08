@@ -41,7 +41,7 @@ const RESOURCE_FIELDS: Field[] = [
 
 const FIELDS: Record<DialogMode, Field[]> = {
   add: RESOURCE_FIELDS,
-  edit: RESOURCE_FIELDS,
+  edit: [...RESOURCE_FIELDS, { name: 'correctionReason', label: 'Reason for stock correction', type: 'text', error: 'Enter a reason for changing the stock quantity.' }],
   return: [
     { name: 'quantity', label: 'Quantity returned', type: 'number', min: 1 },
     { name: 'party', label: 'Returned by (team)', type: 'text', error: 'Enter the team that returned the resources.' },
@@ -61,6 +61,7 @@ function initialValues(mode: DialogMode, resource?: Resource): DialogValues {
       category: resource.category,
       manufacturer: resource.manufacturer,
       batchNumber: resource.batchNumber,
+      correctionReason: '',
       department: resource.department,
       total: String(resource.total),
       reorderLevel: String(resource.reorderLevel),
@@ -94,6 +95,7 @@ export default function ResourceDialog({ mode, resource, onClose, onSubmit }: Pr
 
     const found: Record<string, string> = {};
     for (const f of FIELDS[mode]) {
+      if (f.name === 'correctionReason' && Number(values.total) === resource?.total) continue;
       const v = (values[f.name] ?? '').trim();
       if (!v) {
         found[f.name] = f.error ?? `Enter ${f.label.toLowerCase()}`;

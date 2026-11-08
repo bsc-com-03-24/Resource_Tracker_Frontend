@@ -109,9 +109,10 @@ function TeamLeadRequestContent({ user }: { user: Parameters<React.ComponentProp
                 ? {
                   itemDescription: activeResource.name,
                   resourceId: activeResource.id,
-                  resourceSource: "internal",
+                  resourceSource: activeResource.type === "EXTERNAL" ? "external" : activeResource.type === "INTERNAL" ? "internal" : undefined,
                   manufacturer: activeResource.manufacturer,
                   department: user.department ?? "",
+                  teamId: String(user.teamIds?.[0] ?? ""),
                 }
                 : undefined
             }

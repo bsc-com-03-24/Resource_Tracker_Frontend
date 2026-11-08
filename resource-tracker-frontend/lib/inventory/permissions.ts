@@ -21,7 +21,7 @@ type Rule = {
 // To change a privilege, edit it here. The server must enforce the same rules.
 export const PERMISSIONS: Record<Role, Rule> = {
   admin: {
-    actions: ['view', 'search', 'viewHistory', 'addResource', 'editResource', 'allocate', 'recordReturn'],
+    actions: ['view', 'search', 'viewHistory'],
     resourceScope: 'all',
     historyScope: 'all',
   },
@@ -31,7 +31,7 @@ export const PERMISSIONS: Record<Role, Rule> = {
     historyScope: 'own',
   },
   department_manager: {
-    actions: ['view', 'search', 'viewHistory', 'allocate', 'recordReturn'],
+    actions: ['view', 'search', 'viewHistory', 'addResource', 'editResource'],
     resourceScope: 'department',
     historyScope: 'department',
   },
@@ -40,8 +40,6 @@ export const PERMISSIONS: Record<Role, Rule> = {
       'view',
       'search',
       'viewHistory',
-      'addResource',
-      'editResource',
       'recordReturn',
     ],
     resourceScope: 'all',
@@ -57,11 +55,11 @@ export const ROLE_LABELS: Record<Role, string> = {
 };
 
 export function inventoryRole(role: Role): InventoryRole {
-  return role in PERMISSIONS ? (role as InventoryRole) : 'managing_director';
+  return role === 'admin' ? 'team_lead' : role;
 }
 
 export function inventoryRoleLabel(role: Role): string {
-  return ROLE_LABELS[inventoryRole(role)];
+  return ROLE_LABELS[role];
 }
 
 export function can(role: Role, action: InventoryAction): boolean {

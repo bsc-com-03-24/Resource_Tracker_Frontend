@@ -35,7 +35,7 @@ export function PasswordSetupForm({ initialCode = '' }: { initialCode?: string }
       await requestPasswordCode(email.trim());
       setStep('password');
       setNotice(
-        'If an account exists for this email, a verification code has been sent.'
+        'If an account exists for this email, a password setup code has been sent.'
       );
     } catch (requestError) {
       setError(
@@ -127,16 +127,20 @@ export function PasswordSetupForm({ initialCode = '' }: { initialCode?: string }
           <p className="text-sm text-muted-foreground">
             {email ? (
               <>
-                Enter the code sent to <span className="font-medium">{email}</span>, then choose a new password.
+            Enter the eight-digit code sent to <span className="font-medium">{email}</span>, then choose a new password.
               </>
             ) : (
-              'Enter the code from your setup email, then choose a new password.'
+            'Enter the eight-digit code from your setup email, then choose a new password.'
             )}
           </p>
           <label className="flex flex-col gap-1.5 text-sm font-medium">
-            Verification code
+            Eight-digit setup or reset code
             <input
               required
+              inputMode="numeric"
+              minLength={8}
+              maxLength={8}
+              pattern="[0-9]{8}"
               autoComplete="one-time-code"
               value={code}
               onChange={(event) => setCode(event.target.value)}
