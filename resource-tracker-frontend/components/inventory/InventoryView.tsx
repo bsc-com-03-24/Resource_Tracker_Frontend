@@ -92,13 +92,13 @@ export default function InventoryView({ expectedRole }: { expectedRole?: Invento
   const totalPages = data ? Math.max(1, Math.ceil(data.total / data.pageSize)) : 1;
   const hasFilters = filters.q || filters.category || filters.department || filters.lowStock;
 
-  const stats: { label: string; value: number; tone?: 'warn' }[] = data
+  const stats: { label: string; value: number | string; tone?: 'warn' }[] = data
     ? [
-      { label: 'Resources', value: data.summary.resources },
-      { label: 'Low in stock', value: data.lowStockCount, tone: 'warn' },
-      { label: 'Requested', value: data.summary.requested },
-      { label: 'Allocated', value: data.summary.allocated },
-      { label: 'Received', value: data.summary.received },
+      { label: 'Resources', value: data.summary.resources ?? data.total },
+      { label: 'Low in stock', value: data.lowStockCount ?? '—', tone: 'warn' },
+      { label: 'Requested', value: data.summary.requested ?? '—' },
+      { label: 'Allocated', value: data.summary.allocated ?? '—' },
+      { label: 'Received', value: data.summary.received ?? '—' },
     ]
     : [];
 

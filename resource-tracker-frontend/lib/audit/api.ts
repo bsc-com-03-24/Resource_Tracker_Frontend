@@ -44,9 +44,9 @@ async function fetchAuditPage(url: string): Promise<AuditPageResponse> {
   const data = await response.json();
 
   if (!response.ok) {
-    throw new Error(
-      data?.message || `Failed to load audit entries (${response.status}).`
-    );
+    if (response.status === 401) throw new Error('Your session has expired or is not authenticated. Sign in again to view the Audit Trail.');
+    if (response.status === 403) throw new Error('Your account is not permitted to view these Audit Trail records.');
+    throw new Error(data?.message || `Failed to load audit entries (${response.status}).`);
   }
 
   return data as AuditPageResponse;

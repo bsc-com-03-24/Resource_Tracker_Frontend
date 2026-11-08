@@ -3,15 +3,15 @@ export interface ManagedUser {
   username: string;
   email: string;
   fullName: string;
-  role: string;
+  role: 'ADMIN' | 'TEAM_LEAD' | 'DEPARTMENT_MANAGER' | 'MANAGING_DIRECTOR';
   department: {
     id: number;
     name: string;
   } | null;
   teamIds: number[];
   teamNames: string[];
-  active: boolean;
-  passwordSet: boolean;
+  active: boolean | null;
+  passwordSet: boolean | null;
 }
 
 export interface UsersPageResponse {
@@ -26,6 +26,6 @@ export interface UsersFilters {
   search?: string;
   page?: number;
   size?: number;
-  sort?: string;
+  sort?: 'username' | 'email' | 'fullName' | 'role' | 'department' | 'active';
   direction?: 'asc' | 'desc';
 }

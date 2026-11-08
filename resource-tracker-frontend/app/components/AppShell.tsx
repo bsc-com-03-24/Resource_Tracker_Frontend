@@ -74,6 +74,8 @@ const requestsHref = user
   : '/login';
 
 const items = navItems( user ? dashboardFor(user.role) : '/',requestsHref,);
+if (user && !items.some((item) => item.href === '/teams')) items.push({ label: 'Teams', href: '/teams', icon: 'list' });
+if (user?.role === 'admin' && !items.some((item) => item.href === '/departments')) items.push({ label: 'Departments', href: '/departments', icon: 'list' });
 
   async function logout() {
     try {

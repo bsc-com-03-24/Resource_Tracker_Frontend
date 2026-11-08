@@ -169,11 +169,16 @@ export default function ResourceDetail({ id }: { id: string }) {
                 <h2 id="details-h" className="mb-2 text-base font-semibold">Details</h2>
                 <dl className="text-sm">
                   {[
+                    ['Resource type', data.resource.type],
                     ['Category', data.resource.category],
                     ['Manufacturer', data.resource.manufacturer],
                     ['Batch number', data.resource.batchNumber],
-                    ['Total quantity', String(data.resource.total)],
-                    ['Available quantity', String(data.resource.available)],
+                    ['Unit of measure', data.resource.unitOfMeasure],
+                    ['Description', data.resource.description],
+                    ['Location', data.resource.location],
+                    ['Status', data.resource.status],
+                    ['Total quantity', data.resource.type === 'EXTERNAL' ? 'Not tracked' : String(data.resource.total)],
+                    ['Available quantity', data.resource.type === 'EXTERNAL' ? 'Not tracked' : String(data.resource.available)],
                     ['Department', data.resource.department],
                     ['Last updated', formatDayTime(data.resource.updatedAt)],
                   ].map(([k, v]) => (
@@ -226,7 +231,7 @@ export default function ResourceDetail({ id }: { id: string }) {
                           <td className={cell}>{h.type}</td>
                           <td className={cell}>{h.quantity}</td>
                           <td className={cell}>{h.party}</td>
-                          <td className={cell}>{inventoryRoleLabel(h.recordedBy)}</td>
+                          <td className={cell}>{h.recordedBy ? inventoryRoleLabel(h.recordedBy) : '—'}</td>
                         </tr>
                       ))}
                     </tbody>

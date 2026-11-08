@@ -45,7 +45,7 @@ function TeamLeadRequestContent({ user }: { user: Parameters<React.ComponentProp
       setHandoffQueue(remaining);
       if (remaining.length > 0) return;
     }
-    router.push(`/requests/${created.id}`);
+    router.push(`/dashboard/team-lead?requestSubmitted=${encodeURIComponent(created.id)}`);
   }
 
   return (
@@ -109,9 +109,10 @@ function TeamLeadRequestContent({ user }: { user: Parameters<React.ComponentProp
                 ? {
                   itemDescription: activeResource.name,
                   resourceId: activeResource.id,
-                  resourceSource: "internal",
+                  resourceSource: activeResource.type === "EXTERNAL" ? "external" : activeResource.type === "INTERNAL" ? "internal" : undefined,
                   manufacturer: activeResource.manufacturer,
                   department: user.department ?? "",
+                  teamId: String(user.teamIds?.[0] ?? ""),
                 }
                 : undefined
             }

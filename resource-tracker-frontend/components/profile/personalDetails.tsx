@@ -31,30 +31,19 @@ function ProfileView({ profile, onEdit }: { profile: Profile; onEdit: () => void
     <>
       <dl>
         {FIELDS.map(({ name, label }) => (
-          <div
-            key={name}
-            className="flex items-center justify-between gap-4 border-b border-border py-3"
-          >
+          <div key={name} className="flex items-center justify-between gap-4 border-b border-border py-3">
             <dt className="text-sm text-muted-foreground">{label}</dt>
-            <dd className="text-right font-medium">{profile[name]}</dd>
+            <dd className="text-right font-medium">{profile[name] || '—'}</dd>
           </div>
         ))}
         <div className="flex items-center justify-between gap-4 py-3">
           <dt className="text-sm text-muted-foreground">Password</dt>
-          <dd className="font-medium">
-            <span aria-hidden="true">••••••••</span>
-            <span className="sr-only">Password hidden</span>
-          </dd>
+          <dd className="font-medium"><span aria-hidden="true">••••••••</span><span className="sr-only">Password hidden</span></dd>
         </div>
       </dl>
-
       <div className="mt-6 flex flex-wrap gap-3">
-        <button type="button" onClick={onEdit} className={primaryButton}>
-          Edit Profile
-        </button>
-        <Link href="/profile/change-password" className={secondaryButton}>
-          Change Password
-        </Link>
+        <button type="button" onClick={onEdit} className={primaryButton}>Edit Profile</button>
+        <Link href="/profile/change-password" className={secondaryButton}>Change Password</Link>
       </div>
     </>
   );
@@ -70,31 +59,17 @@ function EditProfileForm({ profile, onDone }: { profile: Profile; onDone: () => 
 
   return (
     <form action={formAction} className="flex flex-col gap-4" noValidate>
+      {state.message && <p role="status" className="text-sm text-muted-foreground">{state.message}</p>}
       {FIELDS.map((f) => {
         const fieldId = `${id}-${f.name}`;
         const error = state.errors?.[f.name];
-        return (
-          <Field key={f.name} id={fieldId} label={f.label} error={error}>
-            <input
-              id={fieldId}
-              name={f.name}
-              type={f.type ?? 'text'}
-              defaultValue={profile[f.name]}
-              aria-invalid={Boolean(error)}
-              aria-describedby={error ? `${fieldId}-error` : undefined}
-              className={inputClass}
-            />
-          </Field>
-        );
+        return <Field key={f.name} id={fieldId} label={f.label} error={error}>
+          <input id={fieldId} name={f.name} type={f.type ?? 'text'} defaultValue={profile[f.name]} aria-invalid={Boolean(error)} aria-describedby={error ? `${fieldId}-error` : undefined} className={inputClass} />
+        </Field>;
       })}
-
       <div className="mt-2 flex gap-3">
-        <button type="submit" disabled={pending} className={primaryButton}>
-          {pending ? 'Saving…' : 'Save changes'}
-        </button>
-        <button type="button" onClick={onDone} className={secondaryButton}>
-          Cancel
-        </button>
+        <button type="submit" disabled={pending} className={primaryButton}>{pending ? 'Saving…' : 'Save changes'}</button>
+        <button type="button" onClick={onDone} className={secondaryButton}>Cancel</button>
       </div>
     </form>
   );

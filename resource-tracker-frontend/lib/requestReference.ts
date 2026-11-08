@@ -1,46 +1,19 @@
-// PLACEHOLDER DATA. The project does not have vendors or projects yet.
-// When the backend provides them (for example GET /api/projects and GET /api/vendors),
-// replace the bodies of getProjects and getVendors. The form will not need to change.
+import { getTeams as fetchTeams } from '@/lib/teamsApi';
 
-export interface ProjectOption {
-  id: string;
-  name: string;
-  department: string;
+export interface ProjectOption { id: string; name: string; department: string; teamId?: number }
+export interface VendorOption { id: string; name: string }
+
+// Project identifiers are sourced from the supported team response, which includes project memberships.
+export async function getProjects(department?: string, teamId?: number): Promise<ProjectOption[]> {
+  const page = await fetchTeams({ page: 0, size: 100, sort: 'name', direction: 'asc' });
+  return page.content.filter(team => (teamId === undefined || team.id === teamId) && (!department || team.department?.name === department)).flatMap(team => team.projects.map(project => ({ id: String(project.id), name: project.name, department: team.department?.name ?? '', teamId: team.id })));
 }
 
-export interface VendorOption {
-  id: string;
-  name: string;
+export function projectsForTeams(teams: Awaited<ReturnType<typeof fetchTeams>>['content'], department?: string, teamId?: number): ProjectOption[] {
+  return teams
+    .filter(team => (teamId === undefined || team.id === teamId) && (!department || team.department?.name === department))
+    .flatMap(team => team.projects.map(project => ({ id: String(project.id), name: project.name, department: team.department?.name ?? '', teamId: team.id })));
 }
 
-const PROJECTS: ProjectOption[] = [
-  { id: "prj-001", name: "Data Pipeline", department: "Engineering" },
-  { id: "prj-002", name: "ML Training Cluster", department: "Engineering" },
-  { id: "prj-003", name: "Office Network Upgrade", department: "Infrastructure" },
-  { id: "prj-004", name: "Server Room Refresh", department: "Infrastructure" },
-  { id: "prj-005", name: "Brand Refresh", department: "Marketing" },
-  { id: "prj-006", name: "Office Refresh", department: "Marketing" },
-  { id: "prj-007", name: "Site Safety Week", department: "Operations" },
-  { id: "prj-008", name: "Records Digitisation", department: "Administration" },
-];
-
-const VENDORS: VendorOption[] = [
-  { id: "ven-001", name: "TechSupply Ltd" },
-  { id: "ven-002", name: "CloudHardware Inc" },
-  { id: "ven-003", name: "NetWorks Ltd" },
-  { id: "ven-004", name: "OfficeWorld" },
-  { id: "ven-005", name: "Computer Mart Ltd" },
-  { id: "ven-006", name: "Safety First Supplies" },
-];
-
-const wait = () => new Promise((resolve) => setTimeout(resolve, 200));
-
-export async function getProjects(department?: string): Promise<ProjectOption[]> {
-  await wait();
-  return PROJECTS.filter((p) => !department || p.department === department);
-}
-
-export async function getVendors(): Promise<VendorOption[]> {
-  await wait();
-  return [...VENDORS];
-}
+// The documented API set has no vendor catalogue endpoint. Empty means the form must submit vendorId:null.
+export async function getVendors(): Promise<VendorOption[]> { return []; }

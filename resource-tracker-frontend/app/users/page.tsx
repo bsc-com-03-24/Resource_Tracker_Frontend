@@ -15,27 +15,75 @@ import {
   type ManagedRole,
   type ManagedUser,
   type TeamOption,
+  UserApiError,
 } from '@/lib/usersApi';
+import type { UsersFilters } from '@/types/users';
 
 const ROLE_OPTIONS: Array<{ value: ManagedRole; label: string }> = [
-  { value: 'MEMBER', label: 'Member' },
   { value: 'TEAM_LEAD', label: 'Team Lead' },
   { value: 'DEPARTMENT_MANAGER', label: 'Department Manager' },
   { value: 'MANAGING_DIRECTOR', label: 'Managing Director' },
 ];
 
 const INITIAL_FORM: CreateUserInput = {
-  name: '',
+  username: '',
   email: '',
-  role: 'MEMBER',
+  role: 'TEAM_LEAD',
   teamIds: [],
 };
+
+const USER_SORT_OPTIONS: Array<{ value: NonNullable<UsersFilters['sort']>; label: string }> = [
+  { value: 'username', label: 'Username' },
+  { value: 'email', label: 'Email' },
+  { value: 'fullName', label: 'Full name' },
+  { value: 'role', label: 'Role' },
+  { value: 'department', label: 'Department' },
+  { value: 'active', label: 'Account status' },
+];
+
+function userActionError(error: unknown, action: string): string {
+  if (!(error instanceof UserApiError)) {
+    return error instanceof Error ? error.message : `Unable to ${action}.`;
+  }
+
+  const genericMessage = `The API request failed (${error.status}).`;
+  const genericHttpMessages = ['bad request', 'unauthorized', 'forbidden', 'not found', 'conflict'];
+  if (
+    error.message !== genericMessage &&
+    !genericHttpMessages.includes(error.message.trim().toLowerCase())
+  ) return error.message;
+
+  switch (error.status) {
+    case 400:
+      return 'Check the user details and selected role or assignments, then try again.';
+    case 401:
+      return 'Your session has expired. Sign in again to continue.';
+    case 403:
+      return 'Your account is not permitted to perform this action.';
+    case 404:
+      return 'This user no longer exists. Refresh the list and try again.';
+    case 409:
+      if (action === 'create this account') {
+        return 'That username or email is already in use.';
+      }
+      if (action === 'resend password setup instructions') {
+        return 'A setup link cannot be resent for an inactive account or an account whose password is already set.';
+      }
+      if (action === 'deactivate this account') {
+        return 'This account cannot be deactivated because doing so would violate an account rule, such as keeping an active ADMIN.';
+      }
+      return 'This change conflicts with an account rule, such as keeping an active ADMIN.';
+    default:
+      return error.message;
+  }
+}
 
 function isManagedRole(value: string): value is ManagedRole {
   return ROLE_OPTIONS.some((role) => role.value === value);
 }
 
 function roleLabel(role: string): string {
+  if (role.toUpperCase() === 'ADMIN') return 'Administrator';
   return (
     ROLE_OPTIONS.find((option) => option.value === role.toUpperCase())?.label ??
     role.replaceAll('_', ' ')
@@ -59,8 +107,17 @@ export default function UsersPage() {
   const [usersLoadError, setUsersLoadError] = useState('');
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
+  const [filters, setFilters] = useState<UsersFilters>({
+    page: 0,
+    size: 100,
+    sort: 'username',
+    direction: 'asc',
+  });
+  const [searchInput, setSearchInput] = useState('');
+  const [totalElements, setTotalElements] = useState(0);
+  const [totalPages, setTotalPages] = useState(0);
 
-  const director = user?.role === 'managing_director';
+  const admin = user?.role === 'admin';
   const currentUserId = user?.id;
   const departmentTeams = useMemo(
     () =>
@@ -69,7 +126,7 @@ export default function UsersPage() {
         : teams.filter((team) => team.departmentId === form.departmentId),
     [form.departmentId, teams]
   );
-  const requiresTeam = form.role === 'MEMBER' || form.role === 'TEAM_LEAD';
+  const requiresTeam = form.role === 'TEAM_LEAD';
 
   const loadData = useCallback(async () => {
     setLoading(true);
@@ -80,8 +137,12 @@ export default function UsersPage() {
     setTeamsError('');
     setTeamsLoading(true);
 
-    const usersRequest = getUsers()
-      .then(setUsers)
+    const usersRequest = getUsers(filters)
+      .then((result) => {
+        setUsers(result.content);
+        setTotalElements(result.totalElements);
+        setTotalPages(result.totalPages);
+      })
       .catch((loadError: unknown) => {
         const message =
           loadError instanceof Error
@@ -114,14 +175,14 @@ export default function UsersPage() {
     const trackedTeamsRequest = teamsRequest.finally(() => setTeamsLoading(false));
 
     await Promise.all([usersRequest, departmentsRequest, trackedTeamsRequest]);
-  }, []);
+  }, [filters]);
 
   useEffect(() => {
     // Load remote user data when the current user's role is known.
     // eslint-disable-next-line react-hooks/set-state-in-effect
-    if (director) void loadData();
-    else if (!userLoading && user && !director) setLoading(false);
-  }, [director, loadData, user, userLoading]);
+    if (admin) void loadData();
+    else if (!userLoading && user && !admin) setLoading(false);
+  }, [admin, loadData, user, userLoading]);
 
   function setBusy(id: number, busy: boolean) {
     setBusyUsers((current) =>
@@ -138,24 +199,18 @@ export default function UsersPage() {
     setError('');
     setNotice('');
     if (requiresTeam && form.teamIds.length === 0) {
-      setError('Select at least one team for a Member or Team Lead account.');
+      setError('Select at least one team for a Team Lead account.');
       return;
     }
     setSaving(true);
     try {
       const created = await createUser(form);
-      setUsers((current) => [...current, created]);
+      setFilters((current) => ({ ...current, page: 0 }));
       setForm(INITIAL_FORM);
       setShowForm(false);
-      setNotice(
-        `Created ${created.fullName}. The API has sent password setup instructions to ${created.email}.`
-      );
+      setNotice(`Account created for ${created.fullName}.`);
     } catch (createError) {
-      setError(
-        createError instanceof Error
-          ? createError.message
-          : 'Unable to create the user.'
-      );
+      setError(userActionError(createError, 'create this account'));
     } finally {
       setSaving(false);
     }
@@ -172,18 +227,14 @@ export default function UsersPage() {
       );
       setNotice(`Updated ${updated.fullName}'s role.`);
     } catch (updateError) {
-      setError(
-        updateError instanceof Error
-          ? updateError.message
-          : 'Unable to update the user role.'
-      );
+      setError(userActionError(updateError, 'update the user role'));
     } finally {
       setBusy(id, false);
     }
   }
 
   async function handleActiveChange(person: ManagedUser) {
-    const active = !person.active;
+    const active = person.active !== true;
     const action = active ? 'reactivate' : 'deactivate';
     if (
       !window.confirm(
@@ -203,11 +254,7 @@ export default function UsersPage() {
       );
       setNotice(`${updated.fullName} was ${active ? 'reactivated' : 'deactivated'}.`);
     } catch (updateError) {
-      setError(
-        updateError instanceof Error
-          ? updateError.message
-          : 'Unable to update the user.'
-      );
+      setError(userActionError(updateError, active ? 'activate this account' : 'deactivate this account'));
     } finally {
       setBusy(person.id, false);
     }
@@ -218,14 +265,13 @@ export default function UsersPage() {
     setNotice('');
     setBusy(person.id, true);
     try {
-      await resendUserSetup(person.id);
-      setNotice(`Password setup instructions were sent to ${person.email}.`);
-    } catch (resendError) {
-      setError(
-        resendError instanceof Error
-          ? resendError.message
-          : 'Unable to resend the setup email.'
+      const updated = await resendUserSetup(person.id);
+      setUsers((current) =>
+        current.map((item) => (item.id === person.id ? updated : item))
       );
+      setNotice(`Password setup request processed for ${updated.email}.`);
+    } catch (resendError) {
+      setError(userActionError(resendError, 'resend password setup instructions'));
     } finally {
       setBusy(person.id, false);
     }
@@ -234,12 +280,12 @@ export default function UsersPage() {
   if (userLoading) {
     return <main className="p-6 text-sm text-muted-foreground">Loading account…</main>;
   }
-  if (!director) {
+  if (!admin) {
     return (
       <main className="mx-auto max-w-3xl p-6">
         <h1 className="text-2xl font-semibold">Access restricted</h1>
         <p className="mt-2 text-sm text-muted-foreground">
-          Only the Managing Director can manage user accounts.
+          Only users with the ADMIN role can manage user accounts.
         </p>
       </main>
     );
@@ -281,18 +327,16 @@ export default function UsersPage() {
       {showForm && (
         <section className="rounded-xl border border-border bg-surface p-5">
           <h2 className="mb-1 text-lg font-semibold">Create a user</h2>
-          <p className="mb-5 text-sm text-muted-foreground">
-            The API creates the account without a password and emails a single-use setup link. Passwords are never displayed here.
-          </p>
           <form onSubmit={handleCreate} className="grid gap-4 md:grid-cols-2">
             <label className="flex flex-col gap-1.5 text-sm font-medium">
-              Name
+              Username
               <input
                 required
                 maxLength={120}
-                value={form.name}
+                autoComplete="username"
+                value={form.username}
                 onChange={(event) =>
-                  setForm((current) => ({ ...current, name: event.target.value }))
+                  setForm((current) => ({ ...current, username: event.target.value }))
                 }
                 className="rounded-lg border border-border bg-surface px-3 py-2.5 font-normal"
               />
@@ -436,6 +480,72 @@ export default function UsersPage() {
           <p className="mt-1 text-sm text-muted-foreground">
             Account identifiers, role, assignments, and password setup status.
           </p>
+          <form
+            onSubmit={(event) => {
+              event.preventDefault();
+              setFilters((current) => ({
+                ...current,
+                page: 0,
+                search: searchInput.trim() || undefined,
+              }));
+            }}
+            className="mt-4 flex flex-wrap items-end gap-3"
+          >
+            <label className="flex min-w-56 flex-1 flex-col gap-1 text-xs font-medium">
+              Search users
+              <input
+                type="search"
+                value={searchInput}
+                onChange={(event) => setSearchInput(event.target.value)}
+                placeholder="Username, email, or full name"
+                className="rounded-lg border border-border bg-surface px-3 py-2 text-sm font-normal"
+              />
+            </label>
+            <label className="flex flex-col gap-1 text-xs font-medium">
+              Sort by
+              <select
+                value={filters.sort ?? 'username'}
+                onChange={(event) =>
+                  setFilters((current) => ({
+                    ...current,
+                    page: 0,
+                    sort: event.target.value as NonNullable<UsersFilters['sort']>,
+                  }))
+                }
+                className="rounded-lg border border-border bg-surface px-3 py-2 text-sm font-normal"
+              >
+                {USER_SORT_OPTIONS.map((option) => (
+                  <option key={option.value} value={option.value}>{option.label}</option>
+                ))}
+              </select>
+            </label>
+            <label className="flex flex-col gap-1 text-xs font-medium">
+              Direction
+              <select
+                value={filters.direction ?? 'asc'}
+                onChange={(event) =>
+                  setFilters((current) => ({
+                    ...current,
+                    page: 0,
+                    direction: event.target.value as 'asc' | 'desc',
+                  }))
+                }
+                className="rounded-lg border border-border bg-surface px-3 py-2 text-sm font-normal"
+              >
+                <option value="asc">Ascending</option>
+                <option value="desc">Descending</option>
+              </select>
+            </label>
+            <button
+              type="submit"
+              className="rounded-lg border border-border px-4 py-2 text-sm font-medium"
+            >
+              Search
+            </button>
+            <span className="pb-2 text-xs text-muted-foreground">
+              {totalElements} {totalElements === 1 ? 'user' : 'users'}
+            </span>
+          </form>
         </div>
         {loading ? (
           <p className="p-5 text-sm text-muted-foreground">Loading users…</p>
@@ -524,14 +634,14 @@ export default function UsersPage() {
                         </span>
                       </td>
                       <td className="px-4 py-3">
-                        <span>{person.active ? 'Active' : 'Inactive'}</span>
+                        <span>{person.active === null ? 'Status unavailable' : person.active ? 'Active' : 'Inactive'}</span>
                         <span className="mt-1 block text-xs text-muted-foreground">
-                          {person.passwordSet ? 'Password set' : 'Setup pending'}
+                          {person.passwordSet === null ? 'Setup status unavailable' : person.passwordSet ? 'Password set' : 'Setup pending'}
                         </span>
                       </td>
                       <td className="px-4 py-3">
                         <div className="flex flex-col items-start gap-2">
-                          {!person.passwordSet && person.active && (
+                          {person.passwordSet === false && person.active === true && (
                             <button
                               type="button"
                               disabled={busy || isSelf}
@@ -547,7 +657,7 @@ export default function UsersPage() {
                             onClick={() => handleActiveChange(person)}
                             className="text-left text-xs font-medium text-danger underline disabled:opacity-50"
                           >
-                            {person.active ? 'Deactivate user' : 'Reactivate user'}
+                            {person.active === true ? 'Deactivate user' : 'Reactivate user'}
                           </button>
                         </div>
                       </td>
@@ -558,6 +668,29 @@ export default function UsersPage() {
             </table>
           </div>
         )}
+        <div className="flex items-center justify-between border-t border-border px-5 py-3 text-sm">
+          <span className="text-muted-foreground">
+            Page {(filters.page ?? 0) + 1} of {Math.max(totalPages, 1)}
+          </span>
+          <div className="flex gap-2">
+            <button
+              type="button"
+              disabled={loading || (filters.page ?? 0) === 0}
+              onClick={() => setFilters((current) => ({ ...current, page: Math.max((current.page ?? 0) - 1, 0) }))}
+              className="rounded-md border border-border px-3 py-1.5 disabled:opacity-50"
+            >
+              Previous
+            </button>
+            <button
+              type="button"
+              disabled={loading || (filters.page ?? 0) >= totalPages - 1}
+              onClick={() => setFilters((current) => ({ ...current, page: (current.page ?? 0) + 1 }))}
+              className="rounded-md border border-border px-3 py-1.5 disabled:opacity-50"
+            >
+              Next
+            </button>
+          </div>
+        </div>
       </section>
     </main>
   );

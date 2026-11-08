@@ -3,6 +3,7 @@
 import { useState } from 'react';
 import {
   addResource,
+  correctStock,
   editResource,
   recordReturn,
 } from '../../lib/inventory/api';
@@ -52,9 +53,15 @@ export default function InventoryActions({ user, resource, onDone }: Props) {
         department: text('department'),
         total: n('total'),
         reorderLevel: n('reorderLevel'),
+        unitOfMeasure: resource?.unitOfMeasure || 'unit',
+        description: resource?.description || '',
+        location: resource?.location || '',
       };
       if (current === 'edit' && resource) {
-        const saved = await editResource(resource.id, input, user);
+        let saved = await editResource(resource.id, input, user);
+        if (input.total !== resource.total) {
+          saved = await correctStock(resource.id, input.total, text('correctionReason'));
+        }
         return { saved, message: `${saved.name} was updated.` };
       }
       const saved = await addResource(input, user);

@@ -41,10 +41,21 @@ export default function RequestHistory({
   const [loadError, setLoadError] = useState<string | null>(null);
   const [reloadKey, setReloadKey] = useState(0);
   const [f, setF] = useState<OverviewFilterState>({ ...defaultOverviewFilters, status: initialStatus });
+  const selectedTeamId = f.team === "all" ? undefined : requests.find(request => request.team === f.team)?.teamId;
 
   useEffect(() => {
     let cancelled = false;
-    getRequests()
+    getRequests({
+      search: f.search || undefined,
+      status: f.status === "all" ? undefined : f.status,
+      teamId: selectedTeamId,
+      from: f.from || undefined,
+      to: f.to || undefined,
+      sort: "createdAt",
+      direction: f.sort === "oldest" ? "asc" : "desc",
+      page: 0,
+      size: 100,
+    })
       .then((data) => {
         if (!cancelled) setRequests(data);
       })
@@ -57,7 +68,7 @@ export default function RequestHistory({
     return () => {
       cancelled = true;
     };
-  }, [reloadKey]);
+  }, [reloadKey, f.search, f.status, f.from, f.to, f.sort, selectedTeamId]);
 
   function retry() {
     setLoading(true);

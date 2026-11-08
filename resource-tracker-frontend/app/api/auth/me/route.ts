@@ -1,29 +1,18 @@
 
 import { NextResponse } from 'next/server';
 import { cookies } from 'next/headers';
+import { ACCESS_TOKEN_COOKIE, backendApiUrl } from '@/lib/server-api';
 
-const API_URL = process.env.NEXT_PUBLIC_API_URL;
-
-const roleMap: Record<
-  string,
-  'admin' | 'team_lead' | 'department_manager' | 'managing_director'
-> = {
+const roleMap = {
   ADMIN: 'admin',
   TEAM_LEAD: 'team_lead',
   DEPARTMENT_MANAGER: 'department_manager',
   MANAGING_DIRECTOR: 'managing_director',
-};
+} as const;
 
 export async function GET() {
-  if (!API_URL) {
-    return NextResponse.json(
-      { message: 'Backend URL is not configured.' },
-      { status: 503 }
-    );
-  }
-
   const cookieStore = await cookies();
-  const accessToken = cookieStore.get('accessToken')?.value;
+  const accessToken = cookieStore.get(ACCESS_TOKEN_COOKIE)?.value;
 
   if (!accessToken) {
     return NextResponse.json(
@@ -33,7 +22,7 @@ export async function GET() {
   }
 
   try {
-    const backendResponse = await fetch(`${API_URL}/api/v1/auth/me`, {
+    const backendResponse = await fetch(backendApiUrl('auth/me'), {
       headers: {
         Authorization: `Bearer ${accessToken}`,
       },
@@ -47,8 +36,16 @@ export async function GET() {
       );
     }
 
-    const profile = await backendResponse.json();
-    const role = roleMap[profile.role];
+    const response = await backendResponse.json();
+    const profile = response && typeof response === 'object' && 'user' in response
+      ? response.user
+      : response;
+    if (!profile || typeof profile !== 'object') {
+      return NextResponse.json({ message: 'Invalid user profile returned.' }, { status: 502 });
+    }
+    const role = typeof profile.role === 'string'
+      ? roleMap[profile.role as keyof typeof roleMap]
+      : undefined;
 
     if (!role || !profile.active) {
       return NextResponse.json(
@@ -60,9 +57,17 @@ export async function GET() {
     return NextResponse.json({
       user: {
         id: profile.id,
-        name: profile.fullName,
+        name: typeof profile.name === 'string' ? profile.name : profile.fullName,
+        username: profile.username,
+        email: profile.email,
+        position: typeof profile.position === 'string' ? profile.position : typeof profile.jobTitle === 'string' ? profile.jobTitle : undefined,
+        address: typeof profile.address === 'string' ? profile.address : undefined,
+        contactNumber: typeof profile.contactNumber === 'string' ? profile.contactNumber : typeof profile.phoneNumber === 'string' ? profile.phoneNumber : typeof profile.contact === 'string' ? profile.contact : undefined,
         role,
-        department: profile.department ?? undefined,
+        department: profile.department ?? null,
+        teams: Array.isArray(profile.teams) ? profile.teams : [],
+        teamIds: Array.isArray(profile.teamIds) ? profile.teamIds : [],
+        active: profile.active === true,
       },
     });
   } catch {

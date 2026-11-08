@@ -1,17 +1,21 @@
 
 import { NextResponse } from 'next/server';
 import { cookies } from 'next/headers';
-
-const API_URL = process.env.NEXT_PUBLIC_API_URL;
+import {
+  ACCESS_TOKEN_COOKIE,
+  backendApiUrl,
+  clearAuthCookies,
+  REFRESH_TOKEN_COOKIE,
+} from '@/lib/server-api';
 
 export async function POST() {
   const cookieStore = await cookies();
-  const accessToken = cookieStore.get('accessToken')?.value;
-  const refreshToken = cookieStore.get('refreshToken')?.value;
+  const accessToken = cookieStore.get(ACCESS_TOKEN_COOKIE)?.value;
+  const refreshToken = cookieStore.get(REFRESH_TOKEN_COOKIE)?.value;
 
-  if (API_URL && accessToken && refreshToken) {
+  if (accessToken && refreshToken) {
     try {
-      await fetch(`${API_URL}/api/v1/auth/logout`, {
+      await fetch(backendApiUrl('auth/logout'), {
         method: 'POST',
         headers: {
           Authorization: `Bearer ${accessToken}`,
@@ -27,18 +31,8 @@ export async function POST() {
 
   const response = NextResponse.json({ ok: true });
 
-  response.cookies.set('accessToken', '', {
-    httpOnly: true,
-    path: '/',
-    maxAge: 0,
-  });
-
-  response.cookies.set('refreshToken', '', {
-    httpOnly: true,
-    path: '/',
-    maxAge: 0,
-  });
+  clearAuthCookies(response);
 
   return response;
 }
-  
+

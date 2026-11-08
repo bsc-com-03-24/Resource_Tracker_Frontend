@@ -1,503 +1,79 @@
-import {
-  CANCELLABLE_STATUSES,
-  EDITABLE_STATUSES,
-  HistoryEntry,
-  Priority,
-  RequestInput,
-  ResourceRequest,
-  ReturnInput,
-} from "@/types/request";
+import type { Priority, RequestInput, RequestStatus, ResourceRequest, ReturnInput } from '@/types/request';
 
-const CURRENT_USER = "Team Lead (You)";
-const DEFAULT_APPROVER = "Department Manager";
-// Mock only: the real server must check the caller's role before allowing these actions
-const REVIEWER = DEFAULT_APPROVER;
+type R = Record<string, unknown>;
+const obj = (v: unknown): R => v && typeof v === 'object' ? v as R : {};
+const text = (v: unknown, fallback = '') => typeof v === 'string' || typeof v === 'number' ? String(v) : fallback;
+const num = (v: unknown, fallback = 0) => typeof v === 'number' ? v : fallback;
+const statuses: Record<string, RequestStatus> = { PENDING: 'pending', UNDER_REVIEW: 'under_review', APPROVED: 'approved', REJECTED: 'rejected', QUERIED: 'queried', WAITLISTED: 'waitlisted', CANCELLED: 'cancelled', FULFILLED: 'fulfilled' };
+const statusCode: Record<string, string> = { pending: 'PENDING', under_review: 'UNDER_REVIEW', approved: 'APPROVED', rejected: 'REJECTED', queried: 'QUERIED', waitlisted: 'WAITLISTED', cancelled: 'CANCELLED', fulfilled: 'FULFILLED' };
 
-function entry(action: string, by: string, note?: string, at?: string): HistoryEntry {
+async function api<T>(path: string, init?: RequestInit): Promise<T> {
+  const response = await fetch(`/api/v1${path}`, { ...init, credentials: 'same-origin', cache: 'no-store', headers: { Accept: 'application/json', ...(init?.body ? { 'Content-Type': 'application/json' } : {}), ...init?.headers } });
+  const data = await response.json().catch(() => null);
+  if (!response.ok) throw new Error(data?.message ?? data?.error ?? `Request failed (${response.status}).`);
+  return data as T;
+}
+
+function mapRequest(v: unknown): ResourceRequest {
+  const r = obj(v); const items = Array.isArray(r.lineItems) ? r.lineItems.map(obj) : [];
+  const first = items[0] ?? {};
+  const resource = obj(first.resource);
+  const comments = Array.isArray(r.comments) ? r.comments.map((c, i) => { const x = obj(c); return { id: text(x.id, String(i)), author: text(x.author ?? x.createdBy), type: /query/i.test(text(x.type)) ? 'query' as const : 'response' as const, message: text(x.message ?? x.comment), createdAt: text(x.createdAt) }; }) : [];
+  const history = Array.isArray(r.history) ? r.history.map((h, i) => { const x = obj(h); return { id: text(x.id, String(i)), action: text(x.action ?? x.status), by: text(x.by ?? x.actor), note: text(x.note ?? x.comment) || undefined, at: text(x.at ?? x.createdAt) }; }) : [];
   return {
-    id: crypto.randomUUID(),
-    action,
-    by,
-    note,
-    at: at ?? new Date().toISOString(),
+    id: text(r.requestId ?? r.id), itemDescription: items.map(x => text(obj(x.resource).name ?? x.description ?? x.resourceName, 'Resource')).join(', ') || 'Request',
+    description: text(r.description), justification: text(r.justification, 'Other') as ResourceRequest['justification'], quantity: items.reduce((s, x) => s + num(x.quantity), 0),
+    resourceId: text(first.resourceId ?? resource.id), resourceSource: text(resource.type).toUpperCase() === 'EXTERNAL' ? 'external' : 'internal',
+    manufacturer: text(first.manufacturer ?? resource.manufacturer), vendorId: text(r.vendorId), vendor: text(obj(r.vendor).name, text(r.vendorId)),
+    projectId: text(obj(r.project).id ?? r.projectId), project: text(obj(r.project).name, text(r.projectId)), teamId: text(obj(r.team).id ?? r.teamId), team: text(obj(r.team).name, text(r.teamId)),
+    department: text(obj(r.department).name, text(r.departmentId)), fulfilmentPreference: 'Deliver to team', requiredDate: text(r.requiredDate).slice(0, 10), date: text(r.createdAt).slice(0, 10),
+    status: statuses[text(r.status).toUpperCase()] ?? (() => { throw new Error(`Unsupported request status: ${text(r.status)}`); })(), requester: text(obj(r.requester).name, text(r.requesterId)), assignedApprover: text(obj(r.assignedManager).name, text(r.assignedManagerId)),
+    comments, history, createdAt: text(r.createdAt), priority: text(r.priority).toLowerCase() as Priority || undefined,
+    rejectionReason: text(r.commentApproval) || undefined,
+    payload: { teamId: num(obj(r.team).id ?? r.teamId), projectId: num(obj(r.project).id ?? r.projectId), vendorId: r.vendorId == null ? null : num(r.vendorId), justification: text(r.justification), requiredDate: text(r.requiredDate).slice(0, 10), lineItems: items.flatMap(x => x.resourceId == null ? [] : [{ resourceId: num(x.resourceId), quantity: num(x.quantity), requestedDurationDays: num(x.requestedDurationDays) || undefined }]) },
   };
 }
 
-const SEED: ResourceRequest[] = [
-  {
-    id: "REQ-001",
-    itemDescription: "27 inch monitor",
-    description: "Monitors for the new data engineers on the pipeline team.",
-    justification: "Expansion",
-    quantity: 4,
-    resourceId: "r3",
-    resourceSource: "internal",
-    manufacturer: "HP",
-    vendorId: "ven-005",
-    vendor: "Computer Mart Ltd",
-    projectId: "prj-001",
-    project: "Data Pipeline",
-    teamId: "team-platform",
-    team: "Platform",
-    department: "Engineering",
-    fulfilmentPreference: "Internal request",
-    requiredDate: "2026-11-20",
-    date: "2026-10-05",
-    priority: "medium",
-    status: "pending",
-    requester: CURRENT_USER,
-    assignedApprover: DEFAULT_APPROVER,
-    comments: [],
-    history: [
-      entry("Submitted", CURRENT_USER, undefined, "2026-10-05T09:00:00Z"),
-      entry("Assigned to approver", "System", DEFAULT_APPROVER, "2026-10-05T09:00:05Z"),
-    ],
-    createdAt: "2026-10-05T09:00:00Z",
-  },
-  {
-    id: "REQ-002",
-    itemDescription: "Network switch, 24-port",
-    description: "Replacement switch for the second floor network closet.",
-    justification: "Replacement",
-    quantity: 2,
-    resourceId: "r4",
-    resourceSource: "internal",
-    manufacturer: "TP-Link",
-    vendorId: "ven-003",
-    vendor: "NetWorks Ltd",
-    projectId: "prj-003",
-    project: "Office Network Upgrade",
-    teamId: "team-support",
-    team: "IT Support",
-    department: "Infrastructure",
-    fulfilmentPreference: "Internal request",
-    requiredDate: "2026-10-10",
-    date: "2026-10-03",
-    priority: "critical",
-    status: "approved",
-    requester: CURRENT_USER,
-    assignedApprover: DEFAULT_APPROVER,
-    assignment: {
-      team: "IT Support",
-      department: "Infrastructure",
-      quantity: 2,
-      assignedBy: DEFAULT_APPROVER,
-      assignedAt: "2026-10-04T10:30:05Z",
-    },
-    comments: [],
-    history: [
-      entry("Submitted", CURRENT_USER, undefined, "2026-10-03T14:00:00Z"),
-      entry("Assigned to approver", "System", DEFAULT_APPROVER, "2026-10-03T14:00:05Z"),
-      entry("Review started", DEFAULT_APPROVER, undefined, "2026-10-04T09:00:00Z"),
-      entry("Approved", DEFAULT_APPROVER, undefined, "2026-10-04T10:30:00Z"),
-      entry("Resource assigned", "System", "2 x Network switch, 24-port assigned to IT Support", "2026-10-04T10:30:05Z"),
-    ],
-    createdAt: "2026-10-03T14:00:00Z",
-  },
-  {
-    id: "REQ-003",
-    itemDescription: "Projector",
-    description: "Projector for client presentations during the brand refresh.",
-    justification: "New project",
-    quantity: 3,
-    resourceId: "r7",
-    resourceSource: "internal",
-    manufacturer: "Epson",
-    vendorId: "ven-004",
-    vendor: "OfficeWorld",
-    projectId: "prj-005",
-    project: "Brand Refresh",
-    teamId: "team-outreach",
-    team: "Outreach",
-    department: "Marketing",
-    fulfilmentPreference: "Internal request",
-    requiredDate: "2026-10-15",
-    date: "2026-10-01",
-    priority: "low",
-    status: "rejected",
-    requester: CURRENT_USER,
-    assignedApprover: DEFAULT_APPROVER,
-    rejectionReason: "Budget for new equipment is frozen this quarter.",
-    comments: [],
-    history: [
-      entry("Submitted", CURRENT_USER, undefined, "2026-10-01T11:00:00Z"),
-      entry("Assigned to approver", "System", DEFAULT_APPROVER, "2026-10-01T11:00:05Z"),
-      entry("Review started", DEFAULT_APPROVER, undefined, "2026-10-02T08:00:00Z"),
-      entry("Rejected", DEFAULT_APPROVER, "Budget for new equipment is frozen this quarter.", "2026-10-02T08:15:00Z"),
-    ],
-    createdAt: "2026-10-01T11:00:00Z",
-  },
-  {
-    id: "REQ-004",
-    itemDescription: "Cat6 network cable, 305 m",
-    description: "Cabling for the new racks in the server room.",
-    justification: "New project",
-    quantity: 2,
-    resourceId: "r2",
-    resourceSource: "internal",
-    manufacturer: "Belden",
-    vendorId: "ven-003",
-    vendor: "NetWorks Ltd",
-    projectId: "prj-004",
-    project: "Server Room Refresh",
-    teamId: "team-support",
-    team: "IT Support",
-    department: "Infrastructure",
-    fulfilmentPreference: "Internal request",
-    requiredDate: "2026-11-05",
-    date: "2026-10-06",
-    priority: "high",
-    status: "queried",
-    requester: CURRENT_USER,
-    assignedApprover: DEFAULT_APPROVER,
-    comments: [
-      {
-        id: "c1",
-        author: DEFAULT_APPROVER,
-        type: "query",
-        message: "Can you confirm how much cable the server room needs? Stock is limited.",
-        createdAt: "2026-10-07T08:15:00Z",
-      },
-    ],
-    history: [
-      entry("Submitted", CURRENT_USER, undefined, "2026-10-06T09:00:00Z"),
-      entry("Assigned to approver", "System", DEFAULT_APPROVER, "2026-10-06T09:00:05Z"),
-      entry("Queried", DEFAULT_APPROVER, "Quantity clarification", "2026-10-07T08:15:00Z"),
-    ],
-    createdAt: "2026-10-06T09:00:00Z",
-  },
-  {
-    id: "REQ-005",
-    itemDescription: "Pop-up banner stand",
-    description: "Banner stands for the office refresh launch event.",
-    justification: "New project",
-    quantity: 6,
-    resourceId: "r12",
-    resourceSource: "internal",
-    manufacturer: "Expolinc",
-    vendorId: "ven-004",
-    vendor: "OfficeWorld",
-    projectId: "prj-006",
-    project: "Office Refresh",
-    teamId: "team-outreach",
-    team: "Outreach",
-    department: "Marketing",
-    fulfilmentPreference: "Internal request",
-    requiredDate: "2026-11-12",
-    date: "2026-10-08",
-    status: "under_review",
-    requester: CURRENT_USER,
-    assignedApprover: DEFAULT_APPROVER,
-    comments: [],
-    history: [
-      entry("Submitted", CURRENT_USER, undefined, "2026-10-08T09:00:00Z"),
-      entry("Assigned to approver", "System", DEFAULT_APPROVER, "2026-10-08T09:00:05Z"),
-      entry("Review started", DEFAULT_APPROVER, undefined, "2026-10-08T13:00:00Z"),
-    ],
-    createdAt: "2026-10-08T09:00:00Z",
-  },
-];
-
-let requests: ResourceRequest[] = SEED;
-
-// Mock persistence so changes survive a page reload (browser only).
-// To reset the demo data, clear this key in the browser's local storage.
-const STORAGE_KEY = "resource-tracker-requests-v4";
-let hydrated = false;
-
-function hydrate() {
-  if (hydrated || typeof window === "undefined") return;
-  hydrated = true;
-  try {
-    const raw = window.localStorage.getItem(STORAGE_KEY);
-    if (raw) {
-      const saved = JSON.parse(raw) as ResourceRequest[];
-      requests = saved.map((request) => ({
-        ...request,
-        resourceSource: request.resourceSource ?? (request.resourceId ? "internal" : "external"),
-      }));
-    }
-  } catch {
-    // ignore unreadable storage and keep the seed data
+export type RequestListFilters = { search?: string; page?: number; size?: number; sort?: string; direction?: 'asc' | 'desc'; status?: string; teamId?: string; projectId?: string; assignedManagerId?: string; needsReassignment?: boolean; from?: string; to?: string };
+export async function getRequests(filters: RequestListFilters = {}): Promise<ResourceRequest[]> {
+  const q = new URLSearchParams({ page: '0', size: '100', sort: 'createdAt', direction: 'desc' });
+  for (const [key, value] of Object.entries(filters)) if (value !== undefined && value !== '' && value !== 'all') {
+    const apiKey = key === 'search' ? 'search' : key;
+    const normalized = String(value);
+    q.set(apiKey, key === 'status' ? statusCode[normalized] ?? normalized.toUpperCase() : normalized);
   }
-}
-
-function persist() {
-  if (typeof window === "undefined") return;
-  try {
-    window.localStorage.setItem(STORAGE_KEY, JSON.stringify(requests));
-  } catch {
-    // storage full or blocked: changes just won't survive a reload
-  }
-}
-
-function nextId(): string {
-  const max = requests.reduce((m, r) => Math.max(m, Number(r.id.replace("REQ-", "")) || 0), 0);
-  return `REQ-${String(max + 1).padStart(3, "0")}`;
-}
-
-const delay = (ms = 500) => new Promise((r) => setTimeout(r, ms));
-
-// Set to true to test the error messages
-const SIMULATE_FAILURE = false;
-
-async function maybeFail() {
-  await delay();
-  if (SIMULATE_FAILURE) throw new Error("Network error");
-}
-
-function find(id: string): ResourceRequest {
-  hydrate();
-  const r = requests.find((x) => x.id === id);
-  if (!r) throw new Error("Request not found");
-  return r;
-}
-
-function save(updated: ResourceRequest): ResourceRequest {
-  requests = requests.map((r) => (r.id === updated.id ? updated : r));
-  persist();
-  return updated;
-}
-
-// ---------- Reading ----------
-
-export async function getRequests(): Promise<ResourceRequest[]> {
-  await maybeFail();
-  hydrate();
-  return [...requests];
+  const raw = await api<unknown>(`/requests${q.size ? `?${q}` : ''}`);
+  const page = obj(raw); const values = Array.isArray(raw) ? raw : Array.isArray(page.content) ? page.content : Array.isArray(page.items) ? page.items : null;
+  if (!values) throw new Error('The backend returned an unexpected requests response.');
+  return values.map(mapRequest);
 }
 
 export async function getRequest(id: string): Promise<ResourceRequest | null> {
-  await maybeFail();
-  hydrate();
-  return requests.find((r) => r.id === id) ?? null;
+  try {
+    const raw = await api<unknown>(`/requests/${encodeURIComponent(id)}`);
+    const [history] = await Promise.all([getRequestHistory(id)]);
+    return mapRequest({ ...obj(raw), history: Array.isArray(history) ? history : obj(history).content });
+  }
+  catch (e) { if (e instanceof Error && /\(404\)/.test(e.message)) return null; throw e; }
 }
-
-// ---------- Team Lead ----------
-
 export async function createRequest(input: RequestInput): Promise<ResourceRequest> {
-  await maybeFail();
-  hydrate();
-  const created: ResourceRequest = {
-    ...input,
-    id: nextId(),
-    date: new Date().toLocaleDateString("en-CA"),
-    status: "pending",
-    requester: CURRENT_USER,
-    assignedApprover: DEFAULT_APPROVER,
-    comments: [],
-    history: [
-      entry("Submitted", CURRENT_USER),
-      entry("Assigned to approver", "System", DEFAULT_APPROVER),
-    ],
-    createdAt: new Date().toISOString(),
-  };
-  requests = [created, ...requests];
-  persist();
-  return created;
+  const p = input.payload;
+  if (!p) throw new Error('Request payload is missing.');
+  return mapRequest(await api('/requests', { method: 'POST', body: JSON.stringify(p) }));
 }
-
-// Editable while pending, queried or rejected. Saving resubmits it for review.
 export async function updateRequest(id: string, input: RequestInput): Promise<ResourceRequest> {
-  await maybeFail();
-  const existing = find(id);
-  if (!EDITABLE_STATUSES.includes(existing.status)) {
-    throw new Error("This request can no longer be edited");
-  }
-  return save({
-    ...existing,
-    ...input,
-    status: "pending",
-    priority: undefined, // the reviewer assigns it again
-    rejectionReason: undefined,
-    history: [...existing.history, entry("Edited and resubmitted", CURRENT_USER)],
-  });
+  const p = input.payload;
+  if (!p) throw new Error('Request payload is missing.');
+  return mapRequest(await api(`/requests/${encodeURIComponent(id)}`, { method: 'PUT', body: JSON.stringify({ status: 'PENDING', comment: input.description, lineItems: p.lineItems }) }));
 }
-
-// Team Lead replies to a reviewer's query
-export async function respondToQuery(id: string, message: string): Promise<ResourceRequest> {
-  await maybeFail();
-  const existing = find(id);
-  if (existing.status !== "queried") {
-    throw new Error("Can only respond to a queried request");
-  }
-  return save({
-    ...existing,
-    comments: [
-      ...existing.comments,
-      {
-        id: crypto.randomUUID(),
-        author: CURRENT_USER,
-        type: "response",
-        message,
-        createdAt: new Date().toISOString(),
-      },
-    ],
-    history: [...existing.history, entry("Responded to query", CURRENT_USER)],
-  });
-}
-
-export async function cancelRequest(id: string): Promise<ResourceRequest> {
-  await maybeFail();
-  const existing = find(id);
-  if (!CANCELLABLE_STATUSES.includes(existing.status)) {
-    throw new Error("Only pending or queried requests can be cancelled");
-  }
-  return save({
-    ...existing,
-    status: "cancelled",
-    history: [...existing.history, entry("Cancelled", CURRENT_USER)],
-  });
-}
-
-// ---------- Department Manager: approval workflow ----------
-// pending -> under_review -> approved | rejected | queried
-
-export async function startReview(id: string): Promise<ResourceRequest> {
-  await maybeFail();
-  const existing = find(id);
-  if (existing.status !== "pending") {
-    throw new Error("Only pending requests can be reviewed");
-  }
-  return save({
-    ...existing,
-    status: "under_review",
-    history: [...existing.history, entry("Review started", REVIEWER)],
-  });
-}
-
-export async function setPriority(id: string, priority: Priority): Promise<ResourceRequest> {
-  await maybeFail();
-  const existing = find(id);
-  if (existing.status !== "under_review") {
-    throw new Error("Priority can only be set while a request is under review");
-  }
-  return save({
-    ...existing,
-    priority,
-    history: [...existing.history, entry("Priority set", REVIEWER, `Priority: ${priority}`)],
-  });
-}
-
-export async function approveRequest(id: string, note?: string): Promise<ResourceRequest> {
-  await maybeFail();
-  const existing = find(id);
-  if (existing.status !== "under_review") {
-    throw new Error("Start the review before approving");
-  }
-  if (!existing.priority) {
-    throw new Error("Assign a priority before approving");
-  }
-  return save({
-    ...existing,
-    status: "approved",
-    assignment: {
-      team: existing.team,
-      department: existing.department,
-      quantity: existing.quantity,
-      assignedBy: REVIEWER,
-      assignedAt: new Date().toISOString(),
-    },
-    history: [
-      ...existing.history,
-      entry("Approved", REVIEWER, note?.trim() || undefined),
-      entry("Resource assigned", "System", `${existing.quantity} x ${existing.itemDescription} assigned to ${existing.team}`),
-    ],
-  });
-}
-
-// A reason is required when rejecting
-export async function rejectRequest(id: string, reason: string): Promise<ResourceRequest> {
-  await maybeFail();
-  const trimmed = reason.trim();
-  if (trimmed.length < 3) {
-    throw new Error("A reason is required to reject a request");
-  }
-  const existing = find(id);
-  if (existing.status !== "under_review") {
-    throw new Error("Start the review before rejecting");
-  }
-  return save({
-    ...existing,
-    status: "rejected",
-    rejectionReason: trimmed,
-    history: [...existing.history, entry("Rejected", REVIEWER, trimmed)],
-  });
-}
-
-export async function queryRequest(id: string, message: string): Promise<ResourceRequest> {
-  await maybeFail();
-  const trimmed = message.trim();
-  if (trimmed.length < 3) {
-    throw new Error("Please type your question");
-  }
-  const existing = find(id);
-  if (existing.status !== "under_review") {
-    throw new Error("Start the review before sending a query");
-  }
-  return save({
-    ...existing,
-    status: "queried",
-    comments: [
-      ...existing.comments,
-      {
-        id: crypto.randomUUID(),
-        author: REVIEWER,
-        type: "query",
-        message: trimmed,
-        createdAt: new Date().toISOString(),
-      },
-    ],
-    history: [...existing.history, entry("Queried", REVIEWER, trimmed)],
-  });
-}
-
-// ---------- Resource return workflow ----------
-
-// Team Lead returns an approved resource
-export async function returnResource(id: string, input: ReturnInput): Promise<ResourceRequest> {
-  await maybeFail();
-  const existing = find(id);
-  if (existing.status !== "approved") {
-    throw new Error("Only approved requests can be returned");
-  }
-  if (existing.resourceReturn) {
-    throw new Error("A return was already submitted for this request");
-  }
-  const n = input.quantityReturned;
-  if (!Number.isInteger(n) || n < 1 || n > existing.quantity) {
-    throw new Error(`Quantity returned must be between 1 and ${existing.quantity}`);
-  }
-  return save({
-    ...existing,
-    resourceReturn: {
-      quantityReturned: n,
-      condition: input.condition,
-      remarks: input.remarks?.trim() || undefined,
-      returnedBy: CURRENT_USER,
-      returnedAt: new Date().toISOString(),
-    },
-    history: [
-      ...existing.history,
-      entry("Return submitted", CURRENT_USER, `${n} returned, condition: ${input.condition}`),
-    ],
-  });
-}
-
-// Department Manager confirms they received the returned resource
-export async function confirmReturn(id: string): Promise<ResourceRequest> {
-  await maybeFail();
-  const existing = find(id);
-  if (!existing.resourceReturn || existing.resourceReturn.confirmedAt) {
-    throw new Error("There is no return waiting for confirmation");
-  }
-  return save({
-    ...existing,
-    resourceReturn: {
-      ...existing.resourceReturn,
-      confirmedBy: REVIEWER,
-      confirmedAt: new Date().toISOString(),
-    },
-    history: [...existing.history, entry("Return confirmed", REVIEWER)],
-  });
-}
+async function updateStatus(id: string, status: string, extra: R = {}) { return mapRequest(await api(`/requests/${encodeURIComponent(id)}`, { method: 'PUT', body: JSON.stringify({ status, ...extra }) })); }
+export async function cancelRequest(id: string) { return updateStatus(id, 'CANCELLED'); }
+export async function respondToQuery(id: string, message: string) { return updateStatus(id, 'PENDING', { comment: message }); }
+export async function startReview(_id: string): Promise<ResourceRequest> { void _id; throw new Error('The documented request update contract does not allow a review-start status.'); }
+export async function setPriority(_id: string, _priority: Priority): Promise<ResourceRequest> { void _id; void _priority; throw new Error('Priority is not part of the documented request update contract.'); }
+export async function approveRequest(id: string, note?: string) { return updateStatus(id, 'APPROVED', { commentApproval: note }); }
+export async function rejectRequest(id: string, reason: string) { return updateStatus(id, 'REJECTED', { commentApproval: reason }); }
+export async function queryRequest(id: string, message: string) { return updateStatus(id, 'QUERIED', { commentApproval: message }); }
+export async function returnResource(_id: string, _input: ReturnInput): Promise<ResourceRequest> { void _id; void _input; throw new Error('Request return submission is not included in the documented request API.'); }
+export async function confirmReturn(_id: string): Promise<ResourceRequest> { void _id; throw new Error('Return confirmation is not included in the documented request API.'); }
+export async function getRequestHistory(id: string) { return api(`/requests/${encodeURIComponent(id)}/history`); }

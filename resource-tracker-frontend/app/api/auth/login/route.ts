@@ -1,27 +1,41 @@
 import { NextRequest, NextResponse } from 'next/server';
+import {
+  applyAuthCookies,
+  backendApiUrl,
+  parseTokenPair,
+} from '../../../../lib/server-api';
 
-const API_URL = process.env.NEXT_PUBLIC_API_URL;
-
-const roleMap: Record<string, string> = {
+const roleMap = {
   ADMIN: 'admin',
   TEAM_LEAD: 'team_lead',
   DEPARTMENT_MANAGER: 'department_manager',
   MANAGING_DIRECTOR: 'managing_director',
-
   admin: 'admin',
   team_lead: 'team_lead',
   department_manager: 'department_manager',
   managing_director: 'managing_director',
-};
+} as const;
 
-export async function POST(request: NextRequest) {
-  if (!API_URL) {
-    return NextResponse.json(
-      { message: 'Backend URL is not configured.' },
-      { status: 503 }
-    );
+function backendError(value: unknown, fallback: string): Record<string, unknown> {
+  if (typeof value !== 'object' || value === null) {
+    return { message: fallback };
   }
 
+  const body = value as Record<string, unknown>;
+  const error: Record<string, unknown> = {
+    message: typeof body.message === 'string' ? body.message : fallback,
+  };
+
+  // Preserve the backend's validation guidance and correlation details so a
+  // backend 404 (or other failure) can be traced instead of becoming opaque.
+  for (const field of ['details', 'code', 'correlationId', 'path']) {
+    if (body[field] !== undefined) error[field] = body[field];
+  }
+
+  return error;
+}
+
+export async function POST(request: NextRequest) {
   try {
     const body = await request.json();
     const { username, password } = body;
@@ -39,7 +53,7 @@ export async function POST(request: NextRequest) {
     }
 
     // Step 1: Authenticate with the backend.
-    const loginResponse = await fetch(`${API_URL}/api/v1/auth/login`, {
+    const loginResponse = await fetch(backendApiUrl('auth/login'), {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
@@ -49,16 +63,18 @@ export async function POST(request: NextRequest) {
       cache: 'no-store',
     });
 
-    const tokens = await loginResponse.json().catch(() => null);
+    const loginData: unknown = await loginResponse.json().catch(() => null);
 
     if (!loginResponse.ok) {
       return NextResponse.json(
-        { message: tokens?.message || 'Login failed.' },
+        backendError(loginData, `Login failed (${loginResponse.status}).`),
         { status: loginResponse.status }
       );
     }
 
-    if (!tokens?.accessToken || !tokens?.refreshToken) {
+    const tokens = parseTokenPair(loginData);
+
+    if (!tokens) {
       return NextResponse.json(
         { message: 'The backend did not return the required tokens.' },
         { status: 502 }
@@ -66,7 +82,7 @@ export async function POST(request: NextRequest) {
     }
 
     // Step 2: Retrieve the profile using the access token.
-    const profileResponse = await fetch(`${API_URL}/api/v1/auth/me`, {
+    const profileResponse = await fetch(backendApiUrl('auth/me'), {
       headers: {
         Authorization: `Bearer ${tokens.accessToken}`,
         Accept: 'application/json',
@@ -78,12 +94,14 @@ export async function POST(request: NextRequest) {
 
     if (!profileResponse.ok) {
       return NextResponse.json(
-        { message: profile?.message || 'Could not retrieve your profile.' },
+        backendError(profile, `Could not retrieve your profile (${profileResponse.status}).`),
         { status: profileResponse.status }
       );
     }
 
-    const role = roleMap[profile?.role];
+    const role = typeof profile?.role === 'string'
+      ? roleMap[profile.role as keyof typeof roleMap]
+      : undefined;
     const name = profile?.fullName;
 
     if (
@@ -108,21 +126,7 @@ export async function POST(request: NextRequest) {
       },
     });
 
-    response.cookies.set('accessToken', tokens.accessToken, {
-      httpOnly: true,
-      secure: process.env.NODE_ENV === 'production',
-      sameSite: 'lax',
-      path: '/',
-      maxAge: Number(tokens.accessTokenExpiresIn) || 900,
-    });
-
-    response.cookies.set('refreshToken', tokens.refreshToken, {
-      httpOnly: true,
-      secure: process.env.NODE_ENV === 'production',
-      sameSite: 'lax',
-      path: '/',
-      maxAge: Number(tokens.refreshTokenExpiresIn) || 604800,
-    });
+    applyAuthCookies(response, tokens);
 
     return response;
   } catch {

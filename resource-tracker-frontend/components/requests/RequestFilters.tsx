@@ -19,6 +19,7 @@ const STATUS_OPTIONS = [
   { value: "approved", label: "Approved" },
   { value: "rejected", label: "Rejected" },
   { value: "queried", label: "Queried" },
+  { value: "waitlisted", label: "Waitlisted" },
   { value: "cancelled", label: "Cancelled" },
 ];
 

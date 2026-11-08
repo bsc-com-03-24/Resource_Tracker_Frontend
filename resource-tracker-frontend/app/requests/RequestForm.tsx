@@ -1,12 +1,13 @@
 "use client";
 
 import { ChangeEvent, FormEvent, ReactNode, useEffect, useState } from "react";
-import { getTeams } from "@/lib/api";
-import { fetchResources } from "@/lib/inventory/api";
+import { getTeams as fetchTeams } from "@/lib/teamsApi";
+import { fetchResourceRecord, fetchResources } from "@/lib/inventory/api";
 import type { Resource } from "@/lib/inventory/types";
-import { getProjects, getVendors, type ProjectOption, type VendorOption } from "@/lib/requestReference";
-import type { Team } from "@/lib/types";
+import { getVendors, projectsForTeams, type ProjectOption, type VendorOption } from "@/lib/requestReference";
 import type { SessionUser } from "@/lib/useCurrentUser";
+import { parseRequestedDurationDays } from "@/lib/requestDuration";
+import { requestFormValidation, requestValidationSummary } from "@/lib/requestFormValidation";
 import {
   FULFILMENT_PREFERENCES,
   JUSTIFICATIONS,
@@ -27,6 +28,7 @@ type FormState = {
   manufacturer: string;
   vendorId: string;
   quantity: string;
+  requestedDurationDays: string;
   requiredDate: string;
   projectId: string;
   teamId: string;
@@ -42,9 +44,10 @@ type FormState = {
 type FieldName = keyof FormState | "department";
 type Errors = Partial<Record<FieldName, string>>;
 type AnyChange = ChangeEvent<HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement>;
-type Refs = { resources: Resource[]; projects: ProjectOption[]; vendors: VendorOption[]; teams: Team[] };
+type Refs = { resources: Resource[]; projects: ProjectOption[]; allProjects: ProjectOption[]; vendors: VendorOption[]; teams: Array<{ id: number; name: string }> };
 
 const MAX_QUANTITY_CHOICES = 100;
+const sourceFor = (type: string): ResourceSource | "" => type === "INTERNAL" ? "internal" : type === "EXTERNAL" ? "external" : "";
 
 function today(): string {
   return new Date().toLocaleDateString("en-CA"); // local date as YYYY-MM-DD
@@ -60,60 +63,8 @@ function numericId(value: string, label: string): number {
 }
 
 // When editing, the original resource may not be in the list this user can see
-function withFallback(list: Resource[], initial?: Partial<RequestInput>): Resource[] {
-  if (!initial?.resourceId || list.some((r) => r.id === initial.resourceId)) return list;
-  return [
-    ...list,
-    {
-      id: initial.resourceId,
-      name: initial.itemDescription ?? initial.resourceId,
-      category: "",
-      manufacturer: initial.manufacturer ?? "",
-      batchNumber: "",
-      total: initial.quantity ?? 0,
-      available: initial.quantity ?? 0,
-      reorderLevel: 0,
-      department: initial.department ?? "",
-      updatedAt: "",
-    },
-  ];
-}
-
-function validate(v: FormState, department: string, resources: Resource[], initialDate?: string): Errors {
-  const e: Errors = {};
-  const res = resources.find((r) => r.id === v.resourceId);
-  if (!v.resourceName.trim()) e.resourceName = "Enter a resource.";
-  if (!v.resourceSource) e.resourceName = "Enter a resource.";
-  if (!v.manufacturer.trim()) e.manufacturer = "Enter a manufacturer.";
-  if (!v.projectId.trim()) e.projectId = "Enter a project ID.";
-  if (!v.teamId.trim()) e.teamId = "Enter a team ID.";
-  if (v.resourceSource === "external") {
-    const unitPrice = Number(v.unitPrice);
-    if (!v.unitPrice || !Number.isFinite(unitPrice) || unitPrice < 0) e.unitPrice = "Enter a valid unit price.";
-    if (!v.category.trim()) e.category = "Enter a category.";
-    if (!v.unitOfMeasure.trim()) e.unitOfMeasure = "Enter a unit of measure.";
-  }
-  if (!v.justification) e.justification = "Choose a justification.";
-  if (v.resourceSource === "internal" && !v.fulfilmentPreference) e.fulfilmentPreference = "Choose a fulfilment preference.";
-  if (v.description.trim().length < 3) e.description = "Describe what you need and why.";
-
-  const q = Number(v.quantity);
-  if (!v.quantity) {
-    e.quantity = v.resourceName.trim() ? "Choose a quantity." : "Choose a resource first.";
-  } else if (res && (!Number.isInteger(q) || q < 1 || q > res.available)) {
-    e.quantity = `Only ${res.available} available.`;
-  } else if (!res && (!Number.isInteger(q) || q < 1)) {
-    e.quantity = "Enter a whole number greater than zero.";
-  }
-
-  if (!v.requiredDate) e.requiredDate = "Choose the date you need it by.";
-  else if (v.requiredDate < today() && v.requiredDate !== initialDate) {
-    e.requiredDate = "Choose today or a later date.";
-  }
-
-  if (!department.trim()) e.department = "Your department is missing. Contact an administrator.";
-  return e;
-}
+const validate = (v: FormState, department: string, resources: Resource[], initialDate?: string, teams: Refs["teams"] = [], projects: ProjectOption[] = []) =>
+  requestFormValidation(v, department, resources, initialDate, teams, projects);
 
 function Field({
   label,
@@ -168,6 +119,7 @@ export default function RequestForm({
   onCancel,
 }: Props) {
   const department = initial?.department ?? user.department ?? "";
+  const initialResourceId = initial?.resourceId;
 
   const [refs, setRefs] = useState<Refs | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
@@ -179,9 +131,12 @@ export default function RequestForm({
     manufacturer: initial?.manufacturer ?? "",
     vendorId: initial?.vendorId ?? "",
     quantity: initial?.quantity ? String(initial.quantity) : "",
+    requestedDurationDays: initial?.payload?.lineItems[0]?.requestedDurationDays != null
+      ? String(initial.payload.lineItems[0].requestedDurationDays)
+      : "",
     requiredDate: initial?.requiredDate ?? "",
     projectId: initial?.projectId ?? "",
-    teamId: initial?.teamId ?? "",
+    teamId: initial?.teamId ?? String(user.teamIds?.[0] ?? ""),
     justification: initial?.justification ?? "",
     fulfilmentPreference: initial?.fulfilmentPreference ?? "",
     description: initial?.description ?? "",
@@ -197,22 +152,53 @@ export default function RequestForm({
   // The dropdown contents come from the system's data (Inventory, Teams, Projects, Vendors)
   useEffect(() => {
     let cancelled = false;
-    Promise.all([
+    Promise.allSettled([
       fetchResources({ q: "", category: "", department: "", lowStock: false, page: 1, pageSize: 100 }, user),
-      getProjects(department || undefined),
-      getVendors(),
-      getTeams(),
+      fetchTeams({ page: 0, size: 100 }),
     ])
-      .then(([list, projects, vendors, teams]) => {
-        if (!cancelled) setRefs({ resources: list.items, projects, vendors, teams });
+      .then(async ([resourcesResult, teamsResult]) => {
+        if (cancelled) return;
+        const failures = [resourcesResult, teamsResult].flatMap((result) => result.status === "rejected" ? [result.reason] : []);
+        if (failures.length) throw new Error(failures.map(error => error instanceof Error ? error.message : String(error)).join("; "));
+        if (resourcesResult.status !== "fulfilled" || teamsResult.status !== "fulfilled") return;
+        const list = resourcesResult.value;
+        const teamPage = teamsResult.value;
+        const profileTeamIds = new Set(user.teamIds ?? []);
+        const userTeams = teamPage.content
+          .filter(team => profileTeamIds.has(team.id))
+          .map(team => ({ id: team.id, name: team.name }));
+        const teams = userTeams;
+        const preferredTeamId = user.teamIds?.[0] ?? user.teams?.find(team => typeof team.id === "number")?.id;
+        const teamId = teams.some(team => team.id === preferredTeamId) ? preferredTeamId : teams[0]?.id;
+        const memberTeams = teamPage.content.filter(team => teams.some(member => member.id === team.id));
+        const allProjects = projectsForTeams(memberTeams, department || undefined);
+        const projects = allProjects.filter(project => teamId === undefined || project.teamId === teamId);
+        const vendors = await getVendors();
+        let resources = list.items;
+        if (initialResourceId) {
+          const latest = await fetchResourceRecord(initialResourceId);
+          resources = [...list.items.filter(resource => resource.id !== latest.id), latest];
+          setValues(current => ({
+            ...current,
+            resourceName: latest.name,
+            resourceId: latest.id,
+            resourceSource: sourceFor(latest.type),
+            manufacturer: latest.manufacturer,
+          }));
+        }
+        if (!cancelled) setRefs({ resources, projects, allProjects, vendors, teams });
       })
-      .catch(() => {
-        if (!cancelled) setLoadError("Could not load the choices for this form. Please try again.");
+      .catch((error: unknown) => {
+        if (!cancelled) {
+          const detail = error instanceof Error ? error.message : String(error);
+          if (process.env.NODE_ENV === "development") console.error("Request form choices failed:", detail);
+          setLoadError(process.env.NODE_ENV === "development" ? `Could not load form choices: ${detail}` : "Could not load the choices for this form. Please try again.");
+        }
       });
     return () => {
       cancelled = true;
     };
-  }, [user, department, reloadKey]);
+  }, [user, department, reloadKey, initialResourceId]);
 
   if (loadError) {
     return (
@@ -234,9 +220,10 @@ export default function RequestForm({
 
   if (!refs) return <p className="text-sm text-gray-500">Loading form...</p>;
 
-  const resources = withFallback(refs.resources, initial);
+  const resources = refs.resources;
   const selected = resources.find((r) => r.id === values.resourceId);
-  const maxQuantity = selected ? Math.min(selected.available, MAX_QUANTITY_CHOICES) : 0;
+  const displaySource = selected ? sourceFor(selected.type) : values.resourceSource;
+  const maxQuantity = selected?.type === "INTERNAL" ? Math.min(selected.available, MAX_QUANTITY_CHOICES) : 0;
   const suggestions = values.resourceName.trim()
     ? resources
       .filter((resource) =>
@@ -248,21 +235,29 @@ export default function RequestForm({
   function change(name: keyof FormState, value: string) {
     setValues((prev) => ({ ...prev, [name]: value }));
     setErrors((prev) => ({ ...prev, [name]: undefined }));
+    if (name === "teamId") {
+      setValues(prev => ({ ...prev, projectId: "" }));
+      setRefs(prev => prev ? { ...prev, projects: prev.allProjects.filter(project => project.teamId === Number(value)) } : prev);
+    }
   }
 
   function changeResourceName(name: string) {
-    const match = resources.find(
-      (resource) => resource.name.toLocaleLowerCase() === name.trim().toLocaleLowerCase() || resource.id.toLocaleLowerCase() === name.trim().toLocaleLowerCase()
-    );
+    // Names can collide across INTERNAL and EXTERNAL catalogue entries. Only an exact ID
+    // may auto-select; name matches must be chosen from the backend search results.
+    const match = resources.find(resource => resource.id.toLocaleLowerCase() === name.trim().toLocaleLowerCase());
     setValues((prev) => ({
       ...prev,
       resourceName: name,
       resourceId: match?.id ?? "",
-      resourceSource: name.trim() ? (match ? "internal" : "external") : "",
+      resourceSource: match ? sourceFor(match.type) : "",
       manufacturer: match?.manufacturer ?? "",
       quantity: "",
+      requestedDurationDays: "",
     }));
-    setErrors((prev) => ({ ...prev, resourceName: undefined, manufacturer: undefined, quantity: undefined }));
+    setErrors((prev) => ({ ...prev, resourceName: undefined, manufacturer: undefined, quantity: undefined, requestedDurationDays: undefined }));
+    if (name.trim()) fetchResources({ q: name.trim(), category: "", department: "", lowStock: false, page: 1, pageSize: 100 }, user)
+      .then(list => setRefs(prev => prev ? { ...prev, resources: Array.from(new Map([...prev.resources, ...list.items].map(r => [r.id, r])).values()) } : prev))
+      .catch(() => setLoadError("Could not search the resource catalogue. Please try again."));
   }
 
   function pickResource(resource: Resource) {
@@ -270,18 +265,19 @@ export default function RequestForm({
       ...prev,
       resourceName: resource.name,
       resourceId: resource.id,
-      resourceSource: "internal",
+      resourceSource: sourceFor(resource.type),
       manufacturer: resource.manufacturer,
       quantity: "",
+      requestedDurationDays: "",
     }));
-    setErrors((prev) => ({ ...prev, resourceName: undefined, manufacturer: undefined, quantity: undefined }));
+    setErrors((prev) => ({ ...prev, resourceName: undefined, manufacturer: undefined, quantity: undefined, requestedDurationDays: undefined }));
   }
 
   // Inline validation: check a field when the user leaves it
   function blur(name: FieldName) {
     setErrors((prev) => ({
       ...prev,
-      [name]: validate(values, department, resources, initial?.requiredDate)[name],
+      [name]: validate(values, department, resources, initial?.requiredDate, refs!.teams, refs!.projects)[name],
     }));
   }
 
@@ -301,12 +297,16 @@ export default function RequestForm({
     e.preventDefault();
     setFormError(null);
 
-    const found = validate(values, department, resources, initial?.requiredDate);
+    const found = validate(values, department, resources, initial?.requiredDate, refs!.teams, refs!.projects);
     setErrors(found);
-    if (Object.keys(found).length > 0) return;
+    const summary = requestValidationSummary(found);
+    if (summary) {
+      setFormError(summary);
+      return;
+    }
 
     const res = resources.find((r) => r.id === values.resourceId);
-    if ((values.resourceSource === "internal" && !res) || !values.resourceSource) {
+    if (!res || !sourceFor(res.type)) {
       setFormError("One of your choices is no longer available. Please check the form and try again.");
       return;
     }
@@ -317,35 +317,14 @@ export default function RequestForm({
       const projectId = numericId(values.projectId, "Project ID");
       const vendorId = values.vendorId.trim() ? numericId(values.vendorId, "Vendor ID") : null;
 
-      payload = values.resourceSource === "internal"
-        ? {
-          teamId,
-          projectId,
-          vendorId,
-          justification: values.justification,
-          requiredDate: values.requiredDate,
-          lineItems: [{ resourceId: numericId(res!.id, "Resource ID"), quantity: Number(values.quantity) }],
-        }
-        : {
-          teamId,
-          projectId,
-          vendorId,
-          justification: values.justification,
-          requiredDate: values.requiredDate,
-          lineItems: [
-            {
-              resourceId: null,
-              description: values.resourceName.trim(),
-              manufacturer: values.manufacturer.trim(),
-              unitPrice: Number(values.unitPrice),
-              quantity: Number(values.quantity),
-              category: values.category.trim(),
-              batchNumber: values.batchNumber.trim() || null,
-              unitOfMeasure: values.unitOfMeasure.trim(),
-              fulfillmentPreference: "EXTERNAL",
-            },
-          ],
-        };
+      payload = {
+        teamId, projectId, vendorId, justification: values.justification, requiredDate: values.requiredDate,
+        lineItems: [{
+          resourceId: numericId(res!.id, "Resource ID"),
+          quantity: Number(values.quantity),
+          ...(res.type === "INTERNAL" ? { requestedDurationDays: parseRequestedDurationDays(values.requestedDurationDays)! } : {}),
+        }],
+      };
     } catch (error) {
       setFormError(error instanceof Error ? error.message : "Enter valid numeric IDs.");
       return;
@@ -357,7 +336,7 @@ export default function RequestForm({
       justification: values.justification as Justification,
       quantity: Number(values.quantity),
       resourceId: res?.id ?? "",
-      resourceSource: values.resourceSource as ResourceSource,
+      resourceSource: sourceFor(res.type) as ResourceSource,
       payload,
       manufacturer: values.manufacturer.trim(),
       vendorId: values.vendorId.trim(),
@@ -378,8 +357,8 @@ export default function RequestForm({
     setBusy(true);
     try {
       await onSubmit(input);
-    } catch {
-      setFormError("Something went wrong. Your request was not saved. Please try again.");
+    } catch (error) {
+      setFormError(error instanceof Error ? error.message : "Your request could not be saved. Please try again.");
     } finally {
       setBusy(false);
     }
@@ -393,7 +372,7 @@ export default function RequestForm({
             label="Name"
             htmlFor="resourceName"
             error={errors.resourceName}
-            hint={selected ? `${selected.available} available in stock` : "Type an inventory resource or an external resource."}
+            hint={selected ? (selected.type === "INTERNAL" ? `${selected.available} available in stock` : "External catalogue resource") : "Search the resource catalogue."}
           >
             <div className="relative">
               <input
@@ -417,8 +396,8 @@ export default function RequestForm({
                         onClick={() => pickResource(resource)}
                         className="flex w-full items-center justify-between px-4 py-2 text-left text-sm hover:bg-teal-50"
                       >
-                        <span>{resource.name}</span>
-                        <span className="ml-4 text-xs text-stone-500">{resource.available} available</span>
+                        <span>{resource.name} <span className="text-xs text-stone-500">({resource.type} · ID {resource.id})</span></span>
+                        <span className="ml-4 text-xs text-stone-500">{resource.type === "INTERNAL" ? `${resource.available} available` : "External catalogue"}</span>
                       </button>
                     </li>
                   ))}
@@ -427,18 +406,18 @@ export default function RequestForm({
             </div>
           </Field>
 
-          <Field label="Resource type" htmlFor="resourceSource" hint="Internal means it matches Inventory; otherwise it is external.">
+          <Field label="Resource type" htmlFor="resourceSource" hint="Type is supplied by the backend catalogue.">
             <input
               id="resourceSource"
               type="text"
               readOnly
-              value={values.resourceSource ? values.resourceSource[0].toUpperCase() + values.resourceSource.slice(1) : ""}
+              value={displaySource ? displaySource[0].toUpperCase() + displaySource.slice(1) : ""}
               placeholder="Enter a resource first"
               className={readOnlyClass}
             />
           </Field>
 
-          <Field label="Resource ID" htmlFor="resourceIdDisplay" hint="Filled for internal inventory resources.">
+          <Field label="Resource ID" htmlFor="resourceIdDisplay" hint="Filled from the selected catalogue resource.">
             <input id="resourceIdDisplay" type="text" readOnly value={values.resourceId} className={readOnlyClass} />
           </Field>
 
@@ -449,18 +428,11 @@ export default function RequestForm({
             </select>
           </Field>
 
-          <Field label="Vendor" htmlFor="vendorId" error={errors.vendorId}>
-            <select {...fieldProps("vendorId")}>
-              <option value="" disabled hidden>Select a vendor</option>
-              {refs.vendors.map((v) => (
-                <option key={v.id} value={v.id}>
-                  {v.name}
-                </option>
-              ))}
-            </select>
+          <Field label="Vendor ID" htmlFor="vendorId" error={errors.vendorId} hint="Vendor catalogue is unavailable. This is sent as null unless editing an existing request.">
+            <input id="vendorId" name="vendorId" type="text" readOnly value={values.vendorId} className={readOnlyClass} />
           </Field>
 
-          {values.resourceSource === "external" && (
+          {displaySource === "external" && (
             <>
               <Field label="Unit price" htmlFor="unitPrice" error={errors.unitPrice}>
                 <input type="number" min="0" step="0.01" placeholder="e.g. 850000" {...fieldProps("unitPrice")} />
@@ -484,9 +456,9 @@ export default function RequestForm({
             label="Quantity"
             htmlFor="quantity"
             error={errors.quantity}
-            hint={selected ? `Up to ${maxQuantity}, the amount in stock.` : "Enter the quantity needed."}
+            hint={selected?.type === "INTERNAL" ? `Up to ${maxQuantity}, the amount in stock.` : "Enter the quantity needed."}
           >
-            {selected ? (
+            {selected?.type === "INTERNAL" ? (
               <select {...fieldProps("quantity")}>
                 <option value="">Select a quantity</option>
                 {Array.from({ length: maxQuantity }, (_, i) => i + 1).map((n) => (
@@ -500,16 +472,22 @@ export default function RequestForm({
             )}
           </Field>
 
+          {selected?.type === "INTERNAL" && (
+            <Field label="Requested Duration (Days)" htmlFor="requestedDurationDays" error={errors.requestedDurationDays}>
+              <input type="number" min="1" step="1" inputMode="numeric" placeholder="e.g. 5" {...fieldProps("requestedDurationDays")} />
+            </Field>
+          )}
+
           <Field label="Required Date" htmlFor="requiredDate" error={errors.requiredDate}>
             <input type="date" min={today()} {...fieldProps("requiredDate")} />
           </Field>
 
           <Field label="Project ID" htmlFor="projectId" error={errors.projectId}>
-            <input type="number" min="1" placeholder="e.g. 12" {...fieldProps("projectId")} />
+            <select {...fieldProps("projectId")}><option value="">{refs.projects.length ? "Select a project" : "No projects available for your team"}</option>{refs.projects.map(p => <option key={p.id} value={p.id}>{p.name}</option>)}</select>
           </Field>
 
           <Field label="Team ID" htmlFor="teamId" error={errors.teamId}>
-            <input type="number" min="1" placeholder="e.g. 3" {...fieldProps("teamId")} />
+            <select {...fieldProps("teamId")} disabled={refs.teams.length <= 1}><option value="">{refs.teams.length ? "Select a team" : "No team membership found"}</option>{refs.teams.map(t => <option key={t.id} value={t.id}>{t.name}</option>)}</select>
           </Field>
 
           <Field label="Justification" htmlFor="justification" error={errors.justification}>
@@ -523,7 +501,7 @@ export default function RequestForm({
             </select>
           </Field>
 
-          {values.resourceSource !== "external" && (
+          {displaySource !== "external" && (
             <Field label="Fulfilment Preference" htmlFor="fulfilmentPreference" error={errors.fulfilmentPreference}>
               <select {...fieldProps("fulfilmentPreference")}>
                 <option value="">Select a preference</option>
@@ -568,9 +546,10 @@ export default function RequestForm({
         <button
           type="submit"
           disabled={busy}
+          aria-busy={busy}
           className="rounded-lg bg-teal-950 px-5 py-2.5 text-sm font-semibold text-white hover:bg-teal-900 disabled:opacity-60"
         >
-          {busy ? "Please wait..." : submitLabel}
+          {busy ? "Submitting request..." : submitLabel}
         </button>
       </div>
     </form>
