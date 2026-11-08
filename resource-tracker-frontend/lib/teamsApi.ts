@@ -31,12 +31,19 @@ function parseMember(v: unknown): TeamMember {
   return { id: v.id, username: v.username, email: v.email, fullName: typeof v.fullName === 'string' ? v.fullName : v.username, role: v.role, active: v.active === true, teamIds: Array.isArray(v.teamIds) ? v.teamIds.filter((id): id is number => typeof id === 'number') : [] };
 }
 async function request(path: string, init?: RequestInit): Promise<unknown> {
-  const response = await fetch(`/api/v1${path}`, { ...init, credentials: 'same-origin', cache: 'no-store', headers: { ...(init?.body ? { 'Content-Type': 'application/json' } : {}), ...init?.headers } });
+  const endpoint = `/api/v1${path}`;
+  let response: Response;
+  try {
+    response = await fetch(endpoint, { ...init, credentials: 'same-origin', cache: 'no-store', headers: { ...(init?.body ? { 'Content-Type': 'application/json' } : {}), ...init?.headers } });
+  } catch (error) {
+    throw new Error(`${endpoint}: network error${error instanceof Error ? ` (${error.message})` : ''}`);
+  }
   const text = await response.text(); let body: unknown;
   try { body = text ? JSON.parse(text) : undefined; } catch { body = undefined; }
   if (!response.ok) {
     const fallback: Record<number, string> = { 400: 'The team or membership request is invalid.', 401: 'Authentication is required. Sign in again.', 403: 'Your account is not permitted to perform this team action.', 404: 'The team or user was not found.', 409: 'This team action conflicts with the current team or membership.' };
-    throw new TeamApiError(isRecord(body) && typeof body.message === 'string' ? body.message : isRecord(body) && typeof body.error === 'string' ? body.error : fallback[response.status] ?? `Team request failed (${response.status}).`, response.status);
+    const message = isRecord(body) && typeof body.message === 'string' ? body.message : isRecord(body) && typeof body.error === 'string' ? body.error : fallback[response.status] ?? 'Request failed.';
+    throw new TeamApiError(`${endpoint} returned ${response.status}: ${message}`, response.status);
   }
   return body;
 }
@@ -51,9 +58,15 @@ function parsePage<T>(v: unknown, parse: (item: unknown) => T): Paged<T> {
   if (!isRecord(v) || !Array.isArray(v.content) || typeof v.page !== 'number' || typeof v.size !== 'number' || typeof v.totalElements !== 'number' || typeof v.totalPages !== 'number') throw new Error('The API returned an invalid paginated response.');
   return { content: v.content.map(parse), page: v.page, size: v.size, totalElements: v.totalElements, totalPages: v.totalPages };
 }
+function parseTeamsPage(v: unknown): TeamPage {
+  if (!isRecord(v) || !Array.isArray(v.content) || typeof v.number !== 'number' || typeof v.size !== 'number' || typeof v.totalElements !== 'number' || typeof v.totalPages !== 'number') throw new Error('The API returned an invalid paginated response.');
+  return { content: v.content.map(parseTeam), page: v.number, size: v.size, totalElements: v.totalElements, totalPages: v.totalPages };
+}
 export async function getTeams(filters: TeamFilters = {}): Promise<TeamPage> {
   const query = pageQuery(filters as Record<string, unknown>, { sort: filters.sort ?? 'name', direction: filters.direction ?? 'asc' });
-  return parsePage(await request(`/teams?${query}`), parseTeam);
+  const endpoint = `/api/v1/teams?${query}`;
+  try { return parseTeamsPage(await request(`/teams?${query}`)); }
+  catch (error) { if (error instanceof Error && !error.message.startsWith(endpoint)) throw new Error(`${endpoint}: ${error.message}`); throw error; }
 }
 export async function getTeam(id: number): Promise<TeamRecord> { return parseTeam(await request(`/teams/${id}`)); }
 export async function createTeam(input: { name: string; departmentId: number; managerId: number; projectIds: number[] }): Promise<TeamRecord> {

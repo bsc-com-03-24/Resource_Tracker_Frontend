@@ -3,6 +3,7 @@
 import { useEffect, useState } from 'react';
 import { usePathname, useRouter } from 'next/navigation';
 import { isRole, type User } from './auth';
+import { normalizeTeamIds } from './teamMembership';
 
 // The logged-in user, as reported by the backend. `department` is needed for
 // Team Lead and Department Manager, whose view is limited to their department.
@@ -87,9 +88,7 @@ async function getCurrentUser(): Promise<SessionUser | null> {
         : 'teamNames' in value && Array.isArray(value.teamNames)
           ? value.teamNames.flatMap((team): Array<{ name?: string }> => typeof team === 'string' ? [{ name: team }] : [])
           : undefined,
-      teamIds: 'teamIds' in value && Array.isArray(value.teamIds)
-        ? value.teamIds.filter((id): id is number => typeof id === 'number')
-        : undefined,
+      teamIds: normalizeTeamIds(profileRecord.teamIds, profileRecord.teams),
       active: 'active' in value && typeof value.active === 'boolean' ? value.active : undefined,
     };
   } catch {

@@ -36,7 +36,13 @@ export async function GET() {
       );
     }
 
-    const profile = await backendResponse.json();
+    const response = await backendResponse.json();
+    const profile = response && typeof response === 'object' && 'user' in response
+      ? response.user
+      : response;
+    if (!profile || typeof profile !== 'object') {
+      return NextResponse.json({ message: 'Invalid user profile returned.' }, { status: 502 });
+    }
     const role = typeof profile.role === 'string'
       ? roleMap[profile.role as keyof typeof roleMap]
       : undefined;
@@ -51,7 +57,7 @@ export async function GET() {
     return NextResponse.json({
       user: {
         id: profile.id,
-        name: profile.fullName,
+        name: typeof profile.name === 'string' ? profile.name : profile.fullName,
         username: profile.username,
         email: profile.email,
         position: typeof profile.position === 'string' ? profile.position : typeof profile.jobTitle === 'string' ? profile.jobTitle : undefined,
