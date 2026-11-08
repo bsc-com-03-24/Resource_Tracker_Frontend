@@ -78,6 +78,7 @@ export default function AppShell({ children }: { children: ReactNode }) {
   const pathname = usePathname();
   const { user } = useCurrentUser();
   const [open, setOpen] = useState(false);
+  const roleLabel = user ? ROLE_LABELS[user.role] : '';
 
   const items = navItems(
     user ? dashboardFor(user.role) : '/',
