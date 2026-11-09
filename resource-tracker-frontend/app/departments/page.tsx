@@ -5,7 +5,7 @@ import { useCurrentUser } from '@/lib/useCurrentUser';
 import { createDepartment, getDepartment, getDepartments, type DepartmentRecord, type DepartmentFilters } from '@/lib/departmentsApi';
 
 export default function DepartmentsPage() {
-  const { user, l oading: authLoading } = useCurrentUser();
+  const { user, loading: authLoading } = useCurrentUser();
   const [items, setItems] = useState<DepartmentRecord[]>([]);
   const [filters, setFilters] = useState<DepartmentFilters>({ page: 0, size: 20, sort: 'name', direction: 'asc' });
   const [search, setSearch] = useState('');
