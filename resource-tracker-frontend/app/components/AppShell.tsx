@@ -37,28 +37,45 @@ type NavItem = { label: string; href: string; icon: IconName };
 // Pages that do not exist yet simply show the "Page not available" screen
 // (app/not-found.tsx). When a teammate builds one at that route, the link works.
 
-function navItems(dashboardHref: string): NavItem[] {
+function navItems(dashboardHref: string, requestsHref: string): NavItem[] {
   return [
+    { label: 'Profile', href: '/profile', icon: 'user' },
     { label: 'Dashboard', href: dashboardHref, icon: 'home' },
-    { label: 'Requests', href: '/requests', icon: 'list' },
+    { label: 'Requests', href: requestsHref, icon: 'list' },
     { label: 'Inventory', href: '/inventory', icon: 'box' },
     { label: 'Notifications', href: '/Notifications', icon: 'bell' },
-    { label: 'Audit Trail', href: '/app/audit-trail', icon: 'shield' },
+    { label: 'Audit Trail', href: '/audit-trail', icon: 'shield' },
+    { label: 'Settings', href: '/settings', icon: 'sliders' },
   ];
 }
 
-
-
 const initials = (name: string) =>
-  name.split(' ').filter(Boolean).slice(0, 2).map((w) => w[0]?.toUpperCase()).join('');
+  name
+    .split(' ')
+    .filter(Boolean)
+    .slice(0, 2)
+    .map((w) => w[0]?.toUpperCase())
+    .join('');
 
 export default function AppShell({ children }: { children: ReactNode }) {
   const router = useRouter();
   const pathname = usePathname();
   const { user } = useCurrentUser();
   const [open, setOpen] = useState(false);
+  const roleLabel = user ? ROLE_LABELS[user.role] ?? user.role : '';
 
-  const items = navItems(user ? dashboardFor(user.role) : '/');
+const requestsHref = user
+  ? {
+      team_lead: '/team-lead/requests',
+      department_manager: '/department-manager/requests',
+      managing_director: '/managing-director/requests',
+      admin: '/admin/requests',
+    }[user.role]
+  : '/login';
+
+const items = navItems( user ? dashboardFor(user.role) : '/',requestsHref,);
+if (user && !items.some((item) => item.href === '/teams')) items.push({ label: 'Teams', href: '/teams', icon: 'list' });
+if (user?.role === 'admin' && !items.some((item) => item.href === '/departments')) items.push({ label: 'Departments', href: '/departments', icon: 'list' });
 
   async function logout() {
     try {

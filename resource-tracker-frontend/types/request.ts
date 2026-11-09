@@ -4,6 +4,7 @@ export type RequestStatus =
   | "approved"
   | "rejected"
   | "queried"
+  | "waitlisted"
   | "cancelled"
   | "fulfilled";
 
@@ -13,6 +14,7 @@ export const STATUS_LABELS: Record<RequestStatus, string> = {
   approved: "Approved",
   rejected: "Rejected",
   queried: "Queried",
+  waitlisted: "Waitlisted",
   cancelled: "Cancelled",
   fulfilled: "Fulfilled",
 };
@@ -21,15 +23,46 @@ export const STATUS_LABELS: Record<RequestStatus, string> = {
 export const EDITABLE_STATUSES: RequestStatus[] = ["pending", "queried", "rejected"];
 export const CANCELLABLE_STATUSES: RequestStatus[] = ["pending", "queried"];
 
-// Priority is assigned by the Line Manager during review
+// Priority is assigned by the Department Manager during review
 export type Priority = "low" | "medium" | "high" | "critical";
 export const PRIORITIES: Priority[] = ["low", "medium", "high", "critical"];
 
+// Department names as used by Inventory
 export const DEPARTMENTS = [
-  "Marketing & Procurement",
-  "Infrastructure",
   "Engineering",
+  "Infrastructure",
+  "Operations",
+  "Administration",
+  "Marketing",
 ] as const;
+
+// Not stored in the database: fixed choices
+export const JUSTIFICATIONS = ["New project", "Replacement", "Upgrade", "Expansion", "Other"] as const;
+export type Justification = (typeof JUSTIFICATIONS)[number];
+
+export const FULFILMENT_PREFERENCES = ["Internal request", "External request"] as const;
+export type FulfilmentPreference = (typeof FULFILMENT_PREFERENCES)[number];
+export type ResourceSource = "internal" | "external";
+
+export interface RequestPayload {
+  teamId: number;
+  projectId: number;
+  vendorId: number | null;
+  justification: Justification | string;
+  requiredDate: string;
+  lineItems: Array<{
+    resourceId: number;
+    quantity: number;
+    requestedDurationDays?: number;
+    description?: string;
+    manufacturer?: string;
+    unitPrice?: number;
+    category?: string;
+    batchNumber?: string | null;
+    unitOfMeasure?: string;
+    fulfillmentPreference?: string;
+  }>;
+}
 
 export interface RequestComment {
   id: string;
@@ -47,9 +80,18 @@ export interface HistoryEntry {
   at: string;
 }
 
+// Created when a request is approved: the resource goes to the requesting team
+export interface ResourceAssignment {
+  team: string;
+  department: string;
+  quantity: number;
+  assignedBy: string;
+  assignedAt: string;
+}
+
 export type ReturnCondition = "good" | "fair" | "damaged";
 
-// Resource return workflow: Team Lead submits, Line Manager confirms
+// Resource return workflow: Team Lead submits, Department Manager confirms
 export interface ResourceReturn {
   quantityReturned: number;
   condition: ReturnCondition;
@@ -66,22 +108,39 @@ export interface ReturnInput {
   remarks?: string;
 }
 
+// An internal request: for stock that already exists in Inventory
 export interface ResourceRequest {
   id: string; // e.g. REQ-001
-  itemDescription: string;
+  itemDescription: string; // the resource name, shown as the request title
+  description: string; // free text written by the Team Lead
+  justification: Justification;
   quantity: number;
+  resourceId: string;
+  resourceSource: ResourceSource;
+  payload?: RequestPayload;
+  unitPrice?: number;
+  category?: string;
+  batchNumber?: string | null;
+  unitOfMeasure?: string;
+  manufacturer: string;
+  vendorId: string;
   vendor: string;
-  department: string;
+  projectId: string;
   project: string;
+  teamId: string;
   team: string;
+  department: string;
+  fulfilmentPreference: FulfilmentPreference;
+  requiredDate: string;
   date: string; // request date, YYYY-MM-DD
-  priority?: Priority; // not set until a Line Manager assigns it
+  priority?: Priority; // not set until a Department Manager assigns it
   status: RequestStatus;
   requester: string;
   assignedApprover: string;
   rejectionReason?: string;
   comments: RequestComment[];
   history: HistoryEntry[];
+  assignment?: ResourceAssignment;
   resourceReturn?: ResourceReturn;
   createdAt: string;
 }
@@ -89,5 +148,25 @@ export interface ResourceRequest {
 // Fields the Team Lead fills in on the form
 export type RequestInput = Pick<
   ResourceRequest,
-  "itemDescription" | "vendor" | "quantity" | "department" | "project" | "team" | "date"
+  | "itemDescription"
+  | "description"
+  | "justification"
+  | "quantity"
+  | "resourceId"
+  | "resourceSource"
+  | "payload"
+  | "unitPrice"
+  | "category"
+  | "batchNumber"
+  | "unitOfMeasure"
+  | "manufacturer"
+  | "vendorId"
+  | "vendor"
+  | "projectId"
+  | "project"
+  | "teamId"
+  | "team"
+  | "department"
+  | "fulfilmentPreference"
+  | "requiredDate"
 >;

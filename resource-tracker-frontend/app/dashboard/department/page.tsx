@@ -43,8 +43,8 @@ export default function DepartmentDashboard() {
           title="Engineering Department"
           description="Department overview for Test Department Manager · DEP-001"
           action={
-            <Link href="#requests" className="inline-flex min-h-10 items-center rounded-lg border border-teal-800 px-4 py-2 text-sm font-semibold text-teal-900 transition hover:bg-teal-50">
-              View department requests
+            <Link href="/requests" className="inline-flex min-h-10 items-center rounded-lg border border-teal-800 px-4 py-2 text-sm font-semibold text-teal-900 transition hover:bg-teal-50">
+              Review department requests
             </Link>
           }
         />
@@ -77,7 +77,7 @@ export default function DepartmentDashboard() {
             {teams.map((team) => (
               <article key={team.name} className="rounded-xl border border-stone-200 bg-white p-4 shadow-sm shadow-stone-900/[0.02]">
                 <h3 className="font-semibold text-stone-900">{team.name}</h3>
-                <p className="mt-1 text-xs text-stone-500">Line Manager: {team.lead}</p>
+                <p className="mt-1 text-xs text-stone-500">Team Lead: {team.lead}</p>
                 <div className="mt-4 grid grid-cols-4 gap-2 text-center">
                   {[
                     ["Members", team.members],

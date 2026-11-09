@@ -1,6 +1,7 @@
+
 export type Role =
+  | 'admin'
   | 'team_lead'
-  | 'line_manager'
   | 'department_manager'
   | 'managing_director';
 
@@ -15,70 +16,89 @@ export type LoginResult =
   | { ok: false; message: string };
 
 const roles: Role[] = [
+  'admin',
   'team_lead',
-  'line_manager',
   'department_manager',
   'managing_director',
 ];
+
+export function isRole(value: string): value is Role {
+  return roles.includes(value as Role);
+}
+
+function responseErrorMessage(data: unknown, status: number): string {
+  if (typeof data !== 'object' || data === null) {
+    return `Login failed (${status})`;
+  }
+
+  const error = data as Record<string, unknown>;
+  const message = typeof error.message === 'string' ? error.message : '';
+  const details = Array.isArray(error.details)
+    ? error.details.filter((detail): detail is string => typeof detail === 'string')
+    : [];
+
+  if (message && details.length) return `${message} ${details.join(' ')}`;
+  if (message) return message;
+  if (details.length) return details.join(' ');
+  return `Login failed (${status})`;
+}
 
 function isUser(value: unknown): value is User {
   if (typeof value !== 'object' || value === null) return false;
 
   const user = value as Record<string, unknown>;
+
   return (
     typeof user.id === 'number' &&
     typeof user.name === 'string' &&
-    roles.some((role) => role === user.role)
+    typeof user.role === 'string' &&
+    isRole(user.role)
   );
 }
-
-// Base URL of the backend API, set in .env.local (e.g. http://localhost:8000).
-const API_URL = process.env.NEXT_PUBLIC_API_URL ?? '';
 
 export async function login(
   username: string,
   password: string
 ): Promise<LoginResult> {
   try {
-    const res = await fetch(`${API_URL}/api/auth/login`, {
+    const res = await fetch('/api/auth/login', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       credentials: 'include',
       body: JSON.stringify({ username, password }),
     });
 
-    if (res.status === 401) {
-      return { ok: false, message: 'Incorrect username or password.' };
-    }
+    const data: unknown = await res.json().catch(() => null);
+
     if (!res.ok) {
-      return { ok: false, message: 'Something went wrong on our side. Try again.' };
+      return { ok: false, message: responseErrorMessage(data, res.status) };
     }
 
-    const data: unknown = await res.json();
     if (
-      typeof data !== 'object' ||
-      data === null ||
-      !('user' in data) ||
-      !isUser(data.user)
+      typeof data === 'object' &&
+      data !== null &&
+      'user' in data &&
+      isUser(data.user)
     ) {
-      return { ok: false, message: 'The server returned an invalid account.' };
+      return { ok: true, user: data.user };
     }
 
-    return { ok: true, user: data.user };
+    return { ok: false, message: 'Invalid user information returned.' };
   } catch {
     return {
       ok: false,
-      message: "Can't reach the server. Check your connection and try again.",
+      message: 'Unable to connect. Please try again.',
     };
   }
 }
 
 export function dashboardFor(role: Role): string {
   const routes: Record<Role, string> = {
+    admin: '/dashboard/Admin',
     team_lead: '/dashboard/team-lead',
-    line_manager: '/dashboard/line-manager',
     department_manager: '/dashboard/department',
     managing_director: '/dashboard/executive',
   };
+
   return routes[role];
 }

@@ -1,0 +1,184 @@
+"use client";
+
+import Link from "next/link";
+import { ReactNode, useEffect, useMemo, useState } from "react";
+import type { ResourceRequest } from "@/types/request";
+import { getRequests } from "@/lib/requestsApi";
+import StatsCards from "./StatsCards";
+import RequestFilters from "./RequestFilters";
+import OverviewFilters, { OverviewFilterState, defaultOverviewFilters } from "./OverviewFilters";
+import RequestList from "./RequestList";
+
+interface Props {
+  title: string;
+  description?: string;
+  /** Each request opens at `${basePath}/${id}` */
+  basePath: string;
+  /** Limit to one department (Department Manager). Leave out for everything. */
+  department?: string;
+  initialStatus?: string;
+  /** "basic" = search, status, sort. "advanced" = also priority, team, department, dates. */
+  filters?: "basic" | "advanced";
+  /** Dashboard style: stats and the 5 latest requests, no filters */
+  compact?: boolean;
+  showPriority?: boolean;
+  action?: ReactNode;
+}
+
+export default function RequestHistory({
+  title,
+  description,
+  basePath,
+  department,
+  initialStatus = "all",
+  filters = "advanced",
+  compact = false,
+  showPriority = false,
+  action,
+}: Props) {
+  const [requests, setRequests] = useState<ResourceRequest[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState<string | null>(null);
+  const [reloadKey, setReloadKey] = useState(0);
+  const [f, setF] = useState<OverviewFilterState>({ ...defaultOverviewFilters, status: initialStatus });
+  const selectedTeamId = f.team === "all" ? undefined : requests.find(request => request.team === f.team)?.teamId;
+
+  useEffect(() => {
+    let cancelled = false;
+    getRequests({
+      search: f.search || undefined,
+      status: f.status === "all" ? undefined : f.status,
+      teamId: selectedTeamId,
+      from: f.from || undefined,
+      to: f.to || undefined,
+      sort: "createdAt",
+      direction: f.sort === "oldest" ? "asc" : "desc",
+      page: 0,
+      size: 100,
+    })
+      .then((data) => {
+        if (!cancelled) setRequests(data);
+      })
+      .catch(() => {
+        if (!cancelled) setLoadError("Failed to load requests. Please try again.");
+      })
+      .finally(() => {
+        if (!cancelled) setLoading(false);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [reloadKey, f.search, f.status, f.from, f.to, f.sort, selectedTeamId]);
+
+  function retry() {
+    setLoading(true);
+    setLoadError(null);
+    setReloadKey((k) => k + 1);
+  }
+
+  // Everything this role is allowed to see
+  const scope = useMemo(
+    () => (department ? requests.filter((r) => r.department === department) : requests),
+    [requests, department]
+  );
+
+  const teams = useMemo(() => Array.from(new Set(scope.map((r) => r.team))).sort(), [scope]);
+
+  const filtered = useMemo(() => {
+    const q = f.search.trim().toLowerCase();
+    const list = scope.filter((r) => {
+      if (f.status !== "all" && r.status !== f.status) return false;
+      if (f.priority === "unset") {
+        if (r.priority) return false;
+      } else if (f.priority !== "all" && r.priority !== f.priority) {
+        return false;
+      }
+      if (f.team !== "all" && r.team !== f.team) return false;
+      if (f.department !== "all" && r.department !== f.department) return false;
+      if (f.from && r.date < f.from) return false;
+      if (f.to && r.date > f.to) return false;
+      if (!q) return true;
+      return [r.id, r.itemDescription, r.vendor, r.department, r.project, r.team, r.requester]
+        .join(" ")
+        .toLowerCase()
+        .includes(q);
+    });
+    list.sort((a, b) =>
+      f.sort === "oldest"
+        ? +new Date(a.createdAt) - +new Date(b.createdAt)
+        : +new Date(b.createdAt) - +new Date(a.createdAt)
+    );
+    return list;
+  }, [scope, f]);
+
+  const recent = useMemo(
+    () => [...scope].sort((a, b) => +new Date(b.createdAt) - +new Date(a.createdAt)).slice(0, 5),
+    [scope]
+  );
+
+  const hrefFor = (r: ResourceRequest) => `${basePath}/${r.id}`;
+  const subtitle = description ?? department;
+
+  return (
+    <div className="space-y-10">
+      <header className="flex flex-wrap items-start justify-between gap-4">
+        <div className="space-y-1">
+          <h1 className="text-2xl font-semibold">{title}</h1>
+          {subtitle && <p className="text-sm text-gray-500">{subtitle}</p>}
+        </div>
+        {action}
+      </header>
+
+      {loading && <p className="text-sm text-gray-500">Loading requests...</p>}
+
+      {loadError && (
+        <div className="flex items-center justify-between rounded-md bg-red-50 p-4 text-sm text-red-700">
+          <span>{loadError}</span>
+          <button onClick={retry} className="underline">
+            Retry
+          </button>
+        </div>
+      )}
+
+      {!loading && !loadError && (
+        <>
+          <StatsCards requests={scope} />
+
+          {compact ? (
+            <section className="space-y-4">
+              <div className="flex items-center justify-between gap-4">
+                <h2 className="text-lg font-medium">Recent requests</h2>
+                <Link href={basePath} className="text-sm text-teal-950 underline">
+                  View all requests
+                </Link>
+              </div>
+              <RequestList
+                requests={recent}
+                hrefFor={hrefFor}
+                showPriority={showPriority}
+                emptyMessage="No requests yet."
+              />
+            </section>
+          ) : (
+            <section className="space-y-6">
+              <div className="rounded-xl border border-white bg-white p-6 shadow-sm">
+                {filters === "basic" ? (
+                  <RequestFilters
+                    filters={{ search: f.search, status: f.status, sort: f.sort }}
+                    onChange={(next) => setF({ ...f, ...next })}
+                  />
+                ) : (
+                  <OverviewFilters filters={f} onChange={setF} teams={teams} showDepartment={!department} />
+                )}
+              </div>
+              <p className="text-sm text-gray-500">
+                Showing {filtered.length} of {scope.length} requests
+              </p>
+              <RequestList requests={filtered} hrefFor={hrefFor} showPriority={showPriority} />
+            </section>
+          )}
+        </>
+      )}
+    </div>
+  );
+}

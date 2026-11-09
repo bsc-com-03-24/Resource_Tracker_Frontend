@@ -1,95 +1,115 @@
-// Inventory API layer. The pages only talk to these functions.
-//
-// Proposed backend contract (confirm with the backend team):
-//   GET   /api/inventory?q=&category=&department=&lowStock=true&page=1&pageSize=8  -> ResourceList
-//   GET   /api/inventory/:id                  -> { resource, history }
-//   POST  /api/inventory                      body ResourceInput        -> Resource
-//   PATCH /api/inventory/:id                  body ResourceInput        -> Resource
-//   POST  /api/inventory/:id/allocations      body { quantity, party }  -> Resource
-//   POST  /api/inventory/:id/returns          body { quantity, party }  -> Resource
-// 401 = not logged in, 403 = not allowed, other errors may include { "message": "..." }.
-// The server scopes results by the logged-in user's role and department.
-//
-// While NEXT_PUBLIC_API_URL is empty, the temporary mock in mock-store.ts is used.
 import type { SessionUser } from '../useCurrentUser';
-import type {
-  ListParams,
-  MovementInput,
-  Resource,
-  ResourceInput,
-  ResourceList,
-  ResourceWithHistory,
-} from './types';
-import {
-  mockAdd,
-  mockAllocate,
-  mockEdit,
-  mockGet,
-  mockList,
-  mockReturn,
-} from './mock-store';
+import type { ListParams, Resource, ResourceInput, ResourceList, ResourceWithHistory, HistoryEntry } from './types';
+import type { Role } from '../auth';
+import { getDepartments } from '../departmentsApi';
 
-const API_URL = process.env.NEXT_PUBLIC_API_URL ?? '';
-const USE_MOCK = API_URL === '';
+type RecordValue = Record<string, unknown>;
+const record = (value: unknown): RecordValue => value && typeof value === 'object' ? value as RecordValue : {};
+const number = (v: unknown, fallback = 0) => typeof v === 'number' && Number.isFinite(v) ? v : fallback;
+const nameOf = (v: unknown) => typeof v === 'string' ? v : typeof record(v).name === 'string' ? record(v).name as string : '';
 
 async function request<T>(path: string, init?: RequestInit): Promise<T> {
-  let res: Response;
+  const endpoint = `/api/v1${path}`;
+  let response: Response;
   try {
-    res = await fetch(`${API_URL}${path}`, {
-      credentials: 'include',
-      headers: { 'Content-Type': 'application/json' },
-      ...init,
-    });
-  } catch {
-    throw new Error("Can't reach the server. Check your connection and try again.");
+    response = await fetch(endpoint, { ...init, credentials: 'same-origin', cache: 'no-store', headers: { Accept: 'application/json', ...(init?.body ? { 'Content-Type': 'application/json' } : {}), ...init?.headers } });
+  } catch (error) { throw new Error(`${endpoint}: network error${error instanceof Error ? ` (${error.message})` : ''}`); }
+  const body = await response.json().catch(() => null);
+  if (!response.ok) {
+    const message = body?.message ?? body?.error ?? 'Request failed.';
+    throw new Error(`${endpoint} returned ${response.status}: ${String(message)}`);
   }
-  if (res.status === 401) throw new Error('Your session has expired. Please log in again.');
-  if (res.status === 403) throw new Error('You do not have permission to do that.');
-  if (!res.ok) {
-    const body = await res.json().catch(() => null);
-    throw new Error(body?.message ?? 'Something went wrong on our side. Try again.');
-  }
-  return res.json() as Promise<T>;
+  return body as T;
 }
 
-const send = (method: string, body: unknown): RequestInit => ({
-  method,
-  body: JSON.stringify(body),
-});
+function mapResource(value: unknown): Resource {
+  const r = record(value);
+  const quantity = number(r.quantity);
+  const available = number(r.availableQuantity, quantity - number(r.reservedQuantity) - number(r.unavailableQuantity));
+  return {
+    id: String(r.id ?? ''), name: String(r.name ?? ''), type: String(r.type ?? '').toUpperCase(),
+    category: String(r.category ?? ''), unitOfMeasure: String(r.unitOfMeasure ?? ''), description: String(r.description ?? ''),
+    active: r.active !== false, manufacturer: '', batchNumber: '',
+    total: quantity, available, reserved: number(r.reservedQuantity), unavailable: number(r.unavailableQuantity), reorderLevel: number(r.reorderLevel),
+    department: nameOf(r.department), departmentId: typeof r.departmentId === 'number' ? r.departmentId : typeof record(r.department).id === 'number' ? record(r.department).id as number : undefined,
+    location: String(r.location ?? ''), status: String(r.status ?? ''), updatedAt: String(r.updatedAt ?? r.createdAt ?? ''),
+    preferredVendorId: typeof r.preferredVendorId === 'number' ? r.preferredVendorId : typeof record(r.preferredVendor).id === 'number' ? record(r.preferredVendor).id as number : null,
+  };
+}
 
-export function fetchResources(p: ListParams, user: SessionUser): Promise<ResourceList> {
-  if (USE_MOCK) return mockList(p, user);
-  const qs = new URLSearchParams();
-  if (p.q) qs.set('q', p.q);
+function unwrapList(value: unknown): { content: unknown[]; total: number; page: number; size: number } {
+  const v = record(value);
+  const content = Array.isArray(v.content) ? v.content : Array.isArray(v.items) ? v.items : Array.isArray(value) ? value : null;
+  if (!content) throw new Error('The API returned an unexpected resource list response (expected an array, content, or items).');
+  return { content, total: number(v.totalElements, number(v.total, content.length)), page: number(v.number, number(v.page, 0)), size: number(v.size, number(v.pageSize, content.length || 1)) };
+}
+
+export async function fetchResources(p: ListParams, _user?: SessionUser): Promise<ResourceList> {
+  void _user;
+  const qs = new URLSearchParams({ page: String(Math.max(0, p.page - 1)), size: String(p.pageSize), sort: 'name', direction: 'asc' });
+  if (p.q) qs.set('search', p.q);
   if (p.category) qs.set('category', p.category);
-  if (p.department) qs.set('department', p.department);
-  if (p.lowStock) qs.set('lowStock', 'true');
-  qs.set('page', String(p.page));
-  qs.set('pageSize', String(p.pageSize));
-  return request<ResourceList>(`/api/inventory?${qs.toString()}`);
+  if (p.department) {
+    const id = Number(p.department);
+    const departmentId = Number.isInteger(id) && id > 0 ? id : (await getDepartments({ search: p.department, page: 0, size: 100 })).content.find(d => d.name === p.department)?.id;
+    if (!departmentId) throw new Error(`Department “${p.department}” could not be matched to a backend department.`);
+    qs.set('departmentId', String(departmentId));
+  }
+  if (p.lowStock) qs.set('status', 'LOW_STOCK');
+  const endpoint = `/api/v1/resources?${qs}`;
+  const raw = await request<unknown>(`/resources?${qs}`);
+  let page: ReturnType<typeof unwrapList>;
+  try { page = unwrapList(raw); }
+  catch (error) { throw new Error(`${endpoint}: ${error instanceof Error ? error.message : String(error)}`); }
+  const items = page.content.map(mapResource);
+  const facets = record(raw);
+  const summary = record(facets.summary);
+  const maybeNumber = (v: unknown) => typeof v === 'number' ? v : undefined;
+  return { items, total: page.total, page: page.page + 1, pageSize: page.size, lowStockCount: maybeNumber(facets.lowStockCount), summary: { resources: maybeNumber(summary.resources), requested: maybeNumber(summary.requested), allocated: maybeNumber(summary.allocated), received: maybeNumber(summary.received) }, facets: { categories: Array.isArray(record(facets.facets).categories) ? record(facets.facets).categories as string[] : [], departments: Array.isArray(record(facets.facets).departments) ? record(facets.facets).departments as string[] : [] } };
 }
 
-export function fetchResource(id: string, user: SessionUser): Promise<ResourceWithHistory> {
-  if (USE_MOCK) return mockGet(id, user);
-  return request<ResourceWithHistory>(`/api/inventory/${encodeURIComponent(id)}`);
+export async function fetchResource(id: string, _user?: SessionUser): Promise<ResourceWithHistory> {
+  void _user;
+  const [resource, movements] = await Promise.all([fetchResourceRecord(id), fetchMovementHistory(id)]);
+  const history: HistoryEntry[] = movements.map((item, index) => {
+    const h = record(item);
+    const rawRole = String(h.recordedBy ?? h.actorRole ?? '').toLowerCase();
+    const role = ['admin', 'team_lead', 'department_manager', 'managing_director'].includes(rawRole) ? rawRole as Role : undefined;
+    const kind = String(h.type ?? h.movementType ?? '');
+    const allowed = ['Requested', 'Allocated', 'Received', 'Issued', 'Returned'];
+    return { id: String(h.id ?? index), resourceId: String(h.resourceId ?? id), date: String(h.date ?? h.createdAt ?? ''), type: allowed.find(x => x.toLowerCase() === kind.toLowerCase()) as HistoryEntry['type'] ?? kind as HistoryEntry['type'], quantity: number(h.quantity), party: String(h.party ?? h.description ?? ''), recordedBy: role, department: nameOf(h.department) };
+  });
+  return { resource, history };
 }
 
-export function addResource(input: ResourceInput, user: SessionUser): Promise<Resource> {
-  if (USE_MOCK) return mockAdd(input, user);
-  return request<Resource>('/api/inventory', send('POST', input));
+export async function fetchResourceRecord(id: string): Promise<Resource> {
+  return mapResource(await request<unknown>(`/resources/${encodeURIComponent(id)}`));
 }
 
-export function editResource(id: string, input: ResourceInput, user: SessionUser): Promise<Resource> {
-  if (USE_MOCK) return mockEdit(id, input, user);
-  return request<Resource>(`/api/inventory/${encodeURIComponent(id)}`, send('PATCH', input));
+export async function addResource(input: ResourceInput, user?: SessionUser): Promise<Resource> {
+  if (!user?.departmentId) throw new Error('Your profile must include a department before adding an internal resource.');
+  const raw = await request<unknown>('/resources', { method: 'POST', body: JSON.stringify({ name: input.name, type: 'INTERNAL', category: input.category, unitOfMeasure: input.unitOfMeasure || 'unit', description: input.description || '', quantity: input.total, location: input.location || '', reorderLevel: input.reorderLevel, departmentId: user.departmentId, preferredVendorId: null }) });
+  return mapResource(raw);
 }
 
-export function allocateResource(id: string, input: MovementInput, user: SessionUser): Promise<Resource> {
-  if (USE_MOCK) return mockAllocate(id, input, user);
-  return request<Resource>(`/api/inventory/${encodeURIComponent(id)}/allocations`, send('POST', input));
+export async function editResource(id: string, input: ResourceInput, _user?: SessionUser): Promise<Resource> {
+  void _user;
+  const original = await fetchResource(id);
+  const raw = await request<unknown>(`/resources/${encodeURIComponent(id)}`, { method: 'PUT', body: JSON.stringify({ name: input.name, category: input.category, unitOfMeasure: input.unitOfMeasure || original.resource.unitOfMeasure || 'unit', description: input.description || original.resource.description, location: input.location || original.resource.location, reorderLevel: input.reorderLevel, preferredVendorId: original.resource.preferredVendorId ?? null }) });
+  return mapResource(raw);
 }
 
-export function recordReturn(id: string, input: MovementInput, user: SessionUser): Promise<Resource> {
-  if (USE_MOCK) return mockReturn(id, input, user);
-  return request<Resource>(`/api/inventory/${encodeURIComponent(id)}/returns`, send('POST', input));
+export async function correctStock(id: string, newQuantity: number, reason: string): Promise<Resource> {
+  return mapResource(await request(`/resources/${encodeURIComponent(id)}/corrections`, { method: 'POST', body: JSON.stringify({ newQuantity, reason }) }));
+}
+
+export async function fetchMovementHistory(id: string): Promise<unknown[]> {
+  const raw = await request<unknown>(`/resources/${encodeURIComponent(id)}/movement-history`);
+  return Array.isArray(raw) ? raw : Array.isArray(record(raw).content) ? record(raw).content as unknown[] : [];
+}
+
+// The legacy return form does not collect the documented correction reason/new quantity.
+export async function recordReturn(_id?: string, _input?: unknown, _user?: SessionUser): Promise<Resource> {
+  void _id; void _input; void _user;
+  throw new Error('This action needs the stock correction workflow (new quantity and reason), which is not available in the current return form.');
 }

@@ -3,8 +3,8 @@ import type { Role } from '../auth';
 export type MovementType =
   | 'Requested'
   | 'Allocated'
-  | 'Issued'
   | 'Received'
+  | 'Issued'
   | 'Returned';
 
 export type Resource = {
@@ -18,6 +18,16 @@ export type Resource = {
   reorderLevel: number;
   department: string;
   updatedAt: string;
+  type: string;
+  unitOfMeasure: string;
+  description: string;
+  active: boolean;
+  reserved: number;
+  unavailable: number;
+  departmentId?: number;
+  location: string;
+  status: string;
+  preferredVendorId?: number | null;
 };
 
 export type HistoryEntry = {
@@ -27,16 +37,15 @@ export type HistoryEntry = {
   type: MovementType;
   quantity: number;
   party: string;
-  recordedBy: Role;
+  recordedBy?: Role;
   department: string;
 };
 
 export type Summary = {
-  resources: number;
-  requested: number;
-  issued: number;
-  allocated: number;
-  received: number;
+  resources?: number;
+  requested?: number;
+  allocated?: number;
+  received?: number;
 };
 
 export type ResourceList = {
@@ -44,7 +53,7 @@ export type ResourceList = {
   total: number;
   page: number;
   pageSize: number;
-  lowStockCount: number;
+  lowStockCount?: number;
   summary: Summary;
   facets: { categories: string[]; departments: string[] };
 };
@@ -71,6 +80,10 @@ export type ResourceInput = {
   department: string;
   total: number;
   reorderLevel: number;
+  type?: string;
+  unitOfMeasure?: string;
+  description?: string;
+  location?: string;
 };
 
 export type MovementInput = {
