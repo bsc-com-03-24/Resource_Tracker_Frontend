@@ -1,101 +1,110 @@
 'use client';
 
-import Link from 'next/link';
-import { useActionState, useEffect, useId, useState } from 'react';
-import { updateProfileAction, type FormState } from '@/app/profile/actions';
-import type { Profile } from '@/lib/profile';
+import { useCallback, useEffect, useState } from 'react';
+import { getProfile, getProfileTitles, saveProfile, type Profile, type ProfileUpdate } from '@/lib/profile';
+import { useCurrentUser } from '@/lib/useCurrentUser';
 import { Field, inputClass, primaryButton, secondaryButton } from './Form-parts';
 
-const initialState: FormState = { ok: false };
+const EMPTY: Profile = {
+  firstName: '', middleName: '', lastName: '', username: '', role: '', position: '',
+  phoneNumber: '', address: '', title: '',
+};
 
-const FIELDS: { name: keyof Profile; label: string; type?: string }[] = [
-  { name: 'name', label: 'Name' },
-  { name: 'email', label: 'Email', type: 'email' },
-  { name: 'position', label: 'Position' },
-  { name: 'address', label: 'Home address' },
-  { name: 'contact', label: 'Contact', type: 'tel' },
-];
+export function ProfilePage() {
+  const { user, loading: userLoading } = useCurrentUser();
+  const [profile, setProfile] = useState<Profile>(EMPTY);
+  const [titles, setTitles] = useState<string[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [editing, setEditing] = useState(false);
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState('');
+  const [message, setMessage] = useState('');
 
-export function PersonalDetails({ profile }: { profile: Profile }) {
-  const [isEditing, setIsEditing] = useState(false);
+  const load = useCallback(async () => {
+    if (!user) return;
+    setLoading(true);
+    setError('');
+    try {
+      const [current, titleOptions] = await Promise.all([getProfile(), getProfileTitles()]);
+      setProfile(current);
+      setTitles(titleOptions);
+    } catch (e) {
+      setError(e instanceof Error ? e.message : 'Unable to load your profile.');
+    } finally {
+      setLoading(false);
+    }
+  }, [user]);
 
-  return isEditing ? (
-    <EditProfileForm profile={profile} onDone={() => setIsEditing(false)} />
-  ) : (
-    <ProfileView profile={profile} onEdit={() => setIsEditing(true)} />
-  );
-}
+  useEffect(() => { void load(); }, [load]);
 
-function ProfileView({ profile, onEdit }: { profile: Profile; onEdit: () => void }) {
+  const fullName = [profile.firstName, profile.middleName, profile.lastName].filter(Boolean).join(' ');
+  const rows: [string, string][] = [
+    ['First name', profile.firstName], ['Middle name', profile.middleName], ['Last name', profile.lastName],
+    ['Username', profile.username], ['Role', profile.role], ['Position', profile.position],
+    ['Phone number', profile.phoneNumber], ['Address', profile.address], ['Title', profile.title],
+  ];
+
+  async function onSave(event: React.FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    setSaving(true); setError(''); setMessage('');
+    const form = new FormData(event.currentTarget);
+    const update: ProfileUpdate = {
+      firstName: String(form.get('firstName') ?? '').trim(),
+      middleName: String(form.get('middleName') ?? '').trim(),
+      lastName: String(form.get('lastName') ?? '').trim(),
+      position: String(form.get('position') ?? '').trim(),
+      phoneNumber: String(form.get('phoneNumber') ?? '').trim(),
+      address: String(form.get('address') ?? '').trim(),
+      title: String(form.get('title') ?? ''),
+    };
+    try {
+      const saved = await saveProfile(update);
+      setProfile(saved);
+      setEditing(false);
+      setMessage('Profile changes saved.');
+    } catch (e) {
+      setError(e instanceof Error ? e.message : 'Unable to save your profile.');
+    } finally { setSaving(false); }
+  }
+
+  if (userLoading || loading) return <p className="p-8 text-muted-foreground">Loading profile…</p>;
+  if (!user) return null;
+
   return (
-    <>
-      <dl>
-        {FIELDS.map(({ name, label }) => (
-          <div
-            key={name}
-            className="flex items-center justify-between gap-4 border-b border-border py-3"
-          >
-            <dt className="text-sm text-muted-foreground">{label}</dt>
-            <dd className="text-right font-medium">{profile[name]}</dd>
-          </div>
-        ))}
-        <div className="flex items-center justify-between gap-4 py-3">
-          <dt className="text-sm text-muted-foreground">Password</dt>
-          <dd className="font-medium">
-            <span aria-hidden="true">••••••••</span>
-            <span className="sr-only">Password hidden</span>
-          </dd>
+    <main className="mx-auto flex w-full max-w-5xl flex-col gap-6 p-6">
+      <section className="flex items-center gap-6 rounded-xl border border-border bg-surface p-6">
+        <div aria-hidden="true" className="flex h-20 w-20 items-center justify-center rounded-full border-2 border-highlight bg-avatar text-2xl font-semibold">
+          {fullName.split(/\s+/).filter(Boolean).slice(0, 2).map((part) => part[0]?.toUpperCase()).join('') || user.name.slice(0, 1).toUpperCase()}
         </div>
-      </dl>
-
-      <div className="mt-6 flex flex-wrap gap-3">
-        <button type="button" onClick={onEdit} className={primaryButton}>
-          Edit Profile
-        </button>
-        <Link href="/profile/change-password" className={secondaryButton}>
-          Change Password
-        </Link>
-      </div>
-    </>
-  );
-}
-
-function EditProfileForm({ profile, onDone }: { profile: Profile; onDone: () => void }) {
-  const [state, formAction, pending] = useActionState(updateProfileAction, initialState);
-  const id = useId();
-
-  useEffect(() => {
-    if (state.ok) onDone();
-  }, [state.ok, onDone]);
-
-  return (
-    <form action={formAction} className="flex flex-col gap-4" noValidate>
-      {FIELDS.map((f) => {
-        const fieldId = `${id}-${f.name}`;
-        const error = state.errors?.[f.name];
-        return (
-          <Field key={f.name} id={fieldId} label={f.label} error={error}>
-            <input
-              id={fieldId}
-              name={f.name}
-              type={f.type ?? 'text'}
-              defaultValue={profile[f.name]}
-              aria-invalid={Boolean(error)}
-              aria-describedby={error ? `${fieldId}-error` : undefined}
-              className={inputClass}
-            />
+        <div><h1 className="text-xl font-semibold">{fullName || user.name}</h1><p className="text-sm text-muted-foreground">{profile.position}</p></div>
+      </section>
+      <section className="rounded-xl border border-border bg-surface p-6">
+        <h2 className="mb-4 text-lg font-semibold">Personal details</h2>
+        {error && <p role="alert" className="mb-4 rounded-lg bg-red-50 p-3 text-sm text-red-800">{error}</p>}
+        {message && <p role="status" className="mb-4 rounded-lg bg-green-50 p-3 text-sm text-green-800">{message}</p>}
+        {editing ? <form onSubmit={onSave} className="flex flex-col gap-4">
+          {(['firstName', 'middleName', 'lastName', 'position', 'phoneNumber', 'address'] as const).map((name) => {
+            const labels = { firstName: 'First name', middleName: 'Middle name', lastName: 'Last name', position: 'Position', phoneNumber: 'Phone number', address: 'Address' };
+            return <Field key={name} id={`profile-${name}`} label={labels[name]}>
+              <input id={`profile-${name}`} name={name} defaultValue={profile[name]} className={inputClass} type={name === 'phoneNumber' ? 'tel' : 'text'} />
+            </Field>;
+          })}
+          <Field id="profile-title" label="Title">
+            <select id="profile-title" name="title" defaultValue={profile.title} className={inputClass} required>
+              <option value="" disabled>Select a title</option>
+              {titles.map((title) => <option key={title} value={title}>{title}</option>)}
+            </select>
           </Field>
-        );
-      })}
-
-      <div className="mt-2 flex gap-3">
-        <button type="submit" disabled={pending} className={primaryButton}>
-          {pending ? 'Saving…' : 'Save changes'}
-        </button>
-        <button type="button" onClick={onDone} className={secondaryButton}>
-          Cancel
-        </button>
-      </div>
-    </form>
+          <p className="text-xs text-muted-foreground">Username and role are managed by your administrator.</p>
+          <div className="flex gap-3">
+            <button type="submit" disabled={saving} className={primaryButton}>{saving ? 'Saving…' : 'Save changes'}</button>
+            <button type="button" disabled={saving} onClick={() => { setEditing(false); setError(''); }} className={secondaryButton}>Cancel</button>
+          </div>
+        </form> : <>
+          <dl>{rows.map(([label, value]) => <div key={label} className="flex items-center justify-between gap-4 border-b border-border py-3 last:border-0"><dt className="text-sm text-muted-foreground">{label}</dt><dd className="text-right font-medium">{value || '—'}</dd></div>)}</dl>
+          <button type="button" onClick={() => { setMessage(''); setEditing(true); }} className={`${primaryButton} mt-6`}>Edit Profile</button>
+        </>}
+      </section>
+    </main>
   );
 }
