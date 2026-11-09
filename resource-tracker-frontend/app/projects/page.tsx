@@ -2,8 +2,8 @@
 
 import { useCallback, useEffect, useState, type FormEvent } from 'react';
 import { useRouter } from 'next/navigation';
-import { useCurrentUser } from '@/lib/useCurrentUser';
-import { createProject, generateProjectCode, getProjects, type Project } from '@/lib/projectsApi';
+import { useCurrentUser } from '../../lib/useCurrentUser';
+import { createProject, generateProjectCode, getProjects, type Project } from '../../lib/projectsApi';
 
 const inputClass = 'rounded-lg border border-[#d8d6ce] bg-white px-3 py-2 text-sm';
 
