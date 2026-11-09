@@ -1,12 +1,6 @@
 'use client';
 
 import { createContext, useContext, useState, type ReactNode } from 'react';
-import {
-  departments as seedDepartments,
-  projects as seedProjects,
-  teams as seedTeams,
-  users as seedUsers,
-} from '@/lib/mock/team-allocation';
 import type { Department, Project, Team, User } from '@/lib/types/team-allocation';
 
 type Result = { ok: true } | { ok: false; error: string };
@@ -55,10 +49,10 @@ interface TeamAllocationStore {
 const TeamAllocationContext = createContext<TeamAllocationStore | null>(null);
 
 export function TeamAllocationProvider({ children }: { children: ReactNode }) {
-  const [departments] = useState<Department[]>(seedDepartments);
-  const [users] = useState<User[]>(seedUsers);
-  const [projects, setProjects] = useState<Project[]>(seedProjects);
-  const [teams, setTeams] = useState<Team[]>(seedTeams);
+  const [departments] = useState<Department[]>([]);
+  const [users] = useState<User[]>([]);
+  const [projects, setProjects] = useState<Project[]>([]);
+  const [teams, setTeams] = useState<Team[]>([]);
 
   const store: TeamAllocationStore = {
     departments,
