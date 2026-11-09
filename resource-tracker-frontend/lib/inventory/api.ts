@@ -1,5 +1,5 @@
 import type { SessionUser } from '../useCurrentUser';
-import type { ListParams, Resource, ResourceInput, ResourceList, ResourceWithHistory, HistoryEntry } from './types';
+import type { CreateResourceInput, ListParams, Resource, ResourceInput, ResourceList, ResourceWithHistory, HistoryEntry } from './types';
 import type { Role } from '../auth';
 import { getDepartments } from '../departmentsApi';
 
@@ -86,9 +86,28 @@ export async function fetchResourceRecord(id: string): Promise<Resource> {
   return mapResource(await request<unknown>(`/resources/${encodeURIComponent(id)}`));
 }
 
-export async function addResource(input: ResourceInput, user?: SessionUser): Promise<Resource> {
-  if (!user?.departmentId) throw new Error('Your profile must include a department before adding an internal resource.');
-  const raw = await request<unknown>('/resources', { method: 'POST', body: JSON.stringify({ name: input.name, type: 'INTERNAL', category: input.category, unitOfMeasure: input.unitOfMeasure || 'unit', description: input.description || '', quantity: input.total, location: input.location || '', reorderLevel: input.reorderLevel, departmentId: user.departmentId, preferredVendorId: null }) });
+export async function addResource(input: CreateResourceInput, user?: SessionUser): Promise<Resource> {
+  if (user?.role !== 'department_manager') {
+    throw new Error('Only department managers can add resources.');
+  }
+  if (typeof user.departmentId !== 'number') {
+    throw new Error('Your profile must include a department before adding a resource.');
+  }
+  const raw = await request<unknown>('/resources', {
+    method: 'POST',
+    body: JSON.stringify({
+      name: input.name,
+      type: input.type,
+      category: input.category,
+      unitOfMeasure: input.unitOfMeasure,
+      quantity: input.quantity,
+      description: input.description,
+      location: input.location,
+      reorderLevel: input.reorderLevel,
+      departmentId: user.departmentId,
+      preferredVendorId: input.preferredVendorId ?? null,
+    }),
+  });
   return mapResource(raw);
 }
 

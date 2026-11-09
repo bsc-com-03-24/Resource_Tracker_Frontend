@@ -59,7 +59,9 @@ async function getCurrentUser(): Promise<SessionUser | null> {
         : undefined;
     const departmentId = typeof department === 'object' && department !== null && 'id' in department && typeof department.id === 'number'
       ? department.id
-      : undefined;
+      : 'departmentId' in value && typeof value.departmentId === 'number'
+        ? value.departmentId
+        : undefined;
     const profileRecord = value as Record<string, unknown>;
     const userName = typeof profileRecord.name === 'string'
       ? profileRecord.name

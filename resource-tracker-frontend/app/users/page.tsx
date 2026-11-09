@@ -325,7 +325,7 @@ export default function UsersPage() {
       )}
 
       {showForm && (
-        <section className="rounded-xl border border-border bg-surface p-5">
+        <section className="rounded-xl border border-border bg-surface p-4">
           <h2 className="mb-1 text-lg font-semibold">Create a user</h2>
           <form onSubmit={handleCreate} className="grid gap-4 md:grid-cols-2">
             <label className="flex flex-col gap-1.5 text-sm font-medium">

@@ -22,6 +22,7 @@ interface Props {
   /** Dashboard style: stats and the 5 latest requests, no filters */
   compact?: boolean;
   showPriority?: boolean;
+  showSummary?: boolean;
   action?: ReactNode;
 }
 
@@ -34,6 +35,7 @@ export default function RequestHistory({
   filters = "advanced",
   compact = false,
   showPriority = false,
+  showSummary = true,
   action,
 }: Props) {
   const [requests, setRequests] = useState<ResourceRequest[]>([]);
@@ -142,7 +144,7 @@ export default function RequestHistory({
 
       {!loading && !loadError && (
         <>
-          <StatsCards requests={scope} />
+          {showSummary && <StatsCards requests={scope} />}
 
           {compact ? (
             <section className="space-y-4">
@@ -161,7 +163,7 @@ export default function RequestHistory({
             </section>
           ) : (
             <section className="space-y-6">
-              <div className="rounded-xl border border-white bg-white p-6 shadow-sm">
+              <div className="rounded-xl border border-white bg-white p-4 shadow-sm">
                 {filters === "basic" ? (
                   <RequestFilters
                     filters={{ search: f.search, status: f.status, sort: f.sort }}

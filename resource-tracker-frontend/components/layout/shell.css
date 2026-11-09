@@ -2,9 +2,8 @@
 :root {
   --topbar-h: 56px;
   --sidebar-w: 248px;
-  --content-max: 1120px;
-  --gutter: 32px;
-  --page-x: 48px;
+  --gutter: 24px;
+  --page-x: 24px;
 
   --forest-dark: #263f39;
   --forest-medium: #304d45;
@@ -333,9 +332,22 @@ body {
 }
 
 .content__inner {
-  max-width: var(--content-max);
-  margin: 0 auto;
-  padding: 40px var(--page-x) 80px;
+  width: 100%;
+  padding: 24px var(--page-x) 40px;
+}
+
+.content__inner > main,
+.content__inner > div {
+  width: 100%;
+  max-width: none;
+  margin-inline: 0;
+  padding: 0;
+}
+
+.content__inner > main > .mx-auto,
+.content__inner > div > .mx-auto {
+  width: 100%;
+  max-width: none;
 }
 
 .coming-soon {
@@ -358,7 +370,7 @@ body {
 @media (max-width: 800px) {
   :root {
     --gutter: 16px;
-    --page-x: 20px;
+    --page-x: 16px;
   }
 
   .topbar__menu {
@@ -394,7 +406,7 @@ body {
   }
 
   .content__inner {
-    padding-top: 32px;
+    padding-top: 20px;
   }
 }
 

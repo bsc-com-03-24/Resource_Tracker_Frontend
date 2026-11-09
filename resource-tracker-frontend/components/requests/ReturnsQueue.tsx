@@ -60,7 +60,7 @@ export default function ReturnsQueue({ department }: { department?: string }) {
   function Card({ r, action }: { r: ResourceRequest; action: boolean }) {
     const ret = r.resourceReturn!;
     return (
-      <li className="space-y-3 rounded-xl border border-white bg-white p-6 shadow-sm">
+      <li className="space-y-3 rounded-xl border border-white bg-white p-4 shadow-sm">
         <div className="flex items-start justify-between gap-3">
           <div>
             <p className="font-medium">{r.itemDescription}</p>

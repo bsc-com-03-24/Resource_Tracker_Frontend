@@ -366,7 +366,7 @@ export default function RequestForm({
 
   return (
     <form noValidate onSubmit={handleSubmit}>
-      <div className="rounded-2xl border border-white bg-white p-6 shadow-sm sm:p-10">
+      <div className="rounded-2xl border border-white bg-white p-4 shadow-sm sm:p-5">
         <div className="grid gap-x-10 gap-y-8 sm:grid-cols-2">
           <Field
             label="Name"
@@ -534,7 +534,7 @@ export default function RequestForm({
         )}
       </div>
 
-      <div className="mt-8 flex flex-wrap items-center gap-3 rounded-2xl border border-white bg-white p-6 shadow-sm">
+      <div className="mt-8 flex flex-wrap items-center gap-3 rounded-2xl border border-white bg-white p-4 shadow-sm">
         <button
           type="button"
           onClick={onCancel}

@@ -29,7 +29,7 @@ export default function ProfilePage() {
 
   return (
     <main className="mx-auto flex w-full max-w-5xl flex-col gap-6 p-6">
-      <section className="flex items-center gap-6 rounded-xl border border-border bg-surface p-6">
+      <section className="flex items-center gap-6 rounded-xl border border-border bg-surface p-4">
         <div aria-hidden="true" className="flex h-24 w-24 items-center justify-center rounded-full border-2 border-highlight bg-avatar text-2xl font-semibold">
           {initials(profile.name)}
         </div>
@@ -39,7 +39,7 @@ export default function ProfilePage() {
         </div>
       </section>
 
-      <section className="rounded-xl border border-border bg-surface p-6">
+      <section className="rounded-xl border border-border bg-surface p-4">
         <h2 className="mb-4 text-lg font-semibold">Personal details</h2>
         <PersonalDetails profile={profile} />
       </section>

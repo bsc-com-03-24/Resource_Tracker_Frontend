@@ -69,7 +69,7 @@ export default function AssignedResources() {
         ) : (
           <ul className="space-y-5">
             {assigned.map((r) => (
-              <li key={r.id} className="rounded-xl border border-white bg-white p-6 shadow-sm">
+              <li key={r.id} className="rounded-xl border border-white bg-white p-4 shadow-sm">
                 <div className="flex items-start justify-between gap-4">
                   <div className="space-y-1">
                     <p className="text-base font-medium">{r.itemDescription}</p>
