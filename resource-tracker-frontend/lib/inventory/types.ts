@@ -166,6 +166,7 @@ export type CreateResourceInput = {
   location?: string;
   reorderLevel?: number;
   preferredVendorId?: number;
+  departmentId?: number;
 };
 
 export function isResourceType(value: string): value is ResourceType {

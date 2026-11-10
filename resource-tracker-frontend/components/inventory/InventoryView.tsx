@@ -115,9 +115,9 @@ export default function InventoryView({ expectedRole }: { expectedRole?: Invento
                 : '. Showing all departments.'}
             </p>
           </div>
-          {actualRole === 'department_manager' && (
+          {rule.actions.includes('addResource') && (
             <Link
-              href="/inventory/department-manager/add"
+              href="/inventory/managing-director/add"
               className="rounded-lg bg-[#1f3d36] px-4 py-2.5 text-sm font-medium text-white hover:bg-[#2a4d45]"
             >
               Add resource
