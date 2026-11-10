@@ -36,7 +36,6 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
   const body = await response.text();
   return (body ? JSON.parse(body) : undefined) as T;
 }
-
 function record(value: unknown): Record<string, unknown> {
   return typeof value === 'object' && value !== null ? value as Record<string, unknown> : {};
 }
@@ -104,14 +103,4 @@ export async function saveProfile(profile: ProfileUpdate): Promise<Profile> {
   const saved = record(result);
   if (saved.profile || saved.user || 'firstName' in saved || 'username' in saved) return parseProfile(result);
   return getProfile();
-}
-
-// Retained for the legacy password form. Profile reads and writes above always
-// use the authenticated backend API.
-let legacyPassword = 'demo-password';
-export async function verifyCurrentPassword(input: string): Promise<boolean> {
-  return input === legacyPassword;
-}
-export async function setPassword(input: string): Promise<void> {
-  legacyPassword = input;
 }
