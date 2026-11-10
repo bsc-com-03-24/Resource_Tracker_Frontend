@@ -14,7 +14,6 @@ export default function ProjectDetailsPage() {
   const { user, loading: authLoading } = useCurrentUser();
   const [project, setProject] = useState<Project | null>(null);
   const [name, setName] = useState('');
-  const [code, setCode] = useState('');
   const [startDate, setStartDate] = useState('');
   const [endDate, setEndDate] = useState('');
   const [active, setActive] = useState(true);
@@ -31,7 +30,6 @@ export default function ProjectDetailsPage() {
       const current = await getProject(projectId);
       setProject(current);
       setName(current.name);
-      setCode(current.code);
       setStartDate(current.startDate);
       setEndDate(current.endDate);
       setActive(current.active);
@@ -54,7 +52,7 @@ export default function ProjectDetailsPage() {
     setSaving(true);
     try {
       const saved = await updateProject(project.id, {
-        name: name.trim(), code: code.trim().toUpperCase(),
+        name: name.trim(), code: project.code,
         departmentId: project.departmentId || user?.departmentId || 0,
         startDate, endDate, active,
       });
@@ -80,7 +78,7 @@ export default function ProjectDetailsPage() {
     {project && <form onSubmit={save} className="grid gap-4 rounded-xl border bg-white p-5 md:grid-cols-3">
       <h2 className="text-lg font-semibold md:col-span-3">Project details</h2>
       <label className="grid gap-1 text-sm">Project name<input required maxLength={120} value={name} onChange={e => setName(e.target.value)} className={inputClass}/></label>
-      <label className="grid gap-1 text-sm">Project code<input required minLength={5} maxLength={5} pattern="[A-Za-z0-9]{5}" value={code} onChange={e => setCode(e.target.value.toUpperCase())} className={inputClass}/></label>
+      <div className="grid gap-1 text-sm"><span>Project code</span><div className={`${inputClass} bg-[#f8f8f5] text-[#64716c]`} aria-label="Project code">{project.code || '—'}</div></div>
       <label className="grid gap-1 text-sm">Start date<input required type="date" value={startDate} onChange={e => setStartDate(e.target.value)} className={inputClass}/></label>
       <label className="grid gap-1 text-sm">End date<input required type="date" min={startDate || undefined} value={endDate} onChange={e => setEndDate(e.target.value)} className={inputClass}/></label>
       <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={active} onChange={e => setActive(e.target.checked)}/>{active ? 'Active' : 'Inactive'}</label>
