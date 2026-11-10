@@ -3,8 +3,8 @@
 import { useCallback, useEffect, useState, type FormEvent } from 'react';
 import Link from 'next/link';
 import { useParams } from 'next/navigation';
-import { useCurrentUser } from '@/lib/useCurrentUser';
-import { getProject, updateProject, type Project } from '@/lib/projectsApi';
+import { useCurrentUser } from '../../../lib/useCurrentUser';
+import { getProject, updateProject, type Project } from '../../../lib/projectsApi';
 
 const inputClass = 'rounded-lg border border-[#d8d6ce] bg-white px-3 py-2 text-sm';
 
@@ -27,11 +27,11 @@ export default function ProjectDetailsPage() {
     setLoading(true);
     setError('');
     try {
-      const current = await getProject(projectId);
+      const current = await getProject(Number(projectId));
       setProject(current);
       setName(current.name);
       setStartDate(current.startDate);
-      setEndDate(current.endDate);
+      setEndDate(current.endDate ?? '');
       setActive(current.active);
     } catch (e) {
       setError(e instanceof Error ? e.message : 'Unable to load project details.');
@@ -53,7 +53,7 @@ export default function ProjectDetailsPage() {
     try {
       const saved = await updateProject(project.id, {
         name: name.trim(), code: project.code,
-        departmentId: project.departmentId || user?.departmentId || 0,
+        departmentId: user?.departmentId || 0,
         startDate, endDate, active,
       });
       setProject(saved);
@@ -70,7 +70,7 @@ export default function ProjectDetailsPage() {
 
   return <main className="w-full space-y-5 p-3 md:p-4">
     <header className="flex flex-wrap items-end justify-between gap-3">
-      <div><Link href="/projects" className="text-sm underline">← Back to projects</Link><p className="mt-3 text-sm text-[#64716c]">{project?.departmentName || user.department || 'Department'}</p><h1 className="text-3xl font-semibold">{project?.name ?? 'Project'}</h1><p className="mt-1 text-sm text-[#64716c]">Project code: {project?.code || '—'}</p></div>
+      <div><Link href="/projects" className="text-sm underline">← Back to projects</Link><p className="mt-3 text-sm text-[#64716c]">{project?.department || user.department || 'Department'}</p><h1 className="text-3xl font-semibold">{project?.name ?? 'Project'}</h1><p className="mt-1 text-sm text-[#64716c]">Project code: {project?.code || '—'}</p></div>
       <span className={`rounded-full px-3 py-1 text-sm ${active ? 'bg-green-50 text-green-800' : 'bg-stone-100 text-stone-700'}`}>{active ? 'Active' : 'Inactive'}</span>
     </header>
     {error && <p role="alert" className="rounded-lg bg-red-50 p-3 text-sm text-red-800">{error}</p>}

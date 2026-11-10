@@ -36,6 +36,10 @@ export type ProjectInput = {
   endDate: string | null;
 };
 
+export function generateProjectCode(): string {
+  return `PRJ-${crypto.randomUUID().slice(0, 8).toUpperCase()}`;
+}
+
 const isRecord = (value: unknown): value is Record<string, unknown> =>
   typeof value === 'object' && value !== null;
 
