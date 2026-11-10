@@ -1,7 +1,7 @@
 "use client";
 
 import { ChangeEvent, FormEvent, ReactNode, useEffect, useState } from "react";
-import { getTeams as fetchTeams } from "@/lib/teamsApi";
+import { getTeams as fetchTeams } from "@/app/api/teamsApi";
 import { fetchResourceRecord, fetchResources } from "@/lib/inventory/api";
 import type { Resource } from "@/lib/inventory/types";
 import { getVendors, projectsForTeams, type ProjectOption, type VendorOption } from "@/lib/requestReference";
