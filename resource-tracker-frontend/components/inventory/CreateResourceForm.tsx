@@ -1,10 +1,11 @@
 'use client';
 
 import Link from 'next/link';
-import { useState, type FormEvent } from 'react';
+import { useEffect, useState, type FormEvent } from 'react';
 import { useRouter } from 'next/navigation';
 import { useCurrentUser } from '@/lib/useCurrentUser';
 import { addResource } from '@/lib/inventory/api';
+import { getVendors, type VendorOption } from '@/lib/requestReference';
 import {
   isResourceCategory,
   isResourceType,
@@ -36,15 +37,46 @@ export default function CreateResourceForm() {
   const [error, setError] = useState('');
   const [saving, setSaving] = useState(false);
   const [createdName, setCreatedName] = useState('');
+  const [vendors, setVendors] = useState<VendorOption[]>([]);
+  const [vendorsLoading, setVendorsLoading] = useState(false);
+  const [vendorsError, setVendorsError] = useState('');
 
   const category = isResourceCategory(values.category) ? values.category : null;
   const unitOptions = category ? RESOURCE_CATEGORY_UNITS[category] : [];
+  const isExternal = values.type === 'EXTERNAL';
+
+  useEffect(() => {
+    if (!isExternal) return;
+    let active = true;
+    setVendorsLoading(true);
+    setVendorsError('');
+    getVendors()
+      .then((result) => {
+        if (active) setVendors(result);
+      })
+      .catch((cause: unknown) => {
+        if (active) {
+          setVendorsError(
+            cause instanceof Error ? cause.message : 'Unable to load vendors.'
+          );
+        }
+      })
+      .finally(() => {
+        if (active) setVendorsLoading(false);
+      });
+    return () => {
+      active = false;
+    };
+  }, [isExternal]);
 
   function updateValue(name: keyof typeof values, value: string) {
     setValues((current) => ({
       ...current,
       [name]: value,
       ...(name === 'category' ? { unitOfMeasure: '' } : {}),
+      ...(name === 'type'
+        ? { preferredVendorId: value === 'EXTERNAL' ? current.preferredVendorId : '' }
+        : {}),
     }));
   }
 
@@ -57,7 +89,7 @@ export default function CreateResourceForm() {
       return;
     }
 
-    if (typeof user.departmentId !== 'number') {
+    if (values.type === 'INTERNAL' && typeof user.departmentId !== 'number') {
       setError('Your profile must include a department before creating a resource.');
       return;
     }
@@ -70,8 +102,9 @@ export default function CreateResourceForm() {
 
     const quantity = values.quantity === '' ? undefined : Number(values.quantity);
     const reorderLevel = values.reorderLevel === '' ? undefined : Number(values.reorderLevel);
-    const preferredVendorId =
-      values.preferredVendorId === '' ? undefined : Number(values.preferredVendorId);
+    const preferredVendorId = isExternal && values.preferredVendorId !== ''
+      ? Number(values.preferredVendorId)
+      : undefined;
 
     if (
       !isResourceType(values.type) ||
@@ -89,7 +122,7 @@ export default function CreateResourceForm() {
       (preferredVendorId !== undefined &&
         (!Number.isInteger(preferredVendorId) || preferredVendorId < 0))
     ) {
-      setError('Quantity, reorder level, and vendor ID must be whole numbers of 0 or more.');
+      setError('Quantity, reorder level, and vendor selection must be valid.');
       return;
     }
 
@@ -157,7 +190,9 @@ export default function CreateResourceForm() {
         <div>
           <h1 className="text-2xl font-semibold">Add resource</h1>
           <p className="mt-1 text-sm text-[#5f6b66]">
-            Create a resource for {user.department || 'your department'}.
+            {isExternal
+              ? 'Create an external resource.'
+              : `Create a resource for ${user.department || 'your department'}.`}
           </p>
         </div>
         <Link
@@ -278,17 +313,37 @@ export default function CreateResourceForm() {
           />
         </label>
 
-        <label className="text-sm font-medium">
-          Preferred vendor ID
-          <input
-            type="number"
-            min="0"
-            step="1"
-            value={values.preferredVendorId}
-            onChange={(event) => updateValue('preferredVendorId', event.target.value)}
-            className={fieldClass}
-          />
-        </label>
+        {isExternal && (
+          <label className="text-sm font-medium">
+            Vendor
+            <select
+              value={values.preferredVendorId}
+              disabled={vendorsLoading || Boolean(vendorsError)}
+              onChange={(event) =>
+                updateValue('preferredVendorId', event.target.value)
+              }
+              className={fieldClass}
+            >
+              <option value="">
+                {vendorsLoading
+                  ? 'Loading vendors…'
+                  : vendorsError
+                    ? 'Vendors unavailable'
+                    : 'Select vendor (optional)'}
+              </option>
+              {vendors.map((vendor) => (
+                <option key={vendor.id} value={vendor.id}>
+                  {vendor.name}
+                </option>
+              ))}
+            </select>
+            {vendorsError && (
+              <span role="alert" className="mt-1 block text-xs text-[#7a3a24]">
+                Could not load vendors: {vendorsError}
+              </span>
+            )}
+          </label>
+        )}
 
         <label className="text-sm font-medium sm:col-span-2">
           Description
@@ -302,7 +357,9 @@ export default function CreateResourceForm() {
         </label>
 
         <p className="text-sm text-[#5f6b66] sm:col-span-2">
-          Department ID is taken from your signed-in account.
+          {isExternal
+            ? 'External resources are not assigned to a department.'
+            : 'Department ID is taken from your signed-in account.'}
         </p>
 
         <div className="flex flex-wrap gap-3 sm:col-span-2">

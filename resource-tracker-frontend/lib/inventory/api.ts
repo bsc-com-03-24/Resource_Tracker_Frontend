@@ -90,23 +90,26 @@ export async function addResource(input: CreateResourceInput, user?: SessionUser
   if (user?.role !== 'department_manager') {
     throw new Error('Only department managers can add resources.');
   }
-  if (typeof user.departmentId !== 'number') {
+  if (input.type === 'INTERNAL' && typeof user.departmentId !== 'number') {
     throw new Error('Your profile must include a department before adding a resource.');
+  }
+  const body: RecordValue = {
+    name: input.name,
+    type: input.type,
+    category: input.category,
+    unitOfMeasure: input.unitOfMeasure,
+    quantity: input.quantity,
+    description: input.description,
+    location: input.location,
+    reorderLevel: input.reorderLevel,
+  };
+  if (input.type === 'INTERNAL') body.departmentId = user.departmentId;
+  if (input.type === 'EXTERNAL') {
+    body.preferredVendorId = input.preferredVendorId ?? null;
   }
   const raw = await request<unknown>('/resources', {
     method: 'POST',
-    body: JSON.stringify({
-      name: input.name,
-      type: input.type,
-      category: input.category,
-      unitOfMeasure: input.unitOfMeasure,
-      quantity: input.quantity,
-      description: input.description,
-      location: input.location,
-      reorderLevel: input.reorderLevel,
-      departmentId: user.departmentId,
-      preferredVendorId: input.preferredVendorId ?? null,
-    }),
+    body: JSON.stringify(body),
   });
   return mapResource(raw);
 }

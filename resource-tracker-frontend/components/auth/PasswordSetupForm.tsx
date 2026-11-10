@@ -6,19 +6,15 @@ import { requestPasswordCode, setPassword } from '@/lib/usersApi';
 
 type Step = 'email' | 'password' | 'complete';
 
-function isStrongPassword(password: string): boolean {
-  return (
-    password.length >= 12 &&
-    /[a-z]/.test(password) &&
-    /[A-Z]/.test(password) &&
-    /\d/.test(password) &&
-    /[^A-Za-z0-9]/.test(password)
-  );
-}
-
-export function PasswordSetupForm({ initialCode = '' }: { initialCode?: string }) {
+export function PasswordSetupForm({
+  initialCode = '',
+  initialEmail = '',
+}: {
+  initialCode?: string;
+  initialEmail?: string;
+}) {
   const [step, setStep] = useState<Step>(initialCode ? 'password' : 'email');
-  const [email, setEmail] = useState('');
+  const [email, setEmail] = useState(initialEmail);
   const [code, setCode] = useState(initialCode);
   const [password, setNewPassword] = useState('');
   const [confirm, setConfirm] = useState('');
@@ -48,15 +44,33 @@ export function PasswordSetupForm({ initialCode = '' }: { initialCode?: string }
     }
   }
 
+  async function handleResendCode() {
+    setError('');
+    setNotice('');
+    setBusy(true);
+    try {
+      await requestPasswordCode(email.trim());
+      setNotice(
+        'If an account exists for this email, a verification code has been sent.'
+      );
+    } catch (requestError) {
+      setError(
+        requestError instanceof Error
+          ? requestError.message
+          : 'Unable to resend the verification code.'
+      );
+    } finally {
+      setBusy(false);
+    }
+  }
+
   async function handleSetPassword(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     setError('');
     setNotice('');
 
-    if (!isStrongPassword(password)) {
-      setError(
-        'Use at least 12 characters with an uppercase letter, a lowercase letter, a number, and a symbol.'
-      );
+    if (password.length < 8) {
+      setError('Use a password with at least 8 characters.');
       return;
     }
     if (password !== confirm) {
@@ -127,10 +141,12 @@ export function PasswordSetupForm({ initialCode = '' }: { initialCode?: string }
           <p className="text-sm text-muted-foreground">
             {email ? (
               <>
-            Enter the eight-digit code sent to <span className="font-medium">{email}</span>, then choose a new password.
+                Enter the eight-digit code sent to{' '}
+                <span className="font-medium">{email}</span>, then choose a new
+                password.
               </>
             ) : (
-            'Enter the eight-digit code from your setup email, then choose a new password.'
+              'Enter the eight-digit code from your setup email, then choose a new password.'
             )}
           </p>
           <label className="flex flex-col gap-1.5 text-sm font-medium">
@@ -151,6 +167,7 @@ export function PasswordSetupForm({ initialCode = '' }: { initialCode?: string }
             New password
             <input
               required
+              minLength={8}
               type="password"
               autoComplete="new-password"
               value={password}
@@ -170,7 +187,7 @@ export function PasswordSetupForm({ initialCode = '' }: { initialCode?: string }
             />
           </label>
           <p className="text-xs text-muted-foreground">
-            At least 12 characters, including uppercase and lowercase letters, a number, and a symbol.
+            Use at least 8 characters.
           </p>
           <div className="flex flex-wrap gap-3">
             <button
@@ -180,19 +197,30 @@ export function PasswordSetupForm({ initialCode = '' }: { initialCode?: string }
             >
               {busy ? 'Updating…' : 'Set password'}
             </button>
-            <button
-              type="button"
-              disabled={busy}
-              onClick={() => {
-                setStep('email');
-                setCode('');
-                setNotice('');
-                setError('');
-              }}
-              className="rounded-lg border border-border px-4 py-2.5 text-sm font-medium"
-            >
-              Use another email
-            </button>
+            {email ? (
+              <button
+                type="button"
+                disabled={busy}
+                onClick={handleResendCode}
+                className="rounded-lg border border-border px-4 py-2.5 text-sm font-medium disabled:opacity-60"
+              >
+                {busy ? 'Sending…' : 'Resend verification code'}
+              </button>
+            ) : (
+              <button
+                type="button"
+                disabled={busy}
+                onClick={() => {
+                  setStep('email');
+                  setCode('');
+                  setNotice('');
+                  setError('');
+                }}
+                className="rounded-lg border border-border px-4 py-2.5 text-sm font-medium"
+              >
+                Use another email
+              </button>
+            )}
           </div>
         </form>
       )}

@@ -62,16 +62,26 @@ function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null;
 }
 
+function parseUserRole(value: unknown): UserRole | null {
+  if (typeof value !== 'string') return null;
+  const normalized = value.trim().toUpperCase().replace(/^ROLE_/, '');
+  return USER_ROLES.find((role) => role === normalized) ?? null;
+}
+
 function parseUser(value: unknown): ManagedUser {
   if (!isRecord(value)) {
     throw new Error('The API returned an invalid user record.');
+  }
+
+  const role = parseUserRole(value.role);
+  if (!role) {
+    throw new Error('The API returned an invalid user record (role).');
   }
 
   const problems: string[] = [];
   if (typeof value.id !== 'number') problems.push('id');
   if (typeof value.username !== 'string') problems.push('username');
   if (typeof value.email !== 'string') problems.push('email');
-  if (typeof value.role !== 'string' || !USER_ROLES.includes(value.role as UserRole)) problems.push('role');
   if (value.fullName !== undefined && value.fullName !== null && typeof value.fullName !== 'string') problems.push('fullName');
   if (value.department !== undefined && value.department !== null && (!isRecord(value.department) || typeof value.department.id !== 'number' || typeof value.department.name !== 'string')) problems.push('department');
   if (value.teamIds !== undefined && value.teamIds !== null && (!Array.isArray(value.teamIds) || !value.teamIds.every((id) => typeof id === 'number'))) problems.push('teamIds');
@@ -92,7 +102,7 @@ function parseUser(value: unknown): ManagedUser {
     username: value.username as string,
     fullName: typeof value.fullName === 'string' && value.fullName.trim() ? value.fullName : value.username as string,
     email: value.email as string,
-    role: value.role as UserRole,
+    role,
     department,
     teamIds: Array.isArray(value.teamIds) ? value.teamIds as number[] : [],
     teamNames: Array.isArray(value.teamNames) ? value.teamNames as string[] : [],
@@ -121,9 +131,10 @@ function parseTeam(value: unknown): TeamOption {
     throw new Error('The API returned an invalid team record.');
   }
 
-  const departmentId =
-    isRecord(value.department) && typeof value.department.id === 'number'
-      ? value.department.id
+  const departmentId = isRecord(value.department) && typeof value.department.id === 'number'
+    ? value.department.id
+    : typeof value.departmentId === 'number'
+      ? value.departmentId
       : 0;
   const projects = Array.isArray(value.projects)
     ? value.projects.flatMap((project) =>
@@ -228,10 +239,15 @@ export async function getUsers(
   if (filters.search?.trim()) query.set('search', filters.search.trim());
 
   const result = await apiRequest(`/users?${query}`);
+  const page = isRecord(result)
+    ? typeof result.page === 'number'
+      ? result.page
+      : result.number
+    : undefined;
   if (
     !isRecord(result) ||
     !Array.isArray(result.content) ||
-    typeof result.page !== 'number' ||
+    typeof page !== 'number' ||
     typeof result.size !== 'number' ||
     typeof result.totalElements !== 'number' ||
     typeof result.totalPages !== 'number'
@@ -240,7 +256,7 @@ export async function getUsers(
   }
   return {
     content: result.content.map(parseUser),
-    page: result.page,
+    page,
     size: result.size,
     totalElements: result.totalElements,
     totalPages: result.totalPages,
@@ -307,14 +323,18 @@ export async function createUser(input: CreateUserInput): Promise<ManagedUser> {
     email: string;
     role: ManagedRole;
     departmentId?: number;
-    teamIds: number[];
+    teamIds?: number[];
   } = {
     username: input.username.trim(),
     email: input.email.trim(),
     role: input.role,
-    teamIds: input.teamIds,
   };
-  if (input.departmentId !== undefined) body.departmentId = input.departmentId;
+  if (input.role === 'TEAM_LEAD' && input.departmentId !== undefined) {
+    body.departmentId = input.departmentId;
+  }
+  if (input.role === 'TEAM_LEAD' && input.teamIds.length > 0) {
+    body.teamIds = input.teamIds;
+  }
 
   const result = await apiRequest('/users', {
     method: 'POST',
