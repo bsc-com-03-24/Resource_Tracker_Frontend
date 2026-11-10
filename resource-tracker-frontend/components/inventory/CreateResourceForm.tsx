@@ -5,6 +5,7 @@ import { useEffect, useState, type FormEvent } from 'react';
 import { useRouter } from 'next/navigation';
 import { useCurrentUser } from '@/lib/useCurrentUser';
 import { addResource } from '@/lib/inventory/api';
+import { getDepartments } from '@/app/api/departmentsApi';
 import { getVendors, type VendorOption } from '@/lib/requestReference';
 import {
   isResourceCategory,
@@ -33,6 +34,7 @@ export default function CreateResourceForm() {
     location: '',
     reorderLevel: '',
     preferredVendorId: '',
+    departmentId: '',
   });
   const [error, setError] = useState('');
   const [saving, setSaving] = useState(false);
@@ -40,10 +42,41 @@ export default function CreateResourceForm() {
   const [vendors, setVendors] = useState<VendorOption[]>([]);
   const [vendorsLoading, setVendorsLoading] = useState(false);
   const [vendorsError, setVendorsError] = useState('');
+  const [departments, setDepartments] = useState<Array<{ id: number; name: string }>>([]);
+  const [departmentsLoading, setDepartmentsLoading] = useState(false);
+  const [departmentsError, setDepartmentsError] = useState('');
 
   const category = isResourceCategory(values.category) ? values.category : null;
   const unitOptions = category ? RESOURCE_CATEGORY_UNITS[category] : [];
   const isExternal = values.type === 'EXTERNAL';
+
+  useEffect(() => {
+    if (user?.role !== 'managing_director' || values.type !== 'INTERNAL') return;
+    let active = true;
+    setDepartmentsLoading(true);
+    setDepartmentsError('');
+    getDepartments({ page: 0, size: 100, active: true })
+      .then((result) => {
+        if (active) {
+          setDepartments(
+            result.content.map(({ id, name }) => ({ id, name }))
+          );
+        }
+      })
+      .catch((cause: unknown) => {
+        if (active) {
+          setDepartmentsError(
+            cause instanceof Error ? cause.message : 'Unable to load departments.'
+          );
+        }
+      })
+      .finally(() => {
+        if (active) setDepartmentsLoading(false);
+      });
+    return () => {
+      active = false;
+    };
+  }, [user?.role, values.type]);
 
   useEffect(() => {
     if (!isExternal) return;
@@ -75,7 +108,10 @@ export default function CreateResourceForm() {
       [name]: value,
       ...(name === 'category' ? { unitOfMeasure: '' } : {}),
       ...(name === 'type'
-        ? { preferredVendorId: value === 'EXTERNAL' ? current.preferredVendorId : '' }
+        ? {
+            preferredVendorId: value === 'EXTERNAL' ? current.preferredVendorId : '',
+            departmentId: value === 'INTERNAL' ? current.departmentId : '',
+          }
         : {}),
     }));
   }
@@ -84,13 +120,17 @@ export default function CreateResourceForm() {
     event.preventDefault();
     setError('');
 
-    if (user?.role !== 'department_manager') {
-      setError('Only department managers can create resources.');
+    if (user?.role !== 'managing_director') {
+      setError('Only managing directors can create resources.');
       return;
     }
 
-    if (values.type === 'INTERNAL' && typeof user.departmentId !== 'number') {
-      setError('Your profile must include a department before creating a resource.');
+    const departmentId = values.departmentId === '' ? undefined : Number(values.departmentId);
+    if (
+      values.type === 'INTERNAL' &&
+      (!departmentId || !Number.isInteger(departmentId) || departmentId < 1)
+    ) {
+      setError('Choose a department for the internal resource.');
       return;
     }
 
@@ -136,6 +176,7 @@ export default function CreateResourceForm() {
       location: values.location.trim() || undefined,
       reorderLevel,
       preferredVendorId,
+      departmentId,
     };
 
     setSaving(true);
@@ -153,12 +194,12 @@ export default function CreateResourceForm() {
     return <main className="p-6 text-sm text-[#5f6b66]">Checking access…</main>;
   }
 
-  if (user?.role !== 'department_manager') {
+  if (user?.role !== 'managing_director') {
     return (
       <main className="mx-auto w-full space-y-4 p-6">
         <h1 className="text-2xl font-semibold">Access restricted</h1>
         <p className="text-sm text-[#5f6b66]">
-          Only department managers can create resources.
+          Only managing directors can create resources.
         </p>
         <Link href="/inventory" className="text-sm text-[#1f3d36] underline">
           Return to inventory
@@ -175,7 +216,7 @@ export default function CreateResourceForm() {
           {createdName} was added to the inventory.
         </p>
         <Link
-          href="/inventory/department-manager"
+          href="/inventory/managing-director"
           className="inline-flex rounded-lg bg-[#1f3d36] px-4 py-2.5 text-sm font-medium text-white hover:bg-[#2a4d45]"
         >
           Return to inventory
@@ -192,11 +233,11 @@ export default function CreateResourceForm() {
           <p className="mt-1 text-sm text-[#5f6b66]">
             {isExternal
               ? 'Create an external resource.'
-              : `Create a resource for ${user.department || 'your department'}.`}
+              : 'Create an internal resource for a selected department.'}
           </p>
         </div>
         <Link
-          href="/inventory/department-manager"
+          href="/inventory/managing-director"
           className="text-sm text-[#1f3d36] underline"
         >
           Back to inventory
@@ -356,11 +397,42 @@ export default function CreateResourceForm() {
           />
         </label>
 
-        <p className="text-sm text-[#5f6b66] sm:col-span-2">
-          {isExternal
-            ? 'External resources are not assigned to a department.'
-            : 'Department ID is taken from your signed-in account.'}
-        </p>
+        {values.type === 'INTERNAL' && (
+          <label className="text-sm font-medium">
+            Department
+            <select
+              required
+              value={values.departmentId}
+              disabled={departmentsLoading || Boolean(departmentsError)}
+              onChange={(event) => updateValue('departmentId', event.target.value)}
+              className={fieldClass}
+            >
+              <option value="">
+                {departmentsLoading
+                  ? 'Loading departments…'
+                  : departmentsError
+                    ? 'Departments unavailable'
+                    : 'Select department'}
+              </option>
+              {departments.map((department) => (
+                <option key={department.id} value={department.id}>
+                  {department.name}
+                </option>
+              ))}
+            </select>
+            {departmentsError && (
+              <span role="alert" className="mt-1 block text-xs text-[#7a3a24]">
+                Could not load departments: {departmentsError}
+              </span>
+            )}
+          </label>
+        )}
+
+        {isExternal && (
+          <p className="text-sm text-[#5f6b66] sm:col-span-2">
+            External resources are not assigned to a department.
+          </p>
+        )}
 
         <div className="flex flex-wrap gap-3 sm:col-span-2">
           <button
@@ -372,7 +444,7 @@ export default function CreateResourceForm() {
           </button>
           <button
             type="button"
-            onClick={() => router.push('/inventory/department-manager')}
+            onClick={() => router.push('/inventory/managing-director')}
             className="rounded-lg border border-[#1f3d36] px-4 py-2.5 text-sm text-[#1f3d36]"
           >
             Cancel

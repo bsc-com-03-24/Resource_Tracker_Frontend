@@ -87,11 +87,14 @@ export async function fetchResourceRecord(id: string): Promise<Resource> {
 }
 
 export async function addResource(input: CreateResourceInput, user?: SessionUser): Promise<Resource> {
-  if (user?.role !== 'department_manager') {
-    throw new Error('Only department managers can add resources.');
+  if (user?.role !== 'managing_director') {
+    throw new Error('Only managing directors can add resources.');
   }
-  if (input.type === 'INTERNAL' && typeof user.departmentId !== 'number') {
-    throw new Error('Your profile must include a department before adding a resource.');
+  if (
+    input.type === 'INTERNAL' &&
+    (!Number.isInteger(input.departmentId) || !input.departmentId || input.departmentId < 1)
+  ) {
+    throw new Error('Choose a department for the internal resource.');
   }
   const body: RecordValue = {
     name: input.name,
@@ -103,7 +106,7 @@ export async function addResource(input: CreateResourceInput, user?: SessionUser
     location: input.location,
     reorderLevel: input.reorderLevel,
   };
-  if (input.type === 'INTERNAL') body.departmentId = user.departmentId;
+  if (input.type === 'INTERNAL') body.departmentId = input.departmentId;
   if (input.type === 'EXTERNAL') {
     body.preferredVendorId = input.preferredVendorId ?? null;
   }
