@@ -30,7 +30,6 @@ export type ProjectFilters = {
 
 export type ProjectInput = {
   name: string;
-  code: string;
   departmentId: number;
   startDate: string;
   endDate: string | null;

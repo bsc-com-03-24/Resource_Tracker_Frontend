@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useState, type FormEvent } from 'react';
 import { useRouter } from 'next/navigation';
 import { useCurrentUser } from '../../lib/useCurrentUser';
-import { createProject, generateProjectCode, getProjects, type Project } from '../../lib/projectsApi';
+import { createProject, getProjects, type Project } from '../../lib/projectsApi';
 
 const inputClass = 'rounded-lg border border-[#d8d6ce] bg-white px-3 py-2 text-sm';
 
@@ -59,7 +59,7 @@ export default function ProjectsPage() {
     if (!user?.departmentId) { setError('Your profile does not include a department ID.'); return; }
     if (endDate < startDate) { setError('End date must be on or after the start date.'); return; }
     try {
-      await createProject({ name: name.trim(), code: generateProjectCode(), departmentId: user.departmentId, startDate, endDate });
+      await createProject({ name: name.trim(), departmentId: user.departmentId, startDate, endDate });
       setCreateOpen(false);
       setName(''); setStartDate(''); setEndDate('');
       setNotice('Project created.');
