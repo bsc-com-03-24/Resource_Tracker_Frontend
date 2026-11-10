@@ -191,7 +191,7 @@ export default function RequestForm({
       .catch((error: unknown) => {
         if (!cancelled) {
           const detail = error instanceof Error ? error.message : String(error);
-          if (process.env.NODE_ENV === "development") console.error("Request form choices failed:", detail);
+         // if (process.env.NODE_ENV === "development") console.error("Request form choices failed:", detail);
           setLoadError(process.env.NODE_ENV === "development" ? `Could not load form choices: ${detail}` : "Could not load the choices for this form. Please try again.");
         }
       });
