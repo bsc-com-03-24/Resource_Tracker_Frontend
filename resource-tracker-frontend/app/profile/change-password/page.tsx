@@ -1,5 +1,5 @@
 import Link from 'next/link';
-import { ChangePasswordForm } from '@/components/profile/change-password';
+import { ChangePasswordForm } from '../../components/profile/change-password';
 
 export default function ChangePasswordPage() {
   return (

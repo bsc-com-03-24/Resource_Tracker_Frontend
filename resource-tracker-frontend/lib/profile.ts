@@ -12,14 +12,14 @@ export type Profile = {
 
 export type ProfileUpdate = Pick<Profile, 'firstName' | 'middleName' | 'lastName' | 'position' | 'phoneNumber' | 'address' | 'title'>;
 
-const API_URL = process.env.NEXT_PUBLIC_API_URL ?? '';
-let password = 'demo-password';
+export const FALLBACK_PROFILE_TITLES = ['Mr', 'Mrs', 'Miss', 'Ms', 'Dr'];
 
 async function request<T>(path: string, init?: RequestInit): Promise<T> {
   let response: Response;
   try {
-    response = await fetch(`${API_URL}${path}`, {
-      credentials: 'include',
+    response = await fetch(path, {
+      credentials: 'same-origin',
+      cache: 'no-store',
       headers: { 'Content-Type': 'application/json', ...init?.headers },
       ...init,
     });
@@ -32,33 +32,86 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
     const body = await response.json().catch(() => null);
     throw new Error(body?.message ?? 'Unable to load or save your profile. Try again.');
   }
-  return response.json() as Promise<T>;
+  if (response.status === 204) return undefined as T;
+  const body = await response.text();
+  return (body ? JSON.parse(body) : undefined) as T;
+}
+
+function record(value: unknown): Record<string, unknown> {
+  return typeof value === 'object' && value !== null ? value as Record<string, unknown> : {};
+}
+
+function field(source: Record<string, unknown>, ...keys: string[]): string {
+  for (const key of keys) if (typeof source[key] === 'string') return source[key] as string;
+  return '';
+}
+
+function parseProfile(result: unknown): Profile {
+  const root = record(result);
+  const value = record(root.profile ?? root.user ?? result);
+  const fullName = field(value, 'fullName', 'name').trim().split(/\s+/);
+  return {
+    firstName: field(value, 'firstName') || fullName[0] || '',
+    middleName: field(value, 'middleName'),
+    lastName: field(value, 'lastName') || (fullName.length > 1 ? fullName.slice(1).join(' ') : ''),
+    username: field(value, 'username'),
+    role: field(value, 'role'),
+    position: field(value, 'position', 'jobTitle'),
+    phoneNumber: field(value, 'phoneNumber', 'contactNumber', 'contact'),
+    address: field(value, 'address'),
+    title: field(value, 'title', 'honorific'),
+  };
 }
 
 export async function getProfile(): Promise<Profile> {
-  const result = await request<{ profile?: Profile } | Profile>('/api/users/me/profile');
-  return (result as { profile?: Profile }).profile ?? result as Profile;
+  return parseProfile(await request<unknown>('/api/v1/users/me/profile'));
 }
 
 export async function getProfileTitles(): Promise<string[]> {
-  const result = await request<{ titles?: Array<string | { name?: string; title?: string }> } | Array<string | { name?: string; title?: string }>>('/api/titles');
-  const titles = Array.isArray(result) ? result : result.titles ?? [];
-  return titles.map((item) => typeof item === 'string' ? item : item.name ?? item.title ?? '').filter(Boolean);
+  try {
+    const result = await request<unknown>('/api/v1/titles');
+    const root = record(result);
+    const data = record(root.data);
+    const embedded = record(root._embedded);
+    const resultBody = record(root.result);
+    const titles = Array.isArray(result) ? result
+      : Array.isArray(root.titles) ? root.titles
+        : Array.isArray(root.titleOptions) ? root.titleOptions
+          : Array.isArray(root.content) ? root.content
+            : Array.isArray(root.data) ? root.data
+              : Array.isArray(data.titles) ? data.titles
+                : Array.isArray(data.titleOptions) ? data.titleOptions
+                  : Array.isArray(embedded.titles) ? embedded.titles
+                    : Array.isArray(resultBody.titles) ? resultBody.titles
+                      : [];
+    const backendTitles = titles.map((item) => typeof item === 'string'
+      ? item.trim()
+      : field(record(item), 'name', 'title', 'titleName', 'label', 'value').trim()).filter(Boolean);
+    return backendTitles.length ? [...new Set(backendTitles)] : FALLBACK_PROFILE_TITLES;
+  } catch {
+    // Keep the form usable if this deployment does not expose a title list yet.
+    return FALLBACK_PROFILE_TITLES;
+  }
 }
 
 export async function saveProfile(profile: ProfileUpdate): Promise<Profile> {
-  const result = await request<{ profile?: Profile } | Profile>('/api/users/me/profile', {
+  const result = await request<unknown>('/api/v1/users/me/profile', {
     method: 'PATCH',
     body: JSON.stringify(profile),
   });
-  return (result as { profile?: Profile }).profile ?? result as Profile;
+  // Some APIs return 204 after a successful update. Read the profile again so
+  // the UI reflects the persisted backend representation in either case.
+  const saved = record(result);
+  if (saved.profile || saved.user || 'firstName' in saved || 'username' in saved) return parseProfile(result);
+  return getProfile();
 }
 
-// Legacy password screen behavior; profile data itself always comes from the API.
+// Retained for the legacy password form. Profile reads and writes above always
+// use the authenticated backend API.
+let legacyPassword = 'demo-password';
 export async function verifyCurrentPassword(input: string): Promise<boolean> {
-  return input === password;
+  return input === legacyPassword;
 }
-
 export async function setPassword(input: string): Promise<void> {
-  password = input;
+  legacyPassword = input;
 }

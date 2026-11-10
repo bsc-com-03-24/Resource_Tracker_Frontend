@@ -1,4 +1,4 @@
-import { ProfilePage } from '@/components/profile/personalDetails';
+import { ProfilePage } from '@/app/components/profile/personalDetails';
 
 export const metadata = { title: 'My Profile | Resource Tracker' };
 

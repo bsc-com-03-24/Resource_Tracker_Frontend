@@ -1,7 +1,7 @@
 'use client';
 
 import { useCallback, useEffect, useState } from 'react';
-import { getProfile, getProfileTitles, saveProfile, type Profile, type ProfileUpdate } from '@/lib/profile';
+import { FALLBACK_PROFILE_TITLES, getProfile, getProfileTitles, saveProfile, type Profile, type ProfileUpdate } from '@/lib/profile';
 import { useCurrentUser } from '@/lib/useCurrentUser';
 import { Field, inputClass, primaryButton, secondaryButton } from './Form-parts';
 
@@ -13,7 +13,7 @@ const EMPTY: Profile = {
 export function ProfilePage() {
   const { user, loading: userLoading } = useCurrentUser();
   const [profile, setProfile] = useState<Profile>(EMPTY);
-  const [titles, setTitles] = useState<string[]>([]);
+  const [titles, setTitles] = useState<string[]>(FALLBACK_PROFILE_TITLES);
   const [loading, setLoading] = useState(true);
   const [editing, setEditing] = useState(false);
   const [saving, setSaving] = useState(false);
@@ -38,9 +38,13 @@ export function ProfilePage() {
   useEffect(() => { void load(); }, [load]);
 
   const fullName = [profile.firstName, profile.middleName, profile.lastName].filter(Boolean).join(' ');
+  const role = profile.role || user?.role || '';
+  const roleLabel = role
+    .replace(/_/g, ' ')
+    .replace(/\b\w/g, (letter) => letter.toUpperCase());
   const rows: [string, string][] = [
     ['First name', profile.firstName], ['Middle name', profile.middleName], ['Last name', profile.lastName],
-    ['Username', profile.username], ['Role', profile.role], ['Position', profile.position],
+    ['Username', profile.username || user?.username || ''], ['Role', roleLabel], ['Position', profile.position],
     ['Phone number', profile.phoneNumber], ['Address', profile.address], ['Title', profile.title],
   ];
 
@@ -84,7 +88,7 @@ export function ProfilePage() {
         {message && <p role="status" className="mb-4 rounded-lg bg-green-50 p-3 text-sm text-green-800">{message}</p>}
         {editing ? <form onSubmit={onSave} className="flex flex-col gap-4">
           {(['firstName', 'middleName', 'lastName', 'position', 'phoneNumber', 'address'] as const).map((name) => {
-            const labels = { firstName: 'First name', middleName: 'Middle name', lastName: 'Last name', position: 'Position', phoneNumber: 'Phone number', address: 'Address' };
+            const labels = { firstName: 'First name', middleName: 'Middle name (optional)', lastName: 'Last name', position: 'Position (optional)', phoneNumber: 'Phone number', address: 'Address' };
             return <Field key={name} id={`profile-${name}`} label={labels[name]}>
               <input id={`profile-${name}`} name={name} defaultValue={profile[name]} className={inputClass} type={name === 'phoneNumber' ? 'tel' : 'text'} />
             </Field>;
@@ -92,6 +96,7 @@ export function ProfilePage() {
           <Field id="profile-title" label="Title">
             <select id="profile-title" name="title" defaultValue={profile.title} className={inputClass} required>
               <option value="" disabled>Select a title</option>
+              {profile.title && !titles.includes(profile.title) && <option value={profile.title}>{profile.title}</option>}
               {titles.map((title) => <option key={title} value={title}>{title}</option>)}
             </select>
           </Field>
