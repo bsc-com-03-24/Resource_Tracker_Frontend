@@ -20,6 +20,7 @@ export const NAV: Record<Role, NavItem[]> = {
     { label: 'Users', href: '/users' },
     { label: 'Audit Trail', href: '/audit-trail' },
     { label: 'Settings', href: '/settings' },
+    { label: 'teams', href: '/teams' },
   ],
 
   team_lead: [
@@ -29,6 +30,8 @@ export const NAV: Record<Role, NavItem[]> = {
     { label: 'Inventory', href: '/inventory' },
     { label: 'Notifications', href: '/Notifications' },
     { label: 'Settings', href: '/settings' },
+    { label: 'projects', href: '/projects' },
+    { label: 'teams', href: '/teams' },
   ],
 
   department_manager: [
@@ -38,6 +41,9 @@ export const NAV: Record<Role, NavItem[]> = {
     { label: 'Inventory', href: '/inventory' },
     { label: 'Notifications', href: '/Notifications' },
     { label: 'Settings', href: '/settings' },
+    { label: 'projects', href: '/projects' },
+    { label: 'teams', href: '/teams' },
+    { label: 'departments', href: '/departments' },
   ],
 
   managing_director: [
@@ -48,6 +54,9 @@ export const NAV: Record<Role, NavItem[]> = {
     { label: 'Notifications', href: '/Notifications' },
     { label: 'Audit Trail', href: '/audit-trail' },
     { label: 'Settings', href: '/settings' },
+    { label: 'projects', href: '/projects' },
+    { label: 'teams', href: '/teams' },
+    { label: 'departments', href: '/departments' },
   ],
 };
 

@@ -4,7 +4,7 @@ import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { useEffect, useState } from "react";
 import { getRequests } from "@/lib/requestsApi";
-import { getTeams, getTeamMembers, type TeamRecord } from "@/lib/teamsApi";
+import { getTeams, getTeamMembers, type TeamRecord } from "@/app/api/teamsApi";
 import { useCurrentUser } from "@/lib/useCurrentUser";
 import type { ResourceRequest } from "@/types/request";
 import { DashboardShell } from "../_components/DashboardShell";
