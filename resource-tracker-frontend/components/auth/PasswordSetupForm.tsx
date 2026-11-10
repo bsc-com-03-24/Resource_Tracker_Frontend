@@ -3,12 +3,13 @@
 import Link from 'next/link';
 import { useState, type FormEvent } from 'react';
 import { requestPasswordCode, setPassword } from '@/lib/usersApi';
+import { PasswordInput } from '@/components/ui/PasswordInput';
 
 type Step = 'email' | 'password' | 'complete';
 
 function isStrongPassword(password: string): boolean {
   return (
-    password.length >= 12 &&
+    password.length >= 8 &&
     /[a-z]/.test(password) &&
     /[A-Z]/.test(password) &&
     /\d/.test(password) &&
@@ -55,7 +56,7 @@ export function PasswordSetupForm({ initialCode = '' }: { initialCode?: string }
 
     if (!isStrongPassword(password)) {
       setError(
-        'Use at least 12 characters with an uppercase letter, a lowercase letter, a number, and a symbol.'
+        'Use at least 8 characters with an uppercase letter, a lowercase letter, a number, and a symbol.'
       );
       return;
     }
@@ -147,30 +148,10 @@ export function PasswordSetupForm({ initialCode = '' }: { initialCode?: string }
               className="w-full rounded-lg border border-border bg-surface px-3 py-2.5 text-sm"
             />
           </label>
-          <label className="flex flex-col gap-1.5 text-sm font-medium">
-            New password
-            <input
-              required
-              type="password"
-              autoComplete="new-password"
-              value={password}
-              onChange={(event) => setNewPassword(event.target.value)}
-              className="w-full rounded-lg border border-border bg-surface px-3 py-2.5 text-sm"
-            />
-          </label>
-          <label className="flex flex-col gap-1.5 text-sm font-medium">
-            Confirm new password
-            <input
-              required
-              type="password"
-              autoComplete="new-password"
-              value={confirm}
-              onChange={(event) => setConfirm(event.target.value)}
-              className="w-full rounded-lg border border-border bg-surface px-3 py-2.5 text-sm"
-            />
-          </label>
+          <PasswordInput required minLength={8} label="New password" autoComplete="new-password" value={password} onChange={(event) => setNewPassword(event.target.value)} />
+          <PasswordInput required minLength={8} label="Confirm new password" autoComplete="new-password" value={confirm} onChange={(event) => setConfirm(event.target.value)} />
           <p className="text-xs text-muted-foreground">
-            At least 12 characters, including uppercase and lowercase letters, a number, and a symbol.
+            At least 8 characters, including uppercase and lowercase letters, a number, and a symbol.
           </p>
           <div className="flex flex-wrap gap-3">
             <button
