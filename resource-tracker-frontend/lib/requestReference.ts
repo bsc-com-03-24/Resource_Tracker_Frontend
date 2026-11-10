@@ -1,7 +1,3 @@
-// PLACEHOLDER DATA. The project does not have vendors or projects yet.
-// When the backend provides them (for example GET /api/projects and GET /api/vendors),
-// replace the bodies of getProjects and getVendors. The form will not need to change.
-
 export interface ProjectOption {
   id: string;
   name: string;
@@ -13,34 +9,54 @@ export interface VendorOption {
   name: string;
 }
 
-const PROJECTS: ProjectOption[] = [
-  { id: "prj-001", name: "Data Pipeline", department: "Engineering" },
-  { id: "prj-002", name: "ML Training Cluster", department: "Engineering" },
-  { id: "prj-003", name: "Office Network Upgrade", department: "Infrastructure" },
-  { id: "prj-004", name: "Server Room Refresh", department: "Infrastructure" },
-  { id: "prj-005", name: "Brand Refresh", department: "Marketing" },
-  { id: "prj-006", name: "Office Refresh", department: "Marketing" },
-  { id: "prj-007", name: "Site Safety Week", department: "Operations" },
-  { id: "prj-008", name: "Records Digitisation", department: "Administration" },
-];
+export interface TeamOption {
+  id: string;
+  name: string;
+  projects: ProjectOption[];
+}
 
-const VENDORS: VendorOption[] = [
-  { id: "ven-001", name: "TechSupply Ltd" },
-  { id: "ven-002", name: "CloudHardware Inc" },
-  { id: "ven-003", name: "NetWorks Ltd" },
-  { id: "ven-004", name: "OfficeWorld" },
-  { id: "ven-005", name: "Computer Mart Ltd" },
-  { id: "ven-006", name: "Safety First Supplies" },
-];
+type Page<T> = { content: T[] };
 
-const wait = () => new Promise((resolve) => setTimeout(resolve, 200));
+async function getPage<T>(path: string, query = ""): Promise<T[]> {
+  const response = await fetch(`/api/v1/${path}?page=0&size=100${query}`, {
+    credentials: "include",
+    cache: "no-store",
+  });
+  if (!response.ok) throw new Error("Unable to load request references.");
+  const page = (await response.json()) as Page<T>;
+  return page.content;
+}
 
-export async function getProjects(department?: string): Promise<ProjectOption[]> {
-  await wait();
-  return PROJECTS.filter((p) => !department || p.department === department);
+type ApiTeam = {
+  id: number;
+  name: string;
+  projects: Array<{ id: number; name: string; code: string }>;
+};
+
+type ApiVendor = { id: number; name: string; status?: string };
+
+export async function getTeams(): Promise<TeamOption[]> {
+  const teams = await getPage<ApiTeam>("teams");
+  return teams.map((team) => ({
+    id: String(team.id),
+    name: team.name,
+    projects: team.projects.map((project) => ({
+      id: String(project.id),
+      name: project.name,
+      department: "",
+    })),
+  }));
+}
+
+export async function getProjects(teamIds: number[]): Promise<ProjectOption[]> {
+  const teams = await getTeams();
+  const projects = teams
+    .filter((team) => teamIds.includes(Number(team.id)))
+    .flatMap((team) => team.projects);
+  return Array.from(new Map(projects.map((project) => [project.id, project])).values());
 }
 
 export async function getVendors(): Promise<VendorOption[]> {
-  await wait();
-  return [...VENDORS];
+  const vendors = await getPage<ApiVendor>("vendors");
+  return vendors.map((vendor) => ({ id: String(vendor.id), name: vendor.name }));
 }

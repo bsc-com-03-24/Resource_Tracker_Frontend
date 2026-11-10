@@ -41,6 +41,27 @@ export type Justification = (typeof JUSTIFICATIONS)[number];
 export const FULFILMENT_PREFERENCES = ["Deliver to team", "Collect from store"] as const;
 export type FulfilmentPreference = (typeof FULFILMENT_PREFERENCES)[number];
 
+export type ResourceSource = "internal" | "external";
+
+export interface RequestPayload {
+  teamId: number;
+  projectId: number;
+  vendorId: number | null;
+  justification: string;
+  requiredDate: string;
+  lineItems: Array<{
+    resourceId: number | null;
+    description?: string;
+    manufacturer?: string;
+    unitPrice?: number;
+    quantity: number;
+    category?: string;
+    batchNumber?: string | null;
+    unitOfMeasure?: string;
+    fulfillmentPreference: "INTERNAL" | "EXTERNAL";
+  }>;
+}
+
 export interface RequestComment {
   id: string;
   author: string;
@@ -106,6 +127,9 @@ export interface ResourceRequest {
   project: string;
   teamId: string;
   team: string;
+  department: string;
+  fulfilmentPreference: string;
+  requiredDate: string;
   date: string; // request date, YYYY-MM-DD
   priority?: Priority; // not set until a Department Manager assigns it
   status: RequestStatus;

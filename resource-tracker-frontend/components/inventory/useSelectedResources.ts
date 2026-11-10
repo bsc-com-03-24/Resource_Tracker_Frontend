@@ -5,6 +5,19 @@ import type { Resource } from '../../lib/inventory/types';
 
 const STORAGE_PREFIX = 'inventory-team-lead-selection:';
 const HANDOFF_PREFIX = 'inventory-team-lead-request-handoff:';
+const ADDED_PREFIX = 'inventory-team-lead-request-added:';
+
+export function getRequestHandoffKey(userId: number) {
+  return `${HANDOFF_PREFIX}${userId}`;
+}
+
+export function getAddedRequestResourcesKey(userId: number) {
+  return `${ADDED_PREFIX}${userId}`;
+}
+
+export function saveRequestHandoff(userId: number, resources: Resource[]) {
+  window.sessionStorage.setItem(getRequestHandoffKey(userId), JSON.stringify(resources));
+}
 
 export function useSelectedResources(userId: number) {
   const [selected, setSelected] = useState<Resource[]>([]);
@@ -46,7 +59,22 @@ export function useSelectedResources(userId: number) {
   );
 
   const sendToRequest = useCallback(() => {
-    window.sessionStorage.setItem(`${HANDOFF_PREFIX}${userId}`, JSON.stringify(selected));
+    const handoffKey = getRequestHandoffKey(userId);
+    const savedHandoff = window.sessionStorage.getItem(handoffKey);
+    let existing: Resource[] = [];
+    if (savedHandoff) {
+      try {
+        const parsed: unknown = JSON.parse(savedHandoff);
+        if (Array.isArray(parsed)) existing = parsed as Resource[];
+      } catch {
+        window.sessionStorage.removeItem(handoffKey);
+      }
+    }
+    const merged = [...existing];
+    for (const resource of selected) {
+      if (!merged.some((item) => item.id === resource.id)) merged.push(resource);
+    }
+    saveRequestHandoff(userId, merged);
     update([]);
   }, [selected, update, userId]);
 
@@ -60,20 +88,24 @@ export function useSelectedResources(userId: number) {
 }
 
 export function useRequestHandoff(userId: number) {
-  const [resources, setResources] = useState<Resource[]>([]);
   const storageKey = `${HANDOFF_PREFIX}${userId}`;
+  const [resources, setResources] = useState<Resource[]>([]);
+  const [loaded, setLoaded] = useState(false);
 
   useEffect(() => {
     const saved = window.sessionStorage.getItem(storageKey);
-    if (!saved) return;
+    if (!saved) {
+      setLoaded(true);
+      return;
+    }
     try {
       const handoff = JSON.parse(saved) as Resource[];
       if (Array.isArray(handoff)) setResources(handoff);
-      window.sessionStorage.removeItem(storageKey);
     } catch {
       window.sessionStorage.removeItem(storageKey);
     }
+    setLoaded(true);
   }, [storageKey]);
 
-  return resources;
+  return { resources, loaded };
 }

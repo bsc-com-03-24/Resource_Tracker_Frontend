@@ -6,44 +6,80 @@ import { useEffect, useState } from "react";
 import type { Resource } from "@/lib/inventory/types";
 import RequestHistory from "@/components/requests/RequestHistory";
 import RoleGate from "@/components/requests/RoleGate";
-import { useRequestHandoff, useSelectedResources } from "@/components/inventory/useSelectedResources";
+import {
+  getAddedRequestResourcesKey,
+  getRequestHandoffKey,
+  saveRequestHandoff,
+  useRequestHandoff,
+  useSelectedResources,
+} from "@/components/inventory/useSelectedResources";
 import { createRequest } from "@/lib/requestsApi";
 import type { RequestInput } from "@/types/request";
 import RequestForm from "../RequestForm";
 
 function TeamLeadRequestContent({ user }: { user: Parameters<React.ComponentProps<typeof RoleGate>["children"]>[0] }) {
   const router = useRouter();
-  const [creating, setCreating] = useState(false);
   const selection = useSelectedResources(user.id);
-  const handedOff = useRequestHandoff(user.id);
+  const { resources: handedOff, loaded: handoffLoaded } = useRequestHandoff(user.id);
+  const draftStorageKey = `request-form-draft:${user.id}`;
+  const [creating, setCreating] = useState(false);
   const [handoffQueue, setHandoffQueue] = useState<Resource[]>([]);
-  const displayedResources = handoffQueue.length > 0 ? handoffQueue : selection.selected;
+  const [addedHandoffIds, setAddedHandoffIds] = useState<Set<string>>(() => {
+    if (typeof window === "undefined") return new Set();
+    const saved = window.sessionStorage.getItem(getAddedRequestResourcesKey(user.id));
+    if (!saved) return new Set();
+    try {
+      const ids: unknown = JSON.parse(saved);
+      return Array.isArray(ids) && ids.every((id) => typeof id === "string")
+        ? new Set(ids)
+        : new Set();
+    } catch {
+      window.sessionStorage.removeItem(getAddedRequestResourcesKey(user.id));
+      return new Set();
+    }
+  });
+  const displayedResources =
+    handoffQueue.length > 0
+      ? handoffQueue.filter((resource) => !addedHandoffIds.has(resource.id))
+      : selection.selected;
   const activeResource = handoffQueue[0];
 
   useEffect(() => {
-    if (handedOff.length === 0) return;
+    if (!handoffLoaded) return;
     setHandoffQueue(handedOff);
-    setCreating(true);
-  }, [handedOff]);
+    if (
+      handedOff.length > 0 ||
+      Boolean(window.sessionStorage.getItem(draftStorageKey))
+    ) {
+      setCreating(true);
+    }
+  }, [draftStorageKey, handedOff, handoffLoaded]);
 
   function removeResource(id: string) {
     if (handoffQueue.length > 0) {
       const remaining = handoffQueue.filter((resource) => resource.id !== id);
       setHandoffQueue(remaining);
-      if (remaining.length === 0) setCreating(false);
+      saveRequestHandoff(user.id, remaining);
+      setAddedHandoffIds((added) => {
+        const next = new Set(added);
+        next.delete(id);
+        window.sessionStorage.setItem(
+          getAddedRequestResourcesKey(user.id),
+          JSON.stringify([...next]),
+        );
+        return next;
+      });
       return;
     }
     selection.deselect(id);
   }
 
   async function handleCreate(input: RequestInput) {
-    const created = await createRequest(input);
-    if (handoffQueue.length > 0) {
-      const remaining = handoffQueue.slice(1);
-      setHandoffQueue(remaining);
-      if (remaining.length > 0) return;
-    }
-    router.push(`/requests/${created.id}`);
+    await createRequest(input);
+    setHandoffQueue([]);
+    window.sessionStorage.removeItem(getRequestHandoffKey(user.id));
+    window.sessionStorage.removeItem(getAddedRequestResourcesKey(user.id));
+    router.push("/requests/submitted");
   }
 
   return (
@@ -54,10 +90,10 @@ function TeamLeadRequestContent({ user }: { user: Parameters<React.ComponentProp
             Resources ready for your request
           </h1>
           <p className="mt-1 text-sm text-teal-900">
-            These resources were selected from Inventory. Choose one in the request form below to continue.
+            The first resource is loaded in the form below. After adding each resource, the next selected inventory resource will be loaded automatically.
           </p>
           <ul className="mt-4 grid gap-2 sm:grid-cols-2">
-            {displayedResources.map((resource, index) => (
+            {displayedResources.map((resource) => (
               <li key={resource.id} className="relative rounded-md border border-teal-200 bg-white px-3 py-2 pr-9 text-sm text-stone-800">
                 <span className="font-semibold">{resource.name}</span>
                 <span className="ml-2 text-stone-500">{resource.available} available</span>
@@ -71,9 +107,6 @@ function TeamLeadRequestContent({ user }: { user: Parameters<React.ComponentProp
                   >
                     ×
                   </button>
-                )}
-                {index === 0 && handoffQueue.length > 1 && (
-                  <span className="mt-1 block text-xs text-teal-700">Current request</span>
                 )}
               </li>
             ))}
@@ -100,8 +133,19 @@ function TeamLeadRequestContent({ user }: { user: Parameters<React.ComponentProp
           </button>
           <h1 className="text-2xl font-semibold">New Request</h1>
           <RequestForm
-            key={activeResource?.id ?? "new-request"}
             user={user}
+            queuedResources={handoffQueue}
+            draftStorageKey={draftStorageKey}
+            onQueuedResourceAdded={(resourceId) => {
+              setAddedHandoffIds((added) => {
+                const next = new Set(added).add(resourceId);
+                window.sessionStorage.setItem(
+                  getAddedRequestResourcesKey(user.id),
+                  JSON.stringify([...next]),
+                );
+                return next;
+              });
+            }}
             initial={
               activeResource
                 ? {
@@ -109,6 +153,7 @@ function TeamLeadRequestContent({ user }: { user: Parameters<React.ComponentProp
                   resourceId: activeResource.id,
                   resourceSource: "internal",
                   manufacturer: activeResource.manufacturer,
+                  vendorId: activeResource.vendorId ? String(activeResource.vendorId) : "",
                   department: user.department ?? "",
                 }
                 : undefined
