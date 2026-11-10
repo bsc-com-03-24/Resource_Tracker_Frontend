@@ -3,16 +3,21 @@
 import Link from 'next/link';
 import { useState, type FormEvent } from 'react';
 import { requestPasswordCode, setPassword } from '@/lib/usersApi';
+import { PasswordInput } from '@/components/ui/PasswordInput';
 
 type Step = 'email' | 'password' | 'complete';
 
-export function PasswordSetupForm({
-  initialCode = '',
-  initialEmail = '',
-}: {
-  initialCode?: string;
-  initialEmail?: string;
-}) {
+function isStrongPassword(password: string): boolean {
+  return (
+    password.length >= 8 &&
+    /[a-z]/.test(password) &&
+    /[A-Z]/.test(password) &&
+    /\d/.test(password) &&
+    /[^A-Za-z0-9]/.test(password)
+  );
+}
+
+export function PasswordSetupForm({ initialCode = '' }: { initialCode?: string }) {
   const [step, setStep] = useState<Step>(initialCode ? 'password' : 'email');
   const [email, setEmail] = useState(initialEmail);
   const [code, setCode] = useState(initialCode);
@@ -69,8 +74,10 @@ export function PasswordSetupForm({
     setError('');
     setNotice('');
 
-    if (password.length < 8) {
-      setError('Use a password with at least 8 characters.');
+    if (!isStrongPassword(password)) {
+      setError(
+        'Use at least 12 characters with an uppercase letter, a lowercase letter, a number, and a symbol.'
+      );
       return;
     }
     if (password !== confirm) {
@@ -167,7 +174,6 @@ export function PasswordSetupForm({
             New password
             <input
               required
-              minLength={8}
               type="password"
               autoComplete="new-password"
               value={password}
@@ -187,7 +193,7 @@ export function PasswordSetupForm({
             />
           </label>
           <p className="text-xs text-muted-foreground">
-            Use at least 8 characters.
+            At least 12 characters, including uppercase and lowercase letters, a number, and a symbol.
           </p>
           <div className="flex flex-wrap gap-3">
             <button

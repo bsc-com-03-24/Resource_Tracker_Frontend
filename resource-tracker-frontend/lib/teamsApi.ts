@@ -1,12 +1,12 @@
 export type TeamRecord = {
   id: number; name: string; department: { id: number; name: string } | null;
   manager: { id: number; name: string } | null;
-  projects: Array<{ id: number; name: string; code: string | null }>;
+  projects: Array<{ id: string; name: string; code: string | null }>;
   active: boolean;
 };
 export type TeamFilters = {
   search?: string; page?: number; size?: number; sort?: 'name' | 'isActive' | 'createdAt'; direction?: 'asc' | 'desc';
-  departmentId?: number; managerId?: number; projectId?: number; isActive?: boolean;
+  departmentId?: number; managerId?: number; projectId?: number | string; isActive?: boolean;
 };
 export type TeamPage = { content: TeamRecord[]; page: number; size: number; totalElements: number; totalPages: number };
 export type TeamMember = { id: number; username: string; email: string; fullName: string; role: string; active: boolean; teamIds: number[] };
@@ -23,7 +23,7 @@ function relation(v: unknown): { id: number; name: string } | null {
 function parseTeam(v: unknown): TeamRecord {
   if (!isRecord(v) || typeof v.id !== 'number' || typeof v.name !== 'string') throw new Error('The API returned an invalid team record.');
   return { id: v.id, name: v.name, department: relation(v.department), manager: relation(v.manager),
-    projects: Array.isArray(v.projects) ? v.projects.flatMap((p) => isRecord(p) && typeof p.id === 'number' && typeof p.name === 'string' ? [{ id: p.id, name: p.name, code: typeof p.code === 'string' ? p.code : null }] : []) : [],
+    projects: Array.isArray(v.projects) ? v.projects.flatMap((p) => isRecord(p) && (typeof p.id === 'number' || typeof p.id === 'string') && typeof p.name === 'string' ? [{ id: String(p.id), name: p.name, code: typeof p.code === 'string' ? p.code : null }] : []) : [],
     active: typeof v.active === 'boolean' ? v.active : v.isActive === true };
 }
 function parseMember(v: unknown): TeamMember {

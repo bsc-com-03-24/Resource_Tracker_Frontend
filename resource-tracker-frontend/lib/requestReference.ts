@@ -1,4 +1,4 @@
-import { getTeams as fetchTeams } from '@/lib/teamsApi';
+import { getTeams as fetchTeams } from '@/app/api/teamsApi';
 
 export interface ProjectOption { id: string; name: string; department: string; teamId?: number }
 export interface VendorOption { id: string; name: string }

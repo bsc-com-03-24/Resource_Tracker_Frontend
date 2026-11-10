@@ -74,6 +74,12 @@ The Next.js API routes proxy authenticated requests and keep access and refresh
 tokens in HttpOnly cookies.
 
 Password setup and recovery use the API's single-use eight-digit code flow.
+Changing a password while signed in uses `POST /auth/change-password` through
+the authenticated `/api/v1` proxy. The backend should accept
+`{ "currentPassword": "…", "newPassword": "…" }`, verify the current password
+against the authenticated account, and return a successful 2xx response only
+after persisting the new password. Password reset remains on the login page and
+uses the existing code flow.
 User creation, role changes, deactivation, and setup-resend endpoint contracts
 must be confirmed against the backend implementation. The frontend restricts
 the Users page to ADMIN; the API must enforce the same authorization for user

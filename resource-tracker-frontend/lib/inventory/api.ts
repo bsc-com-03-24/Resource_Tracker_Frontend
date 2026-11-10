@@ -1,7 +1,7 @@
 import type { SessionUser } from '../useCurrentUser';
 import type { CreateResourceInput, ListParams, Resource, ResourceInput, ResourceList, ResourceWithHistory, HistoryEntry } from './types';
 import type { Role } from '../auth';
-import { getDepartments } from '../departmentsApi';
+import { getDepartments } from '../../app/api/departmentsApi';
 
 type RecordValue = Record<string, unknown>;
 const record = (value: unknown): RecordValue => value && typeof value === 'object' ? value as RecordValue : {};
