@@ -1,6 +1,7 @@
 'use client';
 
 import { useCallback, useEffect, useState } from 'react';
+import Link from 'next/link';
 import { FALLBACK_PROFILE_TITLES, getProfile, getProfileTitles, saveProfile, type Profile, type ProfileUpdate } from '@/lib/profile';
 import { useCurrentUser } from '@/lib/useCurrentUser';
 import { Field, inputClass, primaryButton, secondaryButton } from './Form-parts';
@@ -109,6 +110,11 @@ export function ProfilePage() {
           <dl>{rows.map(([label, value]) => <div key={label} className="flex items-center justify-between gap-4 border-b border-border py-3 last:border-0"><dt className="text-sm text-muted-foreground">{label}</dt><dd className="text-right font-medium">{value || '—'}</dd></div>)}</dl>
           <button type="button" onClick={() => { setMessage(''); setEditing(true); }} className={`${primaryButton} mt-6`}>Edit Profile</button>
         </>}
+      </section>
+      <section className="rounded-xl border border-border bg-surface p-6">
+        <h2 className="mb-2 text-lg font-semibold">Account security</h2>
+        <p className="mb-4 text-sm text-muted-foreground">Change your password using your current password. If you forgot it, use the reset flow from login.</p>
+        <Link href="/profile/change-password" className={primaryButton}>Change password</Link>
       </section>
     </main>
   );
