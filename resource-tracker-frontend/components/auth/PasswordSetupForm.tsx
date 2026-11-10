@@ -19,7 +19,7 @@ function isStrongPassword(password: string): boolean {
 
 export function PasswordSetupForm({ initialCode = '' }: { initialCode?: string }) {
   const [step, setStep] = useState<Step>(initialCode ? 'password' : 'email');
-  const [email, setEmail] = useState('');
+  const [email, setEmail] = useState(initialEmail);
   const [code, setCode] = useState(initialCode);
   const [password, setNewPassword] = useState('');
   const [confirm, setConfirm] = useState('');
@@ -49,6 +49,26 @@ export function PasswordSetupForm({ initialCode = '' }: { initialCode?: string }
     }
   }
 
+  async function handleResendCode() {
+    setError('');
+    setNotice('');
+    setBusy(true);
+    try {
+      await requestPasswordCode(email.trim());
+      setNotice(
+        'If an account exists for this email, a verification code has been sent.'
+      );
+    } catch (requestError) {
+      setError(
+        requestError instanceof Error
+          ? requestError.message
+          : 'Unable to resend the verification code.'
+      );
+    } finally {
+      setBusy(false);
+    }
+  }
+
   async function handleSetPassword(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     setError('');
@@ -56,7 +76,7 @@ export function PasswordSetupForm({ initialCode = '' }: { initialCode?: string }
 
     if (!isStrongPassword(password)) {
       setError(
-        'Use at least 8 characters with an uppercase letter, a lowercase letter, a number, and a symbol.'
+        'Use at least 12 characters with an uppercase letter, a lowercase letter, a number, and a symbol.'
       );
       return;
     }
@@ -128,10 +148,12 @@ export function PasswordSetupForm({ initialCode = '' }: { initialCode?: string }
           <p className="text-sm text-muted-foreground">
             {email ? (
               <>
-            Enter the eight-digit code sent to <span className="font-medium">{email}</span>, then choose a new password.
+                Enter the eight-digit code sent to{' '}
+                <span className="font-medium">{email}</span>, then choose a new
+                password.
               </>
             ) : (
-            'Enter the eight-digit code from your setup email, then choose a new password.'
+              'Enter the eight-digit code from your setup email, then choose a new password.'
             )}
           </p>
           <label className="flex flex-col gap-1.5 text-sm font-medium">
@@ -148,10 +170,30 @@ export function PasswordSetupForm({ initialCode = '' }: { initialCode?: string }
               className="w-full rounded-lg border border-border bg-surface px-3 py-2.5 text-sm"
             />
           </label>
-          <PasswordInput required minLength={8} label="New password" autoComplete="new-password" value={password} onChange={(event) => setNewPassword(event.target.value)} />
-          <PasswordInput required minLength={8} label="Confirm new password" autoComplete="new-password" value={confirm} onChange={(event) => setConfirm(event.target.value)} />
+          <label className="flex flex-col gap-1.5 text-sm font-medium">
+            New password
+            <input
+              required
+              type="password"
+              autoComplete="new-password"
+              value={password}
+              onChange={(event) => setNewPassword(event.target.value)}
+              className="w-full rounded-lg border border-border bg-surface px-3 py-2.5 text-sm"
+            />
+          </label>
+          <label className="flex flex-col gap-1.5 text-sm font-medium">
+            Confirm new password
+            <input
+              required
+              type="password"
+              autoComplete="new-password"
+              value={confirm}
+              onChange={(event) => setConfirm(event.target.value)}
+              className="w-full rounded-lg border border-border bg-surface px-3 py-2.5 text-sm"
+            />
+          </label>
           <p className="text-xs text-muted-foreground">
-            At least 8 characters, including uppercase and lowercase letters, a number, and a symbol.
+            At least 12 characters, including uppercase and lowercase letters, a number, and a symbol.
           </p>
           <div className="flex flex-wrap gap-3">
             <button
@@ -161,19 +203,30 @@ export function PasswordSetupForm({ initialCode = '' }: { initialCode?: string }
             >
               {busy ? 'Updating…' : 'Set password'}
             </button>
-            <button
-              type="button"
-              disabled={busy}
-              onClick={() => {
-                setStep('email');
-                setCode('');
-                setNotice('');
-                setError('');
-              }}
-              className="rounded-lg border border-border px-4 py-2.5 text-sm font-medium"
-            >
-              Use another email
-            </button>
+            {email ? (
+              <button
+                type="button"
+                disabled={busy}
+                onClick={handleResendCode}
+                className="rounded-lg border border-border px-4 py-2.5 text-sm font-medium disabled:opacity-60"
+              >
+                {busy ? 'Sending…' : 'Resend verification code'}
+              </button>
+            ) : (
+              <button
+                type="button"
+                disabled={busy}
+                onClick={() => {
+                  setStep('email');
+                  setCode('');
+                  setNotice('');
+                  setError('');
+                }}
+                className="rounded-lg border border-border px-4 py-2.5 text-sm font-medium"
+              >
+                Use another email
+              </button>
+            )}
           </div>
         </form>
       )}

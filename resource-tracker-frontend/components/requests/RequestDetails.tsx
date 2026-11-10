@@ -100,7 +100,7 @@ export default function RequestDetails({
   ];
 
   return (
-    <div className="space-y-8 rounded-xl border bg-white p-6 shadow-sm border-white sm:p-10">
+    <div className="space-y-6 rounded-xl border bg-white p-4 shadow-sm border-white sm:p-5">
       <div className="flex items-start justify-between gap-2">
         <h2 className="text-lg font-semibold">{r.itemDescription}</h2>
         <StatusBadge status={r.status} />

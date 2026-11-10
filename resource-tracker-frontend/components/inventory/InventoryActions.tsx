@@ -2,13 +2,15 @@
 
 import { useState } from 'react';
 import {
-  addResource,
   correctStock,
   editResource,
   recordReturn,
 } from '../../lib/inventory/api';
 import { can, type InventoryAction } from '../../lib/inventory/permissions';
-import type { Resource, ResourceInput } from '../../lib/inventory/types';
+import {
+  type Resource,
+  type ResourceInput,
+} from '../../lib/inventory/types';
 import type { SessionUser } from '../../lib/useCurrentUser';
 import ResourceDialog, { type DialogMode, type DialogValues } from './ResourceDialog';
 
@@ -22,7 +24,6 @@ type ButtonDef = {
 const BUTTONS: ButtonDef[] = [
   { mode: 'return', label: 'Record return', action: 'recordReturn', forResource: true },
   { mode: 'edit', label: 'Edit details', action: 'editResource', forResource: true },
-  { mode: 'add', label: 'Add resource', action: 'addResource', forResource: false },
 ];
 
 type Props = {
@@ -44,7 +45,8 @@ export default function InventoryActions({ user, resource, onDone }: Props) {
     const n = (key: string) => Number(values[key]);
     const text = (key: string) => (values[key] ?? '').trim();
 
-    if (current === 'add' || current === 'edit') {
+    if (current === 'edit') {
+      if (!resource) throw new Error('No resource selected.');
       const input: ResourceInput = {
         name: text('name'),
         category: text('category'),
@@ -57,15 +59,11 @@ export default function InventoryActions({ user, resource, onDone }: Props) {
         description: resource?.description || '',
         location: resource?.location || '',
       };
-      if (current === 'edit' && resource) {
-        let saved = await editResource(resource.id, input, user);
-        if (input.total !== resource.total) {
-          saved = await correctStock(resource.id, input.total, text('correctionReason'));
-        }
-        return { saved, message: `${saved.name} was updated.` };
+      let saved = await editResource(resource.id, input, user);
+      if (input.total !== resource.total) {
+        saved = await correctStock(resource.id, input.total, text('correctionReason'));
       }
-      const saved = await addResource(input, user);
-      return { saved, message: `${saved.name} was added to the inventory.` };
+      return { saved, message: `${saved.name} was updated.` };
     }
 
     if (!resource) throw new Error('No resource selected.');

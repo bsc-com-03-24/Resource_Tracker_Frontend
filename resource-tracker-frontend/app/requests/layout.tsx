@@ -1,10 +1,8 @@
 import type { ReactNode } from "react";
 
-// Spacing for every request page. The app shell does not pad its content.
+// The app shell provides the page gutter for request pages.
 export default function RequestsLayout({ children }: { children: ReactNode }) {
   return (
-    <div className="mx-auto w-full max-w-6xl px-6 py-12 sm:px-10 lg:px-14 lg:py-16">
-      {children}
-    </div>
+    <div className="w-full">{children}</div>
   );
 }

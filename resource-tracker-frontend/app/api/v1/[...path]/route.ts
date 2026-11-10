@@ -1,5 +1,5 @@
 import { NextRequest } from 'next/server';
-import { proxyApiRequest } from '@/lib/server-api';
+import { proxyApiRequest } from '../../../../lib/server-api';
 
 type RouteContext = {
   params: Promise<{ path: string[] }>;

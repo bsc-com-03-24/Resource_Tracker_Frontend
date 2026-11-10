@@ -7,17 +7,10 @@ import { DASHBOARD_ROUTES } from '@/lib/nav';
 import { usePathname, useRouter } from 'next/navigation';
 import { Sidebar } from './Sidebar';
 import { Topbar } from './TopBar';
-import type { ShellUser } from './ProfileMenu';
 import './shell.css';
-
-const PLACEHOLDER_USER: ShellUser = {
-  name: 'Demo User',
-  email: 'demo@example.com',
-};
 
 interface Props {
   children: ReactNode;
-  user?: ShellUser;
   onSignOut?: () => void;
 }
 
@@ -31,7 +24,6 @@ const DASHBOARD_ROLE_MAP = {
 
 export default function AppShell({
   children,
-  user = PLACEHOLDER_USER,
   onSignOut,
 }: Props) {
   const pathname = usePathname();
@@ -105,6 +97,16 @@ export default function AppShell({
     );
   }
 
+  if (!currentUser) {
+    return (
+      <div className="shell">
+        <p className="p-6 text-sm text-stone-600">
+          Redirecting to sign in...
+        </p>
+      </div>
+    );
+  }
+
   // Do not render another role's dashboard while redirecting.
   if (wrongDashboard) {
     return (
@@ -119,14 +121,10 @@ export default function AppShell({
   return (
     <div className="shell">
       <Topbar
-        user={
-          currentUser
-            ? {
-              name: currentUser.name,
-              email: user.email,
-            }
-            : user
-        }
+        user={{
+          name: currentUser.name,
+          email: currentUser.email ?? '',
+        }}
         onSignOut={signOut}
         menuOpen={menuOpen}
         onToggleMenu={() =>
@@ -135,15 +133,15 @@ export default function AppShell({
       />
 
       <Sidebar
-      role={role}
-      user={{
-        name: currentUser?.name ?? user.name,
-        role: currentUser?.role ?? 'User',
-      }}
-      open={menuOpen}
-      onClose={() => setMenuOpenPath(null)}
-      onSignOut={signOut}
-    />
+        role={role}
+        user={{
+          name: currentUser.name,
+          role: currentUser.role,
+        }}
+        open={menuOpen}
+        onClose={() => setMenuOpenPath(null)}
+        onSignOut={signOut}
+      />
 
       <main className="content">
         <div className="content__inner">{children}</div>

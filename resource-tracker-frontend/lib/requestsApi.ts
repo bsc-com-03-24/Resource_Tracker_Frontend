@@ -36,16 +36,66 @@ function mapRequest(v: unknown): ResourceRequest {
 
 export type RequestListFilters = { search?: string; page?: number; size?: number; sort?: string; direction?: 'asc' | 'desc'; status?: string; teamId?: string; projectId?: string; assignedManagerId?: string; needsReassignment?: boolean; from?: string; to?: string };
 export async function getRequests(filters: RequestListFilters = {}): Promise<ResourceRequest[]> {
-  const q = new URLSearchParams({ page: '0', size: '100', sort: 'createdAt', direction: 'desc' });
-  for (const [key, value] of Object.entries(filters)) if (value !== undefined && value !== '' && value !== 'all') {
-    const apiKey = key === 'search' ? 'search' : key;
+  const size = Math.min(100, Math.max(1, Math.floor(filters.size ?? 100)));
+  let page = Math.max(0, Math.floor(filters.page ?? 0));
+  const query = new URLSearchParams({
+    size: String(size),
+    sort: filters.sort ?? 'createdAt',
+    direction: filters.direction ?? 'desc',
+  });
+
+  for (const [key, value] of Object.entries(filters)) {
+    if (key === 'page' || key === 'size' || value === undefined || value === '' || value === 'all') continue;
     const normalized = String(value);
-    q.set(apiKey, key === 'status' ? statusCode[normalized] ?? normalized.toUpperCase() : normalized);
+    query.set(key, key === 'status' ? statusCode[normalized] ?? normalized.toUpperCase() : normalized);
   }
-  const raw = await api<unknown>(`/requests${q.size ? `?${q}` : ''}`);
-  const page = obj(raw); const values = Array.isArray(raw) ? raw : Array.isArray(page.content) ? page.content : Array.isArray(page.items) ? page.items : null;
-  if (!values) throw new Error('The backend returned an unexpected requests response.');
-  return values.map(mapRequest);
+
+  const requests: ResourceRequest[] = [];
+  while (true) {
+    query.set('page', String(page));
+    const raw = await api<unknown>(`/requests?${query}`);
+    const response = obj(raw);
+    const values = Array.isArray(raw)
+      ? raw
+      : Array.isArray(response.content)
+        ? response.content
+        : Array.isArray(response.items)
+          ? response.items
+          : Array.isArray(response.data)
+            ? response.data
+          : null;
+    if (!values) throw new Error('The backend returned an unexpected requests response.');
+
+    requests.push(...values.map(mapRequest));
+    if (Array.isArray(raw) || values.length === 0) break;
+
+    const responseSize = typeof response.size === 'number' && response.size > 0
+      ? response.size
+      : size;
+    const totalPages = typeof response.totalPages === 'number'
+      ? response.totalPages
+      : typeof response.total_pages === 'number'
+        ? response.total_pages
+        : typeof response.totalElements === 'number'
+          ? Math.ceil(response.totalElements / responseSize)
+          : typeof response.total_elements === 'number'
+            ? Math.ceil(response.total_elements / responseSize)
+            : undefined;
+    const hasNext = typeof response.hasNext === 'boolean'
+      ? response.hasNext
+      : typeof response.has_next === 'boolean'
+        ? response.has_next
+        : typeof response.last === 'boolean'
+          ? !response.last
+          : undefined;
+
+    if (totalPages !== undefined && page + 1 >= totalPages) break;
+    if (hasNext === false) break;
+    if (totalPages === undefined && hasNext === undefined && values.length < size) break;
+    page += 1;
+  }
+
+  return requests;
 }
 
 export async function getRequest(id: string): Promise<ResourceRequest | null> {

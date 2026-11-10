@@ -11,7 +11,7 @@ export function Card({ padded = true, className, ...props }: CardProps) {
     <div
       className={cn(
         "rounded-card border border-border bg-surface",
-        padded && "p-5",
+        padded && "p-4",
         className,
       )}
       {...props}
@@ -27,7 +27,7 @@ export interface CardHeaderProps {
 
 export function CardHeader({ title, action, className }: CardHeaderProps) {
   return (
-    <div className={cn("mb-4 flex items-center justify-between", className)}>
+    <div className={cn("mb-3 flex items-center justify-between", className)}>
       <h2 className="text-base font-semibold text-ink">{title}</h2>
       {action}
     </div>

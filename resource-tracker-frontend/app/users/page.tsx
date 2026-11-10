@@ -1,5 +1,6 @@
 'use client';
 
+import { useRouter } from 'next/navigation';
 import { useCallback, useEffect, useMemo, useState, type FormEvent } from 'react';
 import { useCurrentUser } from '@/lib/useCurrentUser';
 import {
@@ -16,8 +17,8 @@ import {
   type ManagedUser,
   type TeamOption,
   UserApiError,
-} from '@/lib/usersApi';
-import type { UsersFilters } from '@/types/users';
+} from '../../lib/usersApi';
+import type { UsersFilters } from '../../types/users';
 
 const ROLE_OPTIONS: Array<{ value: ManagedRole; label: string }> = [
   { value: 'TEAM_LEAD', label: 'Team Lead' },
@@ -91,6 +92,7 @@ function roleLabel(role: string): string {
 }
 
 export default function UsersPage() {
+  const router = useRouter();
   const { user, loading: userLoading } = useCurrentUser();
   const [users, setUsers] = useState<ManagedUser[]>([]);
   const [departments, setDepartments] = useState<DepartmentOption[]>([]);
@@ -127,6 +129,7 @@ export default function UsersPage() {
     [form.departmentId, teams]
   );
   const requiresTeam = form.role === 'TEAM_LEAD';
+  const showsDepartment = form.role === 'TEAM_LEAD';
 
   const loadData = useCallback(async () => {
     setLoading(true);
@@ -205,10 +208,41 @@ export default function UsersPage() {
     setSaving(true);
     try {
       const created = await createUser(form);
-      setFilters((current) => ({ ...current, page: 0 }));
+      const refreshedFilters = { ...filters, page: 0, search: undefined };
+      setFilters(refreshedFilters);
+      setSearchInput('');
+      try {
+        const refreshedUsers = await getUsers(refreshedFilters);
+        setUsers(
+          [
+            created,
+            ...refreshedUsers.content.filter(
+              (person) => person.id !== created.id
+            ),
+          ].slice(0, refreshedUsers.size)
+        );
+        setTotalElements(refreshedUsers.totalElements);
+        setTotalPages(refreshedUsers.totalPages);
+      } catch (refreshError) {
+        setUsers((current) => [
+          created,
+          ...current.filter((person) => person.id !== created.id),
+        ]);
+        setTotalElements((current) => current + 1);
+        setError(
+          `The account was created, but the user list could not be refreshed: ${
+            refreshError instanceof Error
+              ? refreshError.message
+              : 'Unable to load users.'
+          }`
+        );
+      }
       setForm(INITIAL_FORM);
       setShowForm(false);
-      setNotice(`Account created for ${created.fullName}.`);
+      setNotice(
+        `Account created for ${created.fullName} as ${roleLabel(created.role)}.`
+      );
+      router.push(`/password-setup?email=${encodeURIComponent(created.email)}`);
     } catch (createError) {
       setError(userActionError(createError, 'create this account'));
     } finally {
@@ -325,15 +359,16 @@ export default function UsersPage() {
       )}
 
       {showForm && (
-        <section className="rounded-xl border border-border bg-surface p-5">
+        <section className="rounded-xl border border-border bg-surface p-4">
           <h2 className="mb-1 text-lg font-semibold">Create a user</h2>
           <form onSubmit={handleCreate} className="grid gap-4 md:grid-cols-2">
             <label className="flex flex-col gap-1.5 text-sm font-medium">
-              Username
+              Name
               <input
                 required
-                maxLength={120}
-                autoComplete="username"
+                minLength={3}
+                maxLength={50}
+                autoComplete="name"
                 value={form.username}
                 onChange={(event) =>
                   setForm((current) => ({ ...current, username: event.target.value }))
@@ -364,6 +399,10 @@ export default function UsersPage() {
                     setForm((current) => ({
                       ...current,
                       role,
+                      departmentId: role === 'TEAM_LEAD'
+                        ? current.departmentId
+                        : undefined,
+                      teamIds: role === 'TEAM_LEAD' ? current.teamIds : [],
                     }));
                   }
                 }}
@@ -376,79 +415,98 @@ export default function UsersPage() {
                 ))}
               </select>
             </label>
-            <label className="flex flex-col gap-1.5 text-sm font-medium">
-              Department
-              <select
-                value={form.departmentId ?? ''}
-                disabled={departmentsLoading || Boolean(departmentsError)}
-                onChange={(event) =>
-                  setForm((current) => ({
-                    ...current,
-                    departmentId: event.target.value
-                      ? Number(event.target.value)
-                      : undefined,
-                    teamIds: [],
-                  }))
-                }
-                className="rounded-lg border border-border bg-surface px-3 py-2.5 font-normal"
-              >
-                <option value="">
-                  {departmentsLoading
-                    ? 'Loading departments…'
-                    : departmentsError
-                      ? 'Departments unavailable'
-                      : 'No department'}
-                </option>
-                {departments.map((department) => (
-                  <option key={department.id} value={department.id}>
-                    {department.name}
-                  </option>
-                ))}
-              </select>
-            </label>
-            {departmentsError && (
-              <p role="alert" className="text-sm text-danger md:col-span-2">
-                Could not load departments: {departmentsError}
-              </p>
+            {showsDepartment && (
+              <>
+                <label className="flex flex-col gap-1.5 text-sm font-medium">
+                  Department (optional)
+                  <select
+                    value={form.departmentId ?? ''}
+                    disabled={departmentsLoading || Boolean(departmentsError)}
+                    onChange={(event) =>
+                      setForm((current) => ({
+                        ...current,
+                        departmentId: event.target.value
+                          ? Number(event.target.value)
+                          : undefined,
+                        teamIds: [],
+                      }))
+                    }
+                    className="rounded-lg border border-border bg-surface px-3 py-2.5 font-normal"
+                  >
+                    <option value="">
+                      {departmentsLoading
+                        ? 'Loading departments…'
+                        : departmentsError
+                          ? 'Departments unavailable'
+                          : 'All departments'}
+                    </option>
+                    {departments.map((department) => (
+                      <option key={department.id} value={department.id}>
+                        {department.name}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+                {departmentsError && (
+                  <p role="alert" className="text-sm text-danger md:col-span-2">
+                    Could not load departments: {departmentsError}
+                  </p>
+                )}
+              </>
             )}
-            <fieldset className="md:col-span-2">
-              <legend className="mb-2 text-sm font-medium">
-                Teams{requiresTeam ? ' (required for this role)' : ' (optional)'}
-              </legend>
-              {teamsLoading ? (
-                <p className="text-sm text-muted-foreground">Loading teams…</p>
-              ) : teamsError ? (
-                <p className="text-sm text-danger" role="alert">
-                  Teams are unavailable, so team assignments cannot be selected.
-                </p>
-              ) : departmentTeams.length === 0 ? (
-                <p className="text-sm text-muted-foreground">
-                  {form.departmentId === undefined
-                    ? 'No active teams are available.'
-                    : 'No active teams are available in this department.'}
-                </p>
-              ) : (
-                <div className="flex flex-wrap gap-3">
-                  {departmentTeams.map((team) => (
-                    <label key={team.id} className="flex items-center gap-2 text-sm">
-                      <input
-                        type="checkbox"
-                        checked={form.teamIds.includes(team.id)}
-                        onChange={(event) =>
-                          setForm((current) => ({
-                            ...current,
-                            teamIds: event.target.checked
-                              ? [...current.teamIds, team.id]
-                              : current.teamIds.filter((id) => id !== team.id),
-                          }))
-                        }
-                      />
-                      {team.name}
-                    </label>
-                  ))}
-                </div>
-              )}
-            </fieldset>
+            {requiresTeam && (
+              <fieldset className="md:col-span-2">
+                <legend className="mb-2 text-sm font-medium">
+                  Teams (select at least one)
+                </legend>
+                {teamsLoading ? (
+                  <p className="text-sm text-muted-foreground">Loading teams…</p>
+                ) : teamsError ? (
+                  <p className="text-sm text-danger" role="alert">
+                    Teams are unavailable, so team assignments cannot be selected.
+                  </p>
+                ) : departmentTeams.length === 0 ? (
+                  <p className="text-sm text-muted-foreground">
+                    {form.departmentId === undefined
+                      ? 'No active teams are available.'
+                      : 'No active teams are available in this department.'}
+                  </p>
+                ) : (
+                  <details className="max-w-lg rounded-lg border border-border">
+                    <summary className="cursor-pointer px-3 py-2.5 text-sm">
+                      {form.teamIds.length
+                        ? `${form.teamIds.length} team${form.teamIds.length === 1 ? '' : 's'} selected`
+                        : 'Select teams'}
+                    </summary>
+                    <div className="grid gap-2 border-t border-border p-3">
+                      {departmentTeams.map((team) => {
+                        const departmentName = departments.find(
+                          (department) => department.id === team.departmentId
+                        )?.name;
+                        return (
+                          <label key={team.id} className="flex items-center gap-2 text-sm">
+                            <input
+                              type="checkbox"
+                              checked={form.teamIds.includes(team.id)}
+                              onChange={(event) =>
+                                setForm((current) => ({
+                                  ...current,
+                                  teamIds: event.target.checked
+                                    ? [...current.teamIds, team.id]
+                                    : current.teamIds.filter((id) => id !== team.id),
+                                }))
+                              }
+                            />
+                            {team.name}
+                            {departmentName ? ` — ${departmentName}` : ''}
+                          </label>
+                        );
+                      })}
+                    </div>
+                  </details>
+                )}
+              </fieldset>
+            )}
             <div className="md:col-span-2">
               {teamsError && (
                 <p role="alert" className="mb-3 text-sm text-danger">
@@ -459,9 +517,7 @@ export default function UsersPage() {
                 type="submit"
                 disabled={
                   saving ||
-                  departmentsLoading ||
-                  Boolean(departmentsError) ||
-                  teamsLoading ||
+                  (requiresTeam && teamsLoading) ||
                   (requiresTeam &&
                     (Boolean(teamsError) || departmentTeams.length === 0))
                 }
