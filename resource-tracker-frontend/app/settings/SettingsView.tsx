@@ -188,7 +188,7 @@ export default function SettingsView() {
         </button>
         <h1 className="text-3xl font-semibold">Settings</h1>
         <p className="mb-6 mt-1.5 text-sm text-[var(--st-muted)]">
-          Manage your personal preferences. They are saved to your account.
+          Choose a theme for this browser. This preference is stored on this device.
         </p>
 
         {current?.error && (
@@ -241,7 +241,7 @@ export default function SettingsView() {
               {status === 'saving' && <p className="text-[var(--st-muted)]">Saving...</p>}
               {status === 'saved' && (
                 <p role="status" className="text-[var(--st-ok)]">
-                  Saved. Your theme is remembered whenever you sign in.
+                  Saved in this browser.
                 </p>
               )}
               {status === 'error' && (

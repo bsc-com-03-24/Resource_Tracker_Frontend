@@ -452,7 +452,7 @@ export default function UsersPage() {
             <div className="md:col-span-2">
               {teamsError && (
                 <p role="alert" className="mb-3 text-sm text-danger">
-                  Could not load teams: {teamsError}
+                   {teamsError}
                 </p>
               )}
               <button

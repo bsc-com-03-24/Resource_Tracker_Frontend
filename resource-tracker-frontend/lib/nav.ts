@@ -54,7 +54,6 @@ export const NAV: Record<Role, NavItem[]> = {
     { label: 'Notifications', href: '/Notifications' },
     { label: 'Audit Trail', href: '/audit-trail' },
     { label: 'Settings', href: '/settings' },
-    { label: 'projects', href: '/projects' },
     { label: 'teams', href: '/teams' },
     { label: 'departments', href: '/departments' },
   ],

@@ -12,6 +12,8 @@ export default function ProjectDetailsPage() {
   const params = useParams<{ id: string }>();
   const projectId = params.id;
   const { user, loading: authLoading } = useCurrentUser();
+  const canManage = user?.role === 'department_manager';
+  const canView = user?.role === 'team_lead' || user?.role === 'department_manager' || user?.role === 'managing_director';
   const [project, setProject] = useState<Project | null>(null);
   const [name, setName] = useState('');
   const [startDate, setStartDate] = useState('');
@@ -48,13 +50,13 @@ export default function ProjectDetailsPage() {
     if (!project) return;
     setError('');
     setNotice('');
-    if (endDate < startDate) { setError('End date must be on or after the start date.'); return; }
+    if (endDate && endDate < startDate) { setError('End date must be on or after the start date.'); return; }
     setSaving(true);
     try {
       const saved = await updateProject(project.id, {
         name: name.trim(), code: project.code,
-        departmentId: user?.departmentId || 0,
-        startDate, endDate, active,
+        departmentId: project.department.id || user?.departmentId || 0,
+        startDate, endDate: endDate || null, active,
       });
       setProject(saved);
       setNotice('Project changes saved.');
@@ -66,23 +68,23 @@ export default function ProjectDetailsPage() {
   }
 
   if (authLoading || loading) return <main className="p-4">Loading project…</main>;
-  if (user?.role !== 'department_manager') return <main className="p-4">Project management is available to department managers.</main>;
+  if (!canView) return <main className="p-4">Project access is not available for this role.</main>;
 
   return <main className="w-full space-y-5 p-3 md:p-4">
     <header className="flex flex-wrap items-end justify-between gap-3">
-      <div><Link href="/projects" className="text-sm underline">← Back to projects</Link><p className="mt-3 text-sm text-[#64716c]">{project?.department || user.department || 'Department'}</p><h1 className="text-3xl font-semibold">{project?.name ?? 'Project'}</h1><p className="mt-1 text-sm text-[#64716c]">Project code: {project?.code || '—'}</p></div>
+      <div><Link href="/projects" className="text-sm underline">← Back to projects</Link><p className="mt-3 text-sm text-[#64716c]">{project?.department.name || user.department || 'Department'}</p><h1 className="text-3xl font-semibold">{project?.name ?? 'Project'}</h1><p className="mt-1 text-sm text-[#64716c]">Project code: {project?.code || '—'}</p></div>
       <span className={`rounded-full px-3 py-1 text-sm ${active ? 'bg-green-50 text-green-800' : 'bg-stone-100 text-stone-700'}`}>{active ? 'Active' : 'Inactive'}</span>
     </header>
     {error && <p role="alert" className="rounded-lg bg-red-50 p-3 text-sm text-red-800">{error}</p>}
     {notice && <p role="status" className="rounded-lg bg-green-50 p-3 text-sm text-green-800">{notice}</p>}
     {project && <form onSubmit={save} className="grid gap-4 rounded-xl border bg-white p-5 md:grid-cols-3">
       <h2 className="text-lg font-semibold md:col-span-3">Project details</h2>
-      <label className="grid gap-1 text-sm">Project name<input required maxLength={120} value={name} onChange={e => setName(e.target.value)} className={inputClass}/></label>
+      <label className="grid gap-1 text-sm">Project name<input readOnly={!canManage} required maxLength={120} value={name} onChange={e => setName(e.target.value)} className={inputClass}/></label>
       <div className="grid gap-1 text-sm"><span>Project code</span><div className={`${inputClass} bg-[#f8f8f5] text-[#64716c]`} aria-label="Project code">{project.code || '—'}</div></div>
-      <label className="grid gap-1 text-sm">Start date<input required type="date" value={startDate} onChange={e => setStartDate(e.target.value)} className={inputClass}/></label>
-      <label className="grid gap-1 text-sm">End date<input required type="date" min={startDate || undefined} value={endDate} onChange={e => setEndDate(e.target.value)} className={inputClass}/></label>
-      <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={active} onChange={e => setActive(e.target.checked)}/>{active ? 'Active' : 'Inactive'}</label>
-      <button disabled={saving} className="w-fit rounded-lg bg-[#1f3d36] px-4 py-2 text-sm text-white disabled:opacity-50">{saving ? 'Saving…' : 'Save changes'}</button>
+      <label className="grid gap-1 text-sm">Start date<input readOnly={!canManage} required type="date" value={startDate} onChange={e => setStartDate(e.target.value)} className={inputClass}/></label>
+      <label className="grid gap-1 text-sm">End date<input readOnly={!canManage} type="date" min={startDate || undefined} value={endDate} onChange={e => setEndDate(e.target.value)} className={inputClass}/></label>
+      <label className="flex items-center gap-2 text-sm"><input disabled={!canManage} type="checkbox" checked={active} onChange={e => setActive(e.target.checked)}/>{active ? 'Active' : 'Inactive'}</label>
+      {canManage && <button disabled={saving} className="w-fit rounded-lg bg-[#1f3d36] px-4 py-2 text-sm text-white disabled:opacity-50">{saving ? 'Saving…' : 'Save changes'}</button>}
     </form>}
   </main>;
 }

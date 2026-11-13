@@ -99,25 +99,38 @@ async function getCurrentUser(): Promise<SessionUser | null> {
 export function useCurrentUser(): { user: SessionUser | null; loading: boolean } {
   const router = useRouter();
   const pathname = usePathname();
-  const [fetched, setFetched] = useState<{ user: SessionUser | null } | null>(null);
+  const [fetched, setFetched] = useState<{
+    user: SessionUser | null;
+    pathname: string;
+  } | null>(null);
 
   useEffect(() => {
     let cancelled = false;
     getCurrentUser().then((u) => {
-      if (!cancelled) setFetched({ user: u });
+      if (!cancelled) setFetched({ user: u, pathname });
     });
     return () => {
       cancelled = true;
     };
-  }, []);
+  // Recheck when navigation follows login. The root layout stays mounted
+  // across client-side navigation, so a one-time fetch would keep the
+  // unauthenticated result from before login.
+  }, [pathname]);
 
-  const user = fetched?.user ?? null;
-  const loading = fetched === null;
+  const currentFetch = fetched?.pathname === pathname ? fetched : null;
+  const user = currentFetch?.user ?? null;
+  const loading = currentFetch === null;
   const missing = !loading && user === null;
 
   // Not logged in: send the user to the login page and bring them back afterwards.
   useEffect(() => {
-    if (missing) router.replace(`/login?next=${encodeURIComponent(pathname)}`);
+    if (
+      missing &&
+      pathname !== '/login' &&
+      pathname !== '/password-setup'
+    ) {
+      router.replace(`/login?next=${encodeURIComponent(pathname)}`);
+    }
   }, [missing, pathname, router]);
 
   return { user, loading };
