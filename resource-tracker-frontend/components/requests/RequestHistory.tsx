@@ -46,14 +46,11 @@ export default function RequestHistory({
   const [reloadKey, setReloadKey] = useState(0);
   const [page, setPage] = useState(0);
   const [f, setF] = useState<OverviewFilterState>({ ...defaultOverviewFilters, status: initialStatus });
-  const selectedTeamId = f.team === "all" ? undefined : requests.find(request => request.team === f.team)?.teamId;
 
   useEffect(() => {
     let cancelled = false;
     getRequests({
       search: f.search || undefined,
-      status: f.status === "all" ? undefined : f.status,
-      teamId: selectedTeamId,
       from: f.from || undefined,
       to: f.to || undefined,
       sort: "createdAt",
@@ -79,7 +76,7 @@ export default function RequestHistory({
     return () => {
       cancelled = true;
     };
-  }, [reloadKey, f.search, f.status, f.from, f.to, f.sort, selectedTeamId]);
+  }, [reloadKey, f.search, f.from, f.to, f.sort]);
 
   function retry() {
     setLoading(true);
@@ -89,11 +86,13 @@ export default function RequestHistory({
 
   // Everything this role is allowed to see
   const scope = useMemo(
-    () => (department ? requests.filter((r) => r.department === department) : requests),
-    [requests, department]
+    // The API scopes rows to the caller. ResourceRequestResponseDto omits
+    // department/team IDs, so re-filtering by display fields would drop rows.
+    () => requests,
+    [requests]
   );
 
-  const teams = useMemo(() => Array.from(new Set(scope.map((r) => r.team))).sort(), [scope]);
+  const teams = useMemo(() => Array.from(new Set(scope.map((r) => r.team).filter(Boolean))).sort(), [scope]);
 
   const filtered = useMemo(() => {
     const q = f.search.trim().toLowerCase();
@@ -137,7 +136,7 @@ export default function RequestHistory({
   const subtitle = description ?? department;
 
   return (
-    <div className="space-y-10">
+    <div className="space-y-6">
       <header className="flex flex-wrap items-start justify-between gap-4">
         <div className="space-y-1">
           <h1 className="text-2xl font-semibold">{title}</h1>

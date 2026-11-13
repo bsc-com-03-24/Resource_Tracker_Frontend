@@ -48,8 +48,9 @@ export default function TeamLeadDashboard() {
     return () => { cancelled = true; };
   }, [user, submittedRequestId]);
 
-  const teamIds = new Set(teams?.map(team => team.id) ?? user?.teamIds ?? []);
-  const teamRequests = requests?.filter(request => teamIds.has(Number(request.teamId))) ?? [];
+  // The backend request list is scoped to the authenticated Team Lead. The
+  // documented request response has no teamId, so client filtering drops rows.
+  const teamRequests = requests ?? [];
   const count = (statuses: ResourceRequest["status"][]) => requests === null ? "—" : teamRequests.filter(request => statuses.includes(request.status)).length;
 
   return (
@@ -59,7 +60,7 @@ export default function TeamLeadDashboard() {
       { label: "Requests", href: "/requests", icon: "requests" },
       { label: "Inventory", href: "/inventory", icon: "resources" },
       { label: "Notifications", href: "/Notifications", icon: "activity" },
-      { label: "Settings", href: "/Settings", icon: "settings" },
+      { label: "Settings", href: "/settings", icon: "settings" },
     ]}>
       <div id="overview">
         <PageHeading title="Team Lead Dashboard" description="Track your team's resource requests and available supplies." action={
@@ -73,8 +74,8 @@ export default function TeamLeadDashboard() {
         {requestError ? <p role="alert" className="mb-4 text-sm text-red-700">Request information could not be loaded.</p> : null}
         <section aria-label="Team request summary" className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
           <MetricCard label="Total requests" value={requests === null ? "—" : teamRequests.length} detail={requests === null ? "Unavailable" : "Requests for your team"} />
-          <MetricCard label="Pending" value={count(["pending", "under_review"])} detail="Awaiting a decision" />
-          <MetricCard label="Approved" value={count(["approved", "fulfilled"])} detail="Approved or fulfilled" />
+          <MetricCard label="Pending" value={count(["pending"])} detail="Awaiting a decision" />
+          <MetricCard label="Approved" value={count(["approved", "partially_approved", "completed"])} detail="Approved or completed" />
           <MetricCard label="Rejected or queried" value={count(["rejected", "queried"])} detail="Review feedback" />
         </section>
 

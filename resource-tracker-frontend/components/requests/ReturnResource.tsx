@@ -1,13 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import type { ResourceRequest, ReturnCondition, ReturnInput } from "@/types/request";
-
-const CONDITIONS: { value: ReturnCondition; label: string }[] = [
-  { value: "good", label: "Good" },
-  { value: "fair", label: "Fair" },
-  { value: "damaged", label: "Damaged" },
-];
+import type { ResourceRequest, ReturnInput } from "@/types/request";
 
 const control =
   "w-full rounded-md border border-gray-400 bg-white px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-teal-950";
@@ -21,7 +15,6 @@ interface Props {
 export default function ReturnResource({ request: r, onReturn }: Props) {
   const [open, setOpen] = useState(false);
   const [quantity, setQuantity] = useState(String(r.quantity));
-  const [condition, setCondition] = useState<ReturnCondition>("good");
   const [remarks, setRemarks] = useState("");
   const [qtyError, setQtyError] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -39,7 +32,7 @@ export default function ReturnResource({ request: r, onReturn }: Props) {
     setError(null);
     setBusy(true);
     try {
-      await onReturn({ quantityReturned: n, condition, remarks });
+      await onReturn({ quantityReturned: n, remarks });
     } catch (e) {
       setError(e instanceof Error ? e.message : "Failed to submit the return. Please try again.");
       setBusy(false);
@@ -80,24 +73,6 @@ export default function ReturnResource({ request: r, onReturn }: Props) {
           className={control}
         />
         {qtyError && <p className="mt-1 text-xs text-red-600">{qtyError}</p>}
-      </div>
-
-      <div>
-        <label htmlFor="return-condition" className="mb-1 block text-sm text-gray-600">
-          Condition
-        </label>
-        <select
-          id="return-condition"
-          value={condition}
-          onChange={(e) => setCondition(e.target.value as ReturnCondition)}
-          className={control}
-        >
-          {CONDITIONS.map((c) => (
-            <option key={c.value} value={c.value}>
-              {c.label}
-            </option>
-          ))}
-        </select>
       </div>
 
       <div>

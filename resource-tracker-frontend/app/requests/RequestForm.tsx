@@ -251,6 +251,7 @@ export default function RequestForm({
       resourceId: match?.id ?? "",
       resourceSource: match ? sourceFor(match.type) : "",
       manufacturer: match?.manufacturer ?? "",
+      vendorId: match?.preferredVendorId == null ? "" : String(match.preferredVendorId),
       quantity: "",
       requestedDurationDays: "",
     }));
@@ -267,6 +268,7 @@ export default function RequestForm({
       resourceId: resource.id,
       resourceSource: sourceFor(resource.type),
       manufacturer: resource.manufacturer,
+      vendorId: resource.preferredVendorId == null ? "" : String(resource.preferredVendorId),
       quantity: "",
       requestedDurationDays: "",
     }));
@@ -318,10 +320,20 @@ export default function RequestForm({
       const vendorId = values.vendorId.trim() ? numericId(values.vendorId, "Vendor ID") : null;
 
       payload = {
-        teamId, projectId, vendorId, justification: values.justification, requiredDate: values.requiredDate,
+        teamId, projectId, justification: `${values.justification}: ${values.description.trim()}`, requiredDate: values.requiredDate,
         lineItems: [{
-          resourceId: numericId(res!.id, "Resource ID"),
+          resourceId: res.type === "INTERNAL" ? numericId(res.id, "Resource ID") : null,
           quantity: Number(values.quantity),
+          ...(res.type === "EXTERNAL" ? {
+            vendorId,
+            description: values.resourceName.trim(),
+            manufacturer: values.manufacturer || null,
+            unitPrice: Number(values.unitPrice),
+            category: values.category.toUpperCase(),
+            batchNumber: values.batchNumber.trim() || null,
+            unitOfMeasure: values.unitOfMeasure,
+          } : {}),
+          fulfillmentPreference: res.type,
           ...(res.type === "INTERNAL" ? { requestedDurationDays: parseRequestedDurationDays(values.requestedDurationDays)! } : {}),
         }],
       };
@@ -424,11 +436,8 @@ export default function RequestForm({
             </select>
           </Field>
 
-          <Field label="Vendor" htmlFor="vendorId" error={errors.vendorId} hint="Optional. Select a vendor from the catalogue.">
-            <select {...fieldProps("vendorId")}>
-              <option value="">No vendor</option>
-              {refs.vendors.map(vendor => <option key={vendor.id} value={vendor.id}>{vendor.name}</option>)}
-            </select>
+          <Field label="Vendor ID" htmlFor="vendorId" error={errors.vendorId} hint="Required for external procurement. Use the ID from the vendor catalogue.">
+            <input id="vendorId" name="vendorId" type="number" min="1" readOnly={displaySource !== "external"} value={values.vendorId} onChange={e => change("vendorId", e.target.value)} className={displaySource === "external" ? base : readOnlyClass} />
           </Field>
 
           {displaySource === "external" && (

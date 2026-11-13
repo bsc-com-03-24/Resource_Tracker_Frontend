@@ -5,10 +5,11 @@ export type ManagedRole =
   | 'DEPARTMENT_MANAGER'
   | 'MANAGING_DIRECTOR';
 
-export type UserRole = 'ADMIN' | ManagedRole;
+export type UserRole = 'ADMIN' | 'MEMBER' | ManagedRole;
 
 const USER_ROLES: readonly UserRole[] = [
   'ADMIN',
+  'MEMBER',
   'TEAM_LEAD',
   'DEPARTMENT_MANAGER',
   'MANAGING_DIRECTOR',
@@ -89,6 +90,8 @@ function parseUser(value: unknown): ManagedUser {
   if (typeof value.id !== 'number') problems.push('id');
   if (typeof value.username !== 'string') problems.push('username');
   if (typeof value.email !== 'string') problems.push('email');
+  const normalizedRole = typeof value.role === 'string' ? value.role.toUpperCase() : '';
+  if (!USER_ROLES.includes(normalizedRole as UserRole)) problems.push('role');
   if (value.fullName !== undefined && value.fullName !== null && typeof value.fullName !== 'string') problems.push('fullName');
   if (value.department !== undefined && value.department !== null && (!isRecord(value.department) || typeof value.department.id !== 'number' || typeof value.department.name !== 'string')) problems.push('department');
   if (value.teamIds !== undefined && value.teamIds !== null && (!Array.isArray(value.teamIds) || !value.teamIds.every((id) => typeof id === 'number'))) problems.push('teamIds');
@@ -132,7 +135,7 @@ function parseUser(value: unknown): ManagedUser {
     address: typeof value.address === 'string' ? value.address : null,
     title: typeof value.title === 'string' ? value.title : null,
     email: value.email as string,
-    role,
+    role: normalizedRole as UserRole,
     department,
     teamIds,
     teamNames,
@@ -433,11 +436,13 @@ export async function resendUserSetup(id: number): Promise<ManagedUser> {
   }));
 }
 
-export async function requestPasswordCode(email: string): Promise<void> {
-  await apiRequest('/auth/forgot-password', {
+export async function requestPasswordCode(email: string): Promise<{ message: string }> {
+  const result = await apiRequest('/auth/forgot-password', {
     method: 'POST',
     body: JSON.stringify({ email }),
   });
+  if (!isRecord(result) || typeof result.message !== 'string') throw new Error('The API returned an invalid password reset response.');
+  return { message: result.message };
 }
 
 export async function setPassword(
@@ -447,9 +452,9 @@ export async function setPassword(
   if (!/^\d{8}$/.test(code)) {
     throw new Error('Enter the eight-digit password setup code.');
   }
-  const result = await apiRequest('/auth/set-password', {
+  const result = await apiRequest('/auth/password', {
     method: 'POST',
-    body: JSON.stringify({ code, password }),
+    body: JSON.stringify({ code, newPassword: password }),
   });
   if (!isRecord(result) || result.passwordSet !== true) {
     throw new Error('The API did not confirm that the password was set.');
@@ -461,8 +466,9 @@ export async function changePassword(
   currentPassword: string,
   newPassword: string
 ): Promise<void> {
-  await apiRequest('/auth/change-password', {
+  const result = await apiRequest('/auth/password', {
     method: 'POST',
     body: JSON.stringify({ currentPassword, newPassword }),
   });
+  if (!isRecord(result) || result.passwordSet !== true) throw new Error('The API did not confirm that the password was changed.');
 }

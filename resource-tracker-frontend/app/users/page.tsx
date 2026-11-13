@@ -492,6 +492,11 @@ export default function UsersPage() {
               </label>
             ))}
             <div className="md:col-span-2">
+              {teamsError && (
+                <p role="alert" className="mb-3 text-sm text-danger">
+                   {teamsError}
+                </p>
+              )}
               <button
                 type="submit"
                 disabled={saving}
