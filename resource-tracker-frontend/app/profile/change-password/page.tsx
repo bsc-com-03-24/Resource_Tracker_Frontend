@@ -7,7 +7,7 @@ export default function ChangePasswordPage() {
       <Link href="/profile" className="text-sm text-muted-foreground">
         ← Back to profile
       </Link>
-      <section className="rounded-xl border border-border bg-surface p-6">
+      <section className="rounded-xl border border-border bg-surface p-4">
         <h1 className="mb-4 text-lg font-semibold">Change password</h1>
         <ChangePasswordForm />
         <Link href="/password-setup" className="mt-5 block text-sm text-muted-foreground underline">

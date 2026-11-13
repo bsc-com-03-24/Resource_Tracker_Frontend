@@ -165,9 +165,9 @@ export default function NotificationsPage() {
   }
 
   return (
-    <main className="min-h-screen bg-slate-50 px-4 py-8 text-slate-900 sm:px-8">
-      <div className="mx-auto max-w-5xl">
-        <header className="mb-8">
+    <main className="min-h-screen bg-slate-50 text-slate-900">
+      <div className="w-full">
+        <header className="mb-6">
           <p className="mb-2 text-sm font-semibold uppercase tracking-wider text-[#004d4d]">
             Resource Tracker
           </p>
@@ -181,15 +181,15 @@ export default function NotificationsPage() {
           </p>
         </header>
 
-        <section className="mb-8 grid grid-cols-1 gap-4 sm:grid-cols-2">
-          <div className="rounded-xl border border-slate-200 bg-white p-5 shadow-sm">
+        <section className="mb-6 grid grid-cols-1 gap-4 sm:grid-cols-2">
+          <div className="rounded-xl border border-slate-200 bg-white p-4 shadow-sm">
             <p className="text-sm font-medium text-slate-500">
               Total Notifications
             </p>
             <p className="mt-2 text-3xl font-bold">{totalCount}</p>
           </div>
 
-          <div className="rounded-xl border border-slate-200 bg-white p-5 shadow-sm">
+          <div className="rounded-xl border border-slate-200 bg-white p-4 shadow-sm">
             <p className="text-sm font-medium text-slate-500">
               Unread Notifications
             </p>

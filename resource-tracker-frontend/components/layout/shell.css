@@ -2,8 +2,7 @@
 :root {
   --topbar-h: 56px;
   --sidebar-w: 248px;
-  --content-max: 100%;
-  --gutter: 32px;
+  --gutter: 24px;
   --page-x: 24px;
 
   --forest-dark: #263f39;
@@ -333,9 +332,22 @@ body {
 }
 
 .content__inner {
-  max-width: var(--content-max);
-  margin: 0;
-  padding: 32px var(--page-x) 64px;
+  width: 100%;
+  padding: 24px var(--page-x) 40px;
+}
+
+.content__inner > main,
+.content__inner > div {
+  width: 100%;
+  max-width: none;
+  margin-inline: 0;
+  padding: 0;
+}
+
+.content__inner > main > .mx-auto,
+.content__inner > div > .mx-auto {
+  width: 100%;
+  max-width: none;
 }
 
 .coming-soon {
@@ -394,7 +406,7 @@ body {
   }
 
   .content__inner {
-    padding-top: 32px;
+    padding-top: 20px;
   }
 }
 

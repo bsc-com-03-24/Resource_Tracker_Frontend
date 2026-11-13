@@ -46,16 +46,47 @@ export default function ReturnsQueue({ department }: { department?: string }) {
     }
   }
 
-  const pending = entries.filter(({ returned }) => returned.status === "PENDING");
-  const completed = entries.filter(({ returned }) => returned.status !== "PENDING");
-  function Card({ entry, canVerify }: { entry: QueueEntry; canVerify: boolean }) {
-    const { issue, returned } = entry;
-    return <li className="space-y-3 rounded-xl border border-white bg-white p-4 shadow-sm">
-      <div className="flex items-start justify-between gap-3"><div><p className="font-medium">{issue.requestNumber}</p><p className="text-sm text-gray-500">{issue.teamName} · Issue {issue.issueId}</p></div>{canVerify && <div className="flex gap-2"><select aria-label="Return condition" value={condition} onChange={(event) => setCondition(event.target.value as (typeof CONDITIONS)[number])} className="rounded border px-2 py-1 text-sm">{CONDITIONS.map((item) => <option key={item}>{item}</option>)}</select><button onClick={() => void verify(entry)} disabled={busyId === returned.returnId} className="rounded-md bg-teal-950 px-4 py-2 text-sm text-white disabled:opacity-50">{busyId === returned.returnId ? "Verifying…" : "Verify return"}</button></div>}</div>
-      <p className="text-sm">{returned.quantity} returned · {returned.condition ?? "Condition pending"} · {returned.status}</p>
-      {returned.note && <p className="text-sm text-gray-600">{returned.note}</p>}
-      <p className="text-xs text-gray-500">Returned by user {returned.returnedBy}{returned.returnedAt ? ` on ${new Date(returned.returnedAt).toLocaleString()}` : ""}</p>
-    </li>;
+  const departmentRequests = department
+    ? requests.filter((request) => request.department === department)
+    : requests;
+  const waiting = departmentRequests.filter(
+    (r) => r.resourceReturn && !r.resourceReturn.confirmedAt
+  );
+  const confirmed = departmentRequests.filter((r) => r.resourceReturn?.confirmedAt);
+
+  function Card({ r, action }: { r: ResourceRequest; action: boolean }) {
+    const ret = r.resourceReturn!;
+    return (
+      <li className="space-y-3 rounded-xl border border-white bg-white p-4 shadow-sm">
+        <div className="flex items-start justify-between gap-3">
+          <div>
+            <p className="font-medium">{r.itemDescription}</p>
+            <p className="text-sm text-gray-500">
+              {r.id} · {r.department} · {r.team}
+            </p>
+          </div>
+          {action && (
+            <button
+              onClick={() => confirm(r.id)}
+              disabled={busyId === r.id}
+              className="shrink-0 rounded-md bg-teal-950 px-4 py-2 text-sm text-white hover:bg-teal-900 disabled:opacity-50"
+            >
+              {busyId === r.id ? "Confirming..." : "Confirm receipt"}
+            </button>
+          )}
+        </div>
+        <p className="text-sm">
+          {ret.quantityReturned} of {r.quantity} returned · condition:{" "}
+          <span className="capitalize">{ret.condition}</span>
+        </p>
+        {ret.remarks && <p className="text-sm text-gray-600">{ret.remarks}</p>}
+        <p className="text-xs text-gray-500">
+          Returned by {ret.returnedBy} on {new Date(ret.returnedAt).toLocaleString()}
+          {ret.confirmedAt &&
+            ` · Confirmed by ${ret.confirmedBy} on ${new Date(ret.confirmedAt).toLocaleString()}`}
+        </p>
+      </li>
+    );
   }
 
   return <div className="space-y-10">

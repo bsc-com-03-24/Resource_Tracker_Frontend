@@ -9,6 +9,8 @@ import RequestFilters from "./RequestFilters";
 import OverviewFilters, { OverviewFilterState, defaultOverviewFilters } from "./OverviewFilters";
 import RequestList from "./RequestList";
 
+const REQUESTS_PER_PAGE = 20;
+
 interface Props {
   title: string;
   description?: string;
@@ -22,6 +24,7 @@ interface Props {
   /** Dashboard style: stats and the 5 latest requests, no filters */
   compact?: boolean;
   showPriority?: boolean;
+  showSummary?: boolean;
   action?: ReactNode;
 }
 
@@ -34,12 +37,14 @@ export default function RequestHistory({
   filters = "advanced",
   compact = false,
   showPriority = false,
+  showSummary = true,
   action,
 }: Props) {
   const [requests, setRequests] = useState<ResourceRequest[]>([]);
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [reloadKey, setReloadKey] = useState(0);
+  const [page, setPage] = useState(0);
   const [f, setF] = useState<OverviewFilterState>({ ...defaultOverviewFilters, status: initialStatus });
 
   useEffect(() => {
@@ -56,8 +61,14 @@ export default function RequestHistory({
       .then((data) => {
         if (!cancelled) setRequests(data);
       })
-      .catch(() => {
-        if (!cancelled) setLoadError("Failed to load requests. Please try again.");
+      .catch((error: unknown) => {
+        if (!cancelled) {
+          setLoadError(
+            error instanceof Error
+              ? error.message
+              : "Failed to load requests. Please try again."
+          );
+        }
       })
       .finally(() => {
         if (!cancelled) setLoading(false);
@@ -109,6 +120,12 @@ export default function RequestHistory({
     );
     return list;
   }, [scope, f]);
+  const totalPages = Math.max(1, Math.ceil(filtered.length / REQUESTS_PER_PAGE));
+  const currentPage = Math.min(page, totalPages - 1);
+  const visibleRequests = filtered.slice(
+    currentPage * REQUESTS_PER_PAGE,
+    (currentPage + 1) * REQUESTS_PER_PAGE
+  );
 
   const recent = useMemo(
     () => [...scope].sort((a, b) => +new Date(b.createdAt) - +new Date(a.createdAt)).slice(0, 5),
@@ -141,7 +158,7 @@ export default function RequestHistory({
 
       {!loading && !loadError && (
         <>
-          <StatsCards requests={scope} selectedStatus={f.status} onSelectStatus={(status) => setF((current) => ({ ...current, status }))} />
+          {showSummary && <StatsCards requests={scope} />}
 
           {compact ? (
             <section className="space-y-4">
@@ -164,16 +181,55 @@ export default function RequestHistory({
                 {filters === "basic" ? (
                   <RequestFilters
                     filters={{ search: f.search, status: f.status, sort: f.sort }}
-                    onChange={(next) => setF({ ...f, ...next })}
+                    onChange={(next) => {
+                      setF((current) => ({ ...current, ...next }));
+                      setPage(0);
+                      setLoading(true);
+                      setLoadError(null);
+                    }}
                   />
                 ) : (
-                  <OverviewFilters filters={f} onChange={setF} teams={teams} showDepartment={!department} />
+                  <OverviewFilters
+                    filters={f}
+                    onChange={(next) => {
+                      setF(next);
+                      setPage(0);
+                      setLoading(true);
+                      setLoadError(null);
+                    }}
+                    teams={teams}
+                    showDepartment={!department}
+                  />
                 )}
               </div>
-              <p className="text-sm text-gray-500">
-                Showing {filtered.length} of {scope.length} requests
-              </p>
-              <RequestList requests={filtered} hrefFor={hrefFor} showPriority={showPriority} />
+              <div className="flex flex-wrap items-center justify-between gap-3 text-sm text-gray-500">
+                <p>
+                  Showing {filtered.length === 0 ? 0 : currentPage * REQUESTS_PER_PAGE + 1}
+                  –{Math.min((currentPage + 1) * REQUESTS_PER_PAGE, filtered.length)} of {filtered.length} requests
+                </p>
+                <nav aria-label="Request pages" className="flex items-center gap-2">
+                  <button
+                    type="button"
+                    disabled={currentPage === 0}
+                    onClick={() => setPage(currentPage - 1)}
+                    className="rounded border border-gray-300 px-3 py-1.5 disabled:opacity-50"
+                  >
+                    Previous
+                  </button>
+                  <span aria-live="polite">
+                    Page {currentPage + 1} of {totalPages}
+                  </span>
+                  <button
+                    type="button"
+                    disabled={currentPage >= totalPages - 1}
+                    onClick={() => setPage(currentPage + 1)}
+                    className="rounded border border-gray-300 px-3 py-1.5 disabled:opacity-50"
+                  >
+                    Next
+                  </button>
+                </nav>
+              </div>
+              <RequestList requests={visibleRequests} hrefFor={hrefFor} showPriority={showPriority} />
             </section>
           )}
         </>

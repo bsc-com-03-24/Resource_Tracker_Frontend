@@ -31,7 +31,7 @@ export const PERMISSIONS: Record<Role, Rule> = {
     historyScope: 'own',
   },
   department_manager: {
-    actions: ['view', 'search', 'viewHistory', 'addResource', 'editResource'],
+    actions: ['view', 'search', 'viewHistory', 'editResource'],
     resourceScope: 'department',
     historyScope: 'department',
   },
@@ -40,6 +40,7 @@ export const PERMISSIONS: Record<Role, Rule> = {
       'view',
       'search',
       'viewHistory',
+      'addResource',
       'recordReturn',
     ],
     resourceScope: 'all',

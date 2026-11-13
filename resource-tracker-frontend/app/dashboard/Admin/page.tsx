@@ -195,59 +195,6 @@ export default function AdminDashboard() {
         </div>
       )}
 
-      {/* Main dashboard sections */}
-      <div className="mt-5 grid gap-5 xl:grid-cols-2">
-        <Panel
-          title="User Management"
-          action={
-            <Link
-              href="/users"
-              className="text-sm font-medium text-teal-800 hover:text-teal-950"
-            >
-              View users
-            </Link>
-          }
-        >
-          <p className="text-sm text-stone-600">
-            Manage registered accounts, their roles and account status.
-          </p>
-
-          <div className="mt-4">
-            <Link
-              href="/users"
-              className="inline-flex items-center rounded-lg bg-teal-900 px-4 py-2 text-sm font-medium text-white hover:bg-teal-800"
-            >
-              Open User Management
-            </Link>
-          </div>
-        </Panel>
-
-        <Panel
-          title="Audit Trail"
-          action={
-            <Link
-              href="/audit-trail"
-              className="text-sm font-medium text-teal-800 hover:text-teal-950"
-            >
-              View all
-            </Link>
-          }
-        >
-          <p className="text-sm text-stone-600">
-            Monitor recorded actions and changes across the system.
-          </p>
-
-          <div className="mt-4">
-            <Link
-              href="/audit-trail"
-              className="inline-flex items-center rounded-lg bg-teal-900 px-4 py-2 text-sm font-medium text-white hover:bg-teal-800"
-            >
-              Open Audit Trail
-            </Link>
-          </div>
-        </Panel>
-      </div>
-
       {/* Recent audit activity */}
       <div className="mt-5">
         <Panel

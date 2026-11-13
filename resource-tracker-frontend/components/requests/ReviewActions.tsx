@@ -61,7 +61,7 @@ export default function ReviewActions({
   }
 
   return (
-    <div className="space-y-4 rounded-md border border-gray-200 p-5">
+    <div className="space-y-4 rounded-md border border-gray-200 p-4">
       <p className="text-sm font-medium">Review</p>
 
       {r.status === "pending" && (

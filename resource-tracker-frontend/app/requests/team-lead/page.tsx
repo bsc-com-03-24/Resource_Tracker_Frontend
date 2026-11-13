@@ -51,7 +51,7 @@ function TeamLeadRequestContent({ user }: { user: Parameters<React.ComponentProp
   return (
     <div className="space-y-6">
       {displayedResources.length > 0 && (
-        <section className="rounded-xl border-2 border-teal-900 bg-teal-50 p-5" aria-labelledby="inventory-handoff">
+        <section className="rounded-xl border-2 border-teal-900 bg-teal-50 p-4" aria-labelledby="inventory-handoff">
           <h1 id="inventory-handoff" className="text-xl font-semibold text-teal-950">
             Resources ready for your request
           </h1>

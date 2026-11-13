@@ -77,8 +77,7 @@ export default function ExecutiveDashboard() {
         { label: "Requests", href: "/requests", icon: "requests" },
         { label: "Inventory", href: "/inventory", icon: "resources" },
         { label: "Notifications", href: "/Notifications", icon: "activity" },
-        { label: "Audit Trail", href: "/audit-trail", icon: "activity" },
-        { label: "Settings", href: "/Settings", icon: "settings" },
+        { label: "Settings", href: "/settings", icon: "settings" },
       ]}
     >
       <div id="overview" className="space-y-5">
@@ -93,7 +92,6 @@ export default function ExecutiveDashboard() {
           }
         />
 
-        {/* Organization statistics */}
         <section
           aria-label="Organization summary"
           className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4"
@@ -250,7 +248,6 @@ export default function ExecutiveDashboard() {
           </div>
         </section>
 
-        {/* Requests and monthly spending charts */}
         <section className="grid gap-5 xl:grid-cols-2">
           <Panel id="requests" title="Requests by status">
             {analyticsError && <p role="alert" className="text-sm text-red-700">Analytics: {analyticsError}</p>}
@@ -260,20 +257,15 @@ export default function ExecutiveDashboard() {
           <Panel title="Monthly spending">
             <p className="text-sm text-stone-600">Monthly spending is not included in the documented dashboard analytics response.</p>
           </Panel>
-        </section>
 
-        {/* Department spending */}
-        <section id="resources">
           <Panel title="Department spending">
             <p className="text-sm text-stone-600">Department spending is not included in the documented dashboard analytics response.</p>
           </Panel>
-        </section>
 
-        {/* Inventory totals */}
-        <section id="activity">
-          <Panel title="Inventory totals">
-            {analyticsError && <p role="alert" className="mb-2 text-sm text-red-700">Analytics: {analyticsError}</p>}
-            {!analytics ? <p className="text-sm text-stone-500">Loading inventory analytics…</p> : <dl className="divide-y divide-stone-100">{[["On hand", analytics.inventory.onHandQuantity], ["Reserved", analytics.inventory.reservedQuantity], ["Unavailable", analytics.inventory.unavailableQuantity], ["Available", analytics.inventory.availableQuantity], ["Issued", analytics.inventory.issuedQuantity], ["Utilisation rate", analytics.inventory.utilisationRate]].map(([label, amount]) => <div key={String(label)} className="flex justify-between py-2 text-sm"><dt>{label}</dt><dd className="font-medium">{amount}</dd></div>)}</dl>}
+          <Panel title="Department summary">
+            <p className="text-sm text-stone-500">
+              Department summary data is not available yet.
+            </p>
           </Panel>
         </section>
       </div>
