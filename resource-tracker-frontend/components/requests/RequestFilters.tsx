@@ -15,8 +15,9 @@ export const defaultFilters: Filters = {
 const STATUS_OPTIONS = [
   { value: "all", label: "All statuses" },
   { value: "pending", label: "Pending" },
-  { value: "under_review", label: "Under review" },
   { value: "approved", label: "Approved" },
+  { value: "partially_approved", label: "Partially approved" },
+  { value: "completed", label: "Completed" },
   { value: "rejected", label: "Rejected" },
   { value: "queried", label: "Queried" },
   { value: "waitlisted", label: "Waitlisted" },

@@ -5,7 +5,6 @@ import { PRIORITIES, Priority, ResourceRequest, STATUS_LABELS } from "@/types/re
 
 interface Props {
   request: ResourceRequest;
-  onStartReview: () => Promise<void>;
   onSetPriority: (priority: Priority) => Promise<void>;
   onApprove: () => Promise<void>;
   onReject: (reason: string) => Promise<void>;
@@ -16,7 +15,6 @@ type Panel = "reject" | "query" | null;
 
 export default function ReviewActions({
   request: r,
-  onStartReview,
   onSetPriority,
   onApprove,
   onReject,
@@ -67,21 +65,6 @@ export default function ReviewActions({
       <p className="text-sm font-medium">Review</p>
 
       {r.status === "pending" && (
-        <>
-          <p className="text-sm text-gray-600">
-            Start the review to assign a priority and make a decision.
-          </p>
-          <button
-            onClick={() => run(onStartReview)}
-            disabled={busy}
-            className="rounded-md bg-teal-950 px-4 py-2 text-sm text-white hover:bg-teal-900 disabled:opacity-50"
-          >
-            {busy ? "Starting..." : "Start review"}
-          </button>
-        </>
-      )}
-
-      {r.status === "under_review" && (
         <>
           <div>
             <label htmlFor="priority" className="mb-1 block text-sm text-gray-600">
@@ -172,7 +155,7 @@ export default function ReviewActions({
         </>
       )}
 
-      {r.status !== "pending" && r.status !== "under_review" && (
+      {r.status !== "pending" && (
         <p className="text-sm text-gray-600">
           No review actions are available for {STATUS_LABELS[r.status].toLowerCase()} requests.
         </p>

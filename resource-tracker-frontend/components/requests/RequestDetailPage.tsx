@@ -19,7 +19,6 @@ import {
   respondToQuery,
   returnResource,
   setPriority,
-  startReview,
   updateRequest,
 } from "@/lib/requestsApi";
 import RequestDetails from "./RequestDetails";
@@ -234,9 +233,8 @@ export default function RequestDetailPage({ id, user }: Props) {
       <ReviewActions
         key={r.id}
         request={r}
-        onStartReview={async () => setRequest(await startReview(r.id))}
         onSetPriority={async (p: Priority) => setRequest(await setPriority(r.id, p))}
-        onApprove={async () => setRequest(await approveRequest(r.id))}
+        onApprove={async () => setRequest(await approveRequest(r.id, r))}
         onReject={async (reason) => setRequest(await rejectRequest(r.id, reason))}
         onQuery={async (message) => setRequest(await queryRequest(r.id, message))}
       />
@@ -244,7 +242,7 @@ export default function RequestDetailPage({ id, user }: Props) {
 
   const teamLeadActions =
     role === "team_lead"
-      ? { onEdit: () => setEditing(true), onCancelRequest: handleCancel, onRespond: handleRespond }
+      ? { onEdit: r.payload ? () => setEditing(true) : undefined, onCancelRequest: handleCancel, onRespond: handleRespond }
       : {};
 
   return (

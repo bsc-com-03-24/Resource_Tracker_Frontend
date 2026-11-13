@@ -7,6 +7,7 @@ export const REFRESH_TOKEN_COOKIE = 'resource_tracker_refresh';
 export type TokenPair = {
   accessToken: string;
   refreshToken: string;
+  tokenType: 'Bearer';
   accessTokenExpiresIn?: number;
   refreshTokenExpiresIn?: number;
 };
@@ -22,7 +23,10 @@ export function parseTokenPair(value: unknown): TokenPair | null {
   const record = value as Record<string, unknown>;
   if (
     typeof record.accessToken !== 'string' ||
-    typeof record.refreshToken !== 'string'
+    typeof record.refreshToken !== 'string' ||
+    record.tokenType !== 'Bearer' ||
+    typeof record.accessTokenExpiresIn !== 'number' ||
+    typeof record.refreshTokenExpiresIn !== 'number'
   ) {
     return null;
   }
@@ -30,14 +34,9 @@ export function parseTokenPair(value: unknown): TokenPair | null {
   return {
     accessToken: record.accessToken,
     refreshToken: record.refreshToken,
-    accessTokenExpiresIn:
-      typeof record.accessTokenExpiresIn === 'number'
-        ? record.accessTokenExpiresIn
-        : undefined,
-    refreshTokenExpiresIn:
-      typeof record.refreshTokenExpiresIn === 'number'
-        ? record.refreshTokenExpiresIn
-        : undefined,
+    tokenType: 'Bearer',
+    accessTokenExpiresIn: record.accessTokenExpiresIn,
+    refreshTokenExpiresIn: record.refreshTokenExpiresIn,
   };
 }
 

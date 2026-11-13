@@ -26,24 +26,24 @@ interface Props {
 
 const STATUS_HELP: Record<RequestStatus, string> = {
   pending: "Waiting for a Department Manager to start the review.",
-  under_review: "A Department Manager is reviewing this request. It can't be edited right now.",
   approved: "This request was approved and the resource was assigned to the requesting team.",
   rejected: "This request was rejected. You can edit it and resubmit.",
   queried: "The reviewer has a question. Reply below, then edit and resubmit.",
   waitlisted: "This request is waiting for resources to become available.",
   cancelled: "This request was cancelled.",
-  fulfilled: "This request has been fulfilled.",
+  partially_approved: "Some requested quantities were approved.",
+  completed: "This request has been completed.",
 };
 
 const BANNER: Record<RequestStatus, string> = {
   pending: "bg-yellow-50 text-yellow-800",
-  under_review: "bg-purple-50 text-purple-800",
   approved: "bg-green-50 text-green-800",
   rejected: "bg-red-50 text-red-800",
   queried: "bg-blue-50 text-blue-800",
   waitlisted: "bg-yellow-50 text-yellow-800",
   cancelled: "bg-gray-100 text-gray-700",
-  fulfilled: "bg-teal-50 text-teal-800",
+  partially_approved: "bg-amber-50 text-amber-800",
+  completed: "bg-teal-50 text-teal-800",
 };
 
 export default function RequestDetails({
@@ -256,7 +256,12 @@ export default function RequestDetails({
               onClick={onEdit}
               className="rounded-md border px-4 py-2 text-sm border-white shadow-sm"
             >
-              Edit and resubmit
+              Edit Request
+            </button>
+          )}
+          {!onEdit && EDITABLE_STATUSES.includes(r.status) && (
+            <button type="button" disabled title="The backend response does not include the original line item details required to edit this request." className="rounded-md border px-4 py-2 text-sm opacity-60">
+              Edit Request unavailable
             </button>
           )}
           {canCancel && (
