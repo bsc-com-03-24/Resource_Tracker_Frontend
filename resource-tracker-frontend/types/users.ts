@@ -3,6 +3,13 @@ export interface ManagedUser {
   username: string;
   email: string;
   fullName: string;
+  firstName: string;
+  middleName: string | null;
+  lastName: string;
+  position: string | null;
+  phone: string | null;
+  address: string | null;
+  title: string | null;
   role: 'ADMIN' | 'TEAM_LEAD' | 'DEPARTMENT_MANAGER' | 'MANAGING_DIRECTOR';
   department: {
     id: number;

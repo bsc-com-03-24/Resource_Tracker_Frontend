@@ -36,11 +36,11 @@ export default function TeamLeadDashboard() {
       if (teamResult.status === "fulfilled") {
         const membership = teamResult.value.content.filter(team => user.teamIds?.includes(team.id));
         setTeams(membership);
-        const counts = await Promise.allSettled(membership.map(team => getTeamMembers(team.id, { page: 0, size: 1 })));
+        const counts = await Promise.allSettled(membership.map(team => getTeamMembers(team.id)));
         if (cancelled) return;
         const nextCounts: Record<number, number> = {};
         counts.forEach((result, index) => {
-          if (result.status === "fulfilled") nextCounts[membership[index].id] = result.value.totalElements;
+          if (result.status === "fulfilled") nextCounts[membership[index].id] = result.value.length;
         });
         setMemberCounts(nextCounts);
       } else setTeamError(true);

@@ -8,8 +8,8 @@ export type InventoryAction =
   | 'viewHistory'
   | 'addResource'
   | 'editResource'
-  | 'allocate'
-  | 'recordReturn';
+  | 'correctStock'
+  | 'allocate';
 
 type Rule = {
   actions: readonly InventoryAction[];
@@ -21,7 +21,7 @@ type Rule = {
 // To change a privilege, edit it here. The server must enforce the same rules.
 export const PERMISSIONS: Record<Role, Rule> = {
   admin: {
-    actions: ['view', 'search', 'viewHistory'],
+    actions: [],
     resourceScope: 'all',
     historyScope: 'all',
   },
@@ -31,7 +31,7 @@ export const PERMISSIONS: Record<Role, Rule> = {
     historyScope: 'own',
   },
   department_manager: {
-    actions: ['view', 'search', 'viewHistory', 'editResource'],
+    actions: ['view', 'search', 'viewHistory'],
     resourceScope: 'department',
     historyScope: 'department',
   },
@@ -41,7 +41,8 @@ export const PERMISSIONS: Record<Role, Rule> = {
       'search',
       'viewHistory',
       'addResource',
-      'recordReturn',
+      'editResource',
+      'correctStock',
     ],
     resourceScope: 'all',
     historyScope: 'all',
@@ -64,5 +65,5 @@ export function inventoryRoleLabel(role: Role): string {
 }
 
 export function can(role: Role, action: InventoryAction): boolean {
-  return PERMISSIONS[inventoryRole(role)].actions.includes(action);
+  return PERMISSIONS[role].actions.includes(action);
 }

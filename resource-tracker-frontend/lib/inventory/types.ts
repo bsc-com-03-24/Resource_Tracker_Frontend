@@ -9,10 +9,10 @@ export type MovementType =
 
 export type Resource = {
   id: string;
+  code: string;
   name: string;
-  category: string;
   manufacturer: string;
-  batchNumber: string;
+  category: string;
   total: number;
   available: number;
   reorderLevel: number;
@@ -28,6 +28,7 @@ export type Resource = {
   location: string;
   status: string;
   preferredVendorId?: number | null;
+  preferredVendor: string;
 };
 
 export type HistoryEntry = {
@@ -49,10 +50,11 @@ export type Summary = {
 };
 
 export type ResourceList = {
-  items: Resource[];
-  total: number;
+  content: Resource[];
   page: number;
-  pageSize: number;
+  size: number;
+  totalElements: number;
+  totalPages: number;
   lowStockCount?: number;
   summary: Summary;
   facets: { categories: string[]; departments: string[] };
@@ -64,7 +66,7 @@ export type ListParams = {
   department: string;
   lowStock: boolean;
   page: number;
-  pageSize: number;
+  size: number;
 };
 
 export type ResourceWithHistory = {
@@ -74,16 +76,16 @@ export type ResourceWithHistory = {
 
 export type ResourceInput = {
   name: string;
+  type: string;
   category: string;
-  manufacturer: string;
-  batchNumber: string;
-  department: string;
-  total: number;
+  unitOfMeasure: string;
+  description: string;
+  location: string;
+  quantity: number;
+  departmentId?: number | null;
+  preferredVendorId?: number | null;
+  active: boolean;
   reorderLevel: number;
-  type?: string;
-  unitOfMeasure?: string;
-  description?: string;
-  location?: string;
 };
 
 export const RESOURCE_TYPES = ['INTERNAL', 'EXTERNAL'] as const;
@@ -166,7 +168,6 @@ export type CreateResourceInput = {
   location?: string;
   reorderLevel?: number;
   preferredVendorId?: number;
-  departmentId?: number;
 };
 
 export function isResourceType(value: string): value is ResourceType {

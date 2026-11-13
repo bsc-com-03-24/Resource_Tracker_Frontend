@@ -153,7 +153,7 @@ export default function RequestForm({
   useEffect(() => {
     let cancelled = false;
     Promise.allSettled([
-      fetchResources({ q: "", category: "", department: "", lowStock: false, page: 1, pageSize: 100 }, user),
+      fetchResources({ q: "", category: "", department: "", lowStock: false, page: 0, size: 100 }, user),
       fetchTeams({ page: 0, size: 100 }),
     ])
       .then(async ([resourcesResult, teamsResult]) => {
@@ -174,10 +174,10 @@ export default function RequestForm({
         const allProjects = projectsForTeams(memberTeams, department || undefined);
         const projects = allProjects.filter(project => teamId === undefined || project.teamId === teamId);
         const vendors = await getVendors();
-        let resources = list.items;
+        let resources = list.content;
         if (initialResourceId) {
           const latest = await fetchResourceRecord(initialResourceId);
-          resources = [...list.items.filter(resource => resource.id !== latest.id), latest];
+          resources = [...list.content.filter(resource => resource.id !== latest.id), latest];
           setValues(current => ({
             ...current,
             resourceName: latest.name,
@@ -255,8 +255,8 @@ export default function RequestForm({
       requestedDurationDays: "",
     }));
     setErrors((prev) => ({ ...prev, resourceName: undefined, manufacturer: undefined, quantity: undefined, requestedDurationDays: undefined }));
-    if (name.trim()) fetchResources({ q: name.trim(), category: "", department: "", lowStock: false, page: 1, pageSize: 100 }, user)
-      .then(list => setRefs(prev => prev ? { ...prev, resources: Array.from(new Map([...prev.resources, ...list.items].map(r => [r.id, r])).values()) } : prev))
+    if (name.trim()) fetchResources({ q: name.trim(), category: "", department: "", lowStock: false, page: 0, size: 100 }, user)
+      .then(list => setRefs(prev => prev ? { ...prev, resources: Array.from(new Map([...prev.resources, ...list.content].map(r => [r.id, r])).values()) } : prev))
       .catch(() => setLoadError("Could not search the resource catalogue. Please try again."));
   }
 
@@ -396,7 +396,7 @@ export default function RequestForm({
                         onClick={() => pickResource(resource)}
                         className="flex w-full items-center justify-between px-4 py-2 text-left text-sm hover:bg-teal-50"
                       >
-                        <span>{resource.name} <span className="text-xs text-stone-500">({resource.type} · ID {resource.id})</span></span>
+                        <span>{resource.name} <span className="text-xs text-stone-500">({resource.type})</span></span>
                         <span className="ml-4 text-xs text-stone-500">{resource.type === "INTERNAL" ? `${resource.available} available` : "External catalogue"}</span>
                       </button>
                     </li>
@@ -417,10 +417,6 @@ export default function RequestForm({
             />
           </Field>
 
-          <Field label="Resource ID" htmlFor="resourceIdDisplay" hint="Filled from the selected catalogue resource.">
-            <input id="resourceIdDisplay" type="text" readOnly value={values.resourceId} className={readOnlyClass} />
-          </Field>
-
           <Field label="Manufacturer" htmlFor="manufacturer" error={errors.manufacturer} hint="Filled from the resource.">
             <select {...fieldProps("manufacturer")} disabled={!selected}>
               <option value="" disabled hidden>Select a resource first</option>
@@ -428,8 +424,11 @@ export default function RequestForm({
             </select>
           </Field>
 
-          <Field label="Vendor ID" htmlFor="vendorId" error={errors.vendorId} hint="Vendor catalogue is unavailable. This is sent as null unless editing an existing request.">
-            <input id="vendorId" name="vendorId" type="text" readOnly value={values.vendorId} className={readOnlyClass} />
+          <Field label="Vendor" htmlFor="vendorId" error={errors.vendorId} hint="Optional. Select a vendor from the catalogue.">
+            <select {...fieldProps("vendorId")}>
+              <option value="">No vendor</option>
+              {refs.vendors.map(vendor => <option key={vendor.id} value={vendor.id}>{vendor.name}</option>)}
+            </select>
           </Field>
 
           {displaySource === "external" && (
@@ -482,11 +481,11 @@ export default function RequestForm({
             <input type="date" min={today()} {...fieldProps("requiredDate")} />
           </Field>
 
-          <Field label="Project ID" htmlFor="projectId" error={errors.projectId}>
+          <Field label="Project" htmlFor="projectId" error={errors.projectId}>
             <select {...fieldProps("projectId")}><option value="">{refs.projects.length ? "Select a project" : "No projects available for your team"}</option>{refs.projects.map(p => <option key={p.id} value={p.id}>{p.name}</option>)}</select>
           </Field>
 
-          <Field label="Team ID" htmlFor="teamId" error={errors.teamId}>
+          <Field label="Team" htmlFor="teamId" error={errors.teamId}>
             <select {...fieldProps("teamId")} disabled={refs.teams.length <= 1}><option value="">{refs.teams.length ? "Select a team" : "No team membership found"}</option>{refs.teams.map(t => <option key={t.id} value={t.id}>{t.name}</option>)}</select>
           </Field>
 

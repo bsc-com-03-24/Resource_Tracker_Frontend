@@ -26,7 +26,7 @@ export default function ResourceDetail({ id }: { id: string }) {
   const key = `${id}|${reload}|${user?.id ?? 'none'}`;
 
   useEffect(() => {
-    if (!user) return;
+    if (!user || user.role === 'admin') return;
     let cancelled = false;
     fetchResource(id, user).then(
       (data) => {
@@ -44,6 +44,9 @@ export default function ResourceDetail({ id }: { id: string }) {
   }, [key, id, user]);
 
   if (userLoading || !user) return <p className="p-8 text-[#5f6b66]">Loading...</p>;
+  if (user.role === 'admin') {
+    return <main className="mx-auto max-w-3xl p-6"><h1 className="text-2xl font-semibold">Access restricted</h1><p className="mt-2 text-sm">Your role cannot access inventory.</p></main>;
+  }
 
   const backHref = '/inventory';
   const data = result?.data;
@@ -171,15 +174,18 @@ export default function ResourceDetail({ id }: { id: string }) {
                   {[
                     ['Resource type', data.resource.type],
                     ['Category', data.resource.category],
-                    ['Manufacturer', data.resource.manufacturer],
-                    ['Batch number', data.resource.batchNumber],
+                    ['Resource code', data.resource.code || '—'],
                     ['Unit of measure', data.resource.unitOfMeasure],
                     ['Description', data.resource.description],
                     ['Location', data.resource.location],
                     ['Status', data.resource.status],
+                    ['Active', data.resource.active ? 'Yes' : 'No'],
                     ['Total quantity', data.resource.type === 'EXTERNAL' ? 'Not tracked' : String(data.resource.total)],
                     ['Available quantity', data.resource.type === 'EXTERNAL' ? 'Not tracked' : String(data.resource.available)],
+                    ['Reserved quantity', data.resource.type === 'EXTERNAL' ? 'Not tracked' : String(data.resource.reserved)],
+                    ['Unavailable quantity', data.resource.type === 'EXTERNAL' ? 'Not tracked' : String(data.resource.unavailable)],
                     ['Department', data.resource.department],
+                    ['Preferred vendor', data.resource.preferredVendor || '—'],
                     ['Last updated', formatDayTime(data.resource.updatedAt)],
                   ].map(([k, v]) => (
                     <div key={k} className="flex border-b border-[#e3e0d8] py-2.5">
