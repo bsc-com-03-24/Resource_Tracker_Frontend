@@ -64,6 +64,27 @@ export interface RequestPayload {
   }>;
 }
 
+export type ResourceSource = "internal" | "external";
+
+export interface RequestPayload {
+  teamId: number;
+  projectId: number;
+  vendorId: number | null;
+  justification: string;
+  requiredDate: string;
+  lineItems: Array<{
+    resourceId: number | null;
+    description?: string;
+    manufacturer?: string;
+    unitPrice?: number;
+    quantity: number;
+    category?: string;
+    batchNumber?: string | null;
+    unitOfMeasure?: string;
+    fulfillmentPreference: "INTERNAL" | "EXTERNAL";
+  }>;
+}
+
 export interface RequestComment {
   id: string;
   author: string;

@@ -12,6 +12,7 @@ export type Resource = {
   name: string;
   category: string;
   manufacturer: string;
+  vendorId?: number;
   batchNumber: string;
   total: number;
   available: number;
