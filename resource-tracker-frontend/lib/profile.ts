@@ -46,61 +46,47 @@ function field(source: Record<string, unknown>, ...keys: string[]): string {
 }
 
 function parseProfile(result: unknown): Profile {
-  const root = record(result);
-  const value = record(root.profile ?? root.user ?? result);
-  const fullName = field(value, 'fullName', 'name').trim().split(/\s+/);
+  const value = record(result);
+  const nullableStrings = ['middleName', 'position', 'phone', 'address', 'title'];
+  if (
+    typeof value.id !== 'number' || typeof value.username !== 'string' || typeof value.email !== 'string' ||
+    typeof value.fullName !== 'string' || typeof value.firstName !== 'string' || typeof value.lastName !== 'string' ||
+    typeof value.role !== 'string' || typeof value.active !== 'boolean' || (value.teams !== undefined && !Array.isArray(value.teams)) ||
+    nullableStrings.some((key) => value[key] !== undefined && value[key] !== null && typeof value[key] !== 'string') ||
+    !(value.department === undefined || value.department === null || (typeof value.department === 'object' && typeof (value.department as Record<string, unknown>).id === 'number' && typeof (value.department as Record<string, unknown>).name === 'string')) ||
+    (Array.isArray(value.teams) && value.teams.some((team: unknown) => typeof team !== 'object' || team === null || typeof (team as Record<string, unknown>).id !== 'number' || typeof (team as Record<string, unknown>).name !== 'string'))
+  ) throw new Error('The backend returned an invalid profile response.');
   return {
-    firstName: field(value, 'firstName') || fullName[0] || '',
+    firstName: value.firstName,
     middleName: field(value, 'middleName'),
-    lastName: field(value, 'lastName') || (fullName.length > 1 ? fullName.slice(1).join(' ') : ''),
-    username: field(value, 'username'),
-    role: field(value, 'role'),
-    position: field(value, 'position', 'jobTitle'),
-    phoneNumber: field(value, 'phoneNumber', 'contactNumber', 'contact'),
+    lastName: value.lastName,
+    username: value.username,
+    role: value.role,
+    position: field(value, 'position'),
+    phoneNumber: field(value, 'phone'),
     address: field(value, 'address'),
-    title: field(value, 'title', 'honorific'),
+    title: field(value, 'title'),
   };
 }
 
 export async function getProfile(): Promise<Profile> {
-  return parseProfile(await request<unknown>('/api/v1/users/me/profile'));
-}
-
-export async function getProfileTitles(): Promise<string[]> {
-  try {
-    const result = await request<unknown>('/api/v1/titles');
-    const root = record(result);
-    const data = record(root.data);
-    const embedded = record(root._embedded);
-    const resultBody = record(root.result);
-    const titles = Array.isArray(result) ? result
-      : Array.isArray(root.titles) ? root.titles
-        : Array.isArray(root.titleOptions) ? root.titleOptions
-          : Array.isArray(root.content) ? root.content
-            : Array.isArray(root.data) ? root.data
-              : Array.isArray(data.titles) ? data.titles
-                : Array.isArray(data.titleOptions) ? data.titleOptions
-                  : Array.isArray(embedded.titles) ? embedded.titles
-                    : Array.isArray(resultBody.titles) ? resultBody.titles
-                      : [];
-    const backendTitles = titles.map((item) => typeof item === 'string'
-      ? item.trim()
-      : field(record(item), 'name', 'title', 'titleName', 'label', 'value').trim()).filter(Boolean);
-    return backendTitles.length ? [...new Set(backendTitles)] : FALLBACK_PROFILE_TITLES;
-  } catch {
-    // Keep the form usable if this deployment does not expose a title list yet.
-    return FALLBACK_PROFILE_TITLES;
-  }
+  return parseProfile(await request<unknown>('/api/v1/auth/me'));
 }
 
 export async function saveProfile(profile: ProfileUpdate): Promise<Profile> {
-  const result = await request<unknown>('/api/v1/users/me/profile', {
+  const result = await request<unknown>('/api/v1/auth/me', {
     method: 'PATCH',
-    body: JSON.stringify(profile),
+    body: JSON.stringify({
+      firstName: profile.firstName,
+      middleName: profile.middleName,
+      lastName: profile.lastName,
+      position: profile.position,
+      phone: profile.phoneNumber,
+      address: profile.address,
+      title: profile.title,
+    }),
   });
   // Some APIs return 204 after a successful update. Read the profile again so
   // the UI reflects the persisted backend representation in either case.
-  const saved = record(result);
-  if (saved.profile || saved.user || 'firstName' in saved || 'username' in saved) return parseProfile(result);
-  return getProfile();
+  return parseProfile(result);
 }

@@ -16,7 +16,7 @@ export default async function PasswordSetupPage({
     <main className="flex min-h-screen items-center justify-center bg-stone-100 px-4 py-10">
       <section className="w-full max-w-md rounded-xl border border-border bg-surface p-6">
         <h1 className="text-xl font-semibold">
-          {initialEmail ? 'Verify your email' : 'Set or reset your password'}
+          {initialEmail ? 'Set your password' : 'Set or reset your password'}
         </h1>
         <p className="mb-5 mt-2 text-sm text-muted-foreground">
           {initialEmail

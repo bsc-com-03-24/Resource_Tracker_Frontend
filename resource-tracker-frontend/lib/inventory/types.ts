@@ -12,6 +12,7 @@ export type Resource = {
   name: string;
   category: string;
   manufacturer: string;
+  vendorId?: number;
   batchNumber: string;
   total: number;
   available: number;
@@ -166,6 +167,7 @@ export type CreateResourceInput = {
   location?: string;
   reorderLevel?: number;
   preferredVendorId?: number;
+  departmentId?: number;
 };
 
 export function isResourceType(value: string): value is ResourceType {

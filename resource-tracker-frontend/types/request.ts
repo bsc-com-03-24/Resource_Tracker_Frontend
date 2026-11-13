@@ -1,26 +1,26 @@
 export type RequestStatus =
   | "pending"
-  | "under_review"
   | "approved"
   | "rejected"
   | "queried"
   | "waitlisted"
   | "cancelled"
-  | "fulfilled";
+  | "partially_approved"
+  | "completed"
 
 export const STATUS_LABELS: Record<RequestStatus, string> = {
   pending: "Pending",
-  under_review: "Under review",
   approved: "Approved",
   rejected: "Rejected",
   queried: "Queried",
   waitlisted: "Waitlisted",
   cancelled: "Cancelled",
-  fulfilled: "Fulfilled",
+  partially_approved: "Partially approved",
+  completed: "Completed",
 };
 
 // What a Team Lead may do with their own request
-export const EDITABLE_STATUSES: RequestStatus[] = ["pending", "queried", "rejected"];
+export const EDITABLE_STATUSES: RequestStatus[] = ["queried"];
 export const CANCELLABLE_STATUSES: RequestStatus[] = ["pending", "queried"];
 
 // Priority is assigned by the Department Manager during review
@@ -47,20 +47,41 @@ export type ResourceSource = "internal" | "external";
 export interface RequestPayload {
   teamId: number;
   projectId: number;
-  vendorId: number | null;
   justification: Justification | string;
   requiredDate: string;
   lineItems: Array<{
-    resourceId: number;
+    resourceId: number | null;
     quantity: number;
+    vendorId?: number | null;
     requestedDurationDays?: number;
     description?: string;
-    manufacturer?: string;
+    manufacturer?: string | null;
     unitPrice?: number;
     category?: string;
     batchNumber?: string | null;
     unitOfMeasure?: string;
     fulfillmentPreference?: string;
+  }>;
+}
+
+export type ResourceSource = "internal" | "external";
+
+export interface RequestPayload {
+  teamId: number;
+  projectId: number;
+  vendorId: number | null;
+  justification: string;
+  requiredDate: string;
+  lineItems: Array<{
+    resourceId: number | null;
+    description?: string;
+    manufacturer?: string;
+    unitPrice?: number;
+    quantity: number;
+    category?: string;
+    batchNumber?: string | null;
+    unitOfMeasure?: string;
+    fulfillmentPreference: "INTERNAL" | "EXTERNAL";
   }>;
 }
 
@@ -104,7 +125,6 @@ export interface ResourceReturn {
 
 export interface ReturnInput {
   quantityReturned: number;
-  condition: ReturnCondition;
   remarks?: string;
 }
 
@@ -143,6 +163,8 @@ export interface ResourceRequest {
   assignment?: ResourceAssignment;
   resourceReturn?: ResourceReturn;
   createdAt: string;
+  approvalQuantities?: Array<{ lineItemId: number; quantity: number }>;
+  approvedLineItems?: Array<{ lineItemId: number | null; name: string; quantity: number }>;
 }
 
 // Fields the Team Lead fills in on the form
