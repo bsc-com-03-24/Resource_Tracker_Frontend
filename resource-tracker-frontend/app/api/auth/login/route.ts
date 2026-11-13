@@ -1,136 +1,138 @@
-import { NextResponse } from 'next/server';
-import { mapApiUser } from '@/lib/auth';
+import { NextRequest, NextResponse } from 'next/server';
 import {
   applyAuthCookies,
   backendApiUrl,
   parseTokenPair,
-} from '@/lib/server-api';
+} from '../../../../lib/server-api';
 
-export async function POST(request: Request) {
-  const body: unknown = await request.json().catch(() => null);
-  if (typeof body !== 'object' || body === null) {
-    return NextResponse.json(
-      { message: 'Enter your username and password.' },
-      { status: 400 }
-    );
+const roleMap = {
+  ADMIN: 'admin',
+  TEAM_LEAD: 'team_lead',
+  DEPARTMENT_MANAGER: 'department_manager',
+  MANAGING_DIRECTOR: 'managing_director',
+  admin: 'admin',
+  team_lead: 'team_lead',
+  department_manager: 'department_manager',
+  managing_director: 'managing_director',
+} as const;
+
+function backendError(value: unknown, fallback: string): Record<string, unknown> {
+  if (typeof value !== 'object' || value === null) {
+    return { message: fallback };
   }
 
-  const values = body as Record<string, unknown>;
-  if (
-    typeof values.username !== 'string' ||
-    !values.username.trim() ||
-    typeof values.password !== 'string' ||
-    !values.password
-  ) {
-    return NextResponse.json(
-      { message: 'Enter your username and password.' },
-      { status: 400 }
-    );
+  const body = value as Record<string, unknown>;
+  const error: Record<string, unknown> = {
+    message: typeof body.message === 'string' ? body.message : fallback,
+  };
+
+  // Preserve the backend's validation guidance and correlation details so a
+  // backend 404 (or other failure) can be traced instead of becoming opaque.
+  for (const field of ['details', 'code', 'correlationId', 'path']) {
+    if (body[field] !== undefined) error[field] = body[field];
   }
 
-  let loginResponse: Response;
+  return error;
+}
+
+export async function POST(request: NextRequest) {
   try {
-    loginResponse = await fetch(backendApiUrl('auth/login'), {
+    const body = await request.json();
+    const { username, password } = body;
+
+    if (
+      typeof username !== 'string' ||
+      !username.trim() ||
+      typeof password !== 'string' ||
+      !password
+    ) {
+      return NextResponse.json(
+        { message: 'Username and password are required.' },
+        { status: 400 }
+      );
+    }
+
+    // Step 1: Authenticate with the backend.
+    const loginResponse = await fetch(backendApiUrl('auth/login'), {
       method: 'POST',
-      headers: { 'content-type': 'application/json' },
+      headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
-        username: values.username.trim(),
-        password: values.password,
+        username: username.trim(),
+        password,
       }),
       cache: 'no-store',
     });
-  } catch {
-    return NextResponse.json(
-      { message: 'Unable to reach the Resource Tracker API.' },
-      { status: 502 }
-    );
-  }
 
-  if (!loginResponse.ok) {
-    const errorBody = await loginResponse.text();
-    return new NextResponse(errorBody, {
-      status: loginResponse.status,
+    const loginData: unknown = await loginResponse.json().catch(() => null);
+
+    if (!loginResponse.ok) {
+      return NextResponse.json(
+        backendError(loginData, `Login failed (${loginResponse.status}).`),
+        { status: loginResponse.status }
+      );
+    }
+
+    const tokens = parseTokenPair(loginData);
+
+    if (!tokens) {
+      return NextResponse.json(
+        { message: 'The backend did not return the required tokens.' },
+        { status: 502 }
+      );
+    }
+
+    // Step 2: Retrieve the profile using the access token.
+    const profileResponse = await fetch(backendApiUrl('auth/me'), {
       headers: {
-        'content-type':
-          loginResponse.headers.get('content-type') ?? 'application/json',
+        Authorization: `Bearer ${tokens.accessToken}`,
+        Accept: 'application/json',
       },
-    });
-  }
-
-  let loginData: unknown;
-  try {
-    loginData = await loginResponse.json();
-  } catch {
-    return NextResponse.json(
-      { message: 'The Resource Tracker API returned invalid login data.' },
-      { status: 502 }
-    );
-  }
-
-  const tokens = parseTokenPair(loginData);
-  if (!tokens) {
-    return NextResponse.json(
-      { message: 'The Resource Tracker API returned invalid login tokens.' },
-      { status: 502 }
-    );
-  }
-
-  let profileResponse: Response;
-  try {
-    profileResponse = await fetch(backendApiUrl('auth/me'), {
-      headers: { authorization: `Bearer ${tokens.accessToken}` },
       cache: 'no-store',
     });
-  } catch {
-    return NextResponse.json(
-      { message: 'Unable to load your account from the Resource Tracker API.' },
-      { status: 502 }
-    );
-  }
 
-  if (!profileResponse.ok) {
-    return NextResponse.json(
-      { message: 'Unable to load your account from the Resource Tracker API.' },
-      { status: profileResponse.status }
-    );
-  }
+    const profile = await profileResponse.json().catch(() => null);
 
-  let profile: unknown;
-  try {
-    profile = await profileResponse.json();
-  } catch {
-    return NextResponse.json(
-      { message: 'The Resource Tracker API returned an invalid profile.' },
-      { status: 502 }
-    );
-  }
+    if (!profileResponse.ok) {
+      return NextResponse.json(
+        backendError(profile, `Could not retrieve your profile (${profileResponse.status}).`),
+        { status: profileResponse.status }
+      );
+    }
 
-  const role =
-    typeof profile === 'object' &&
-    profile !== null &&
-    'role' in profile &&
-    typeof profile.role === 'string'
-      ? profile.role.toUpperCase()
-      : '';
-  if (role === 'ADMIN') {
-    return NextResponse.json(
-      { message: 'Administrator accounts are not allowed to use this application.' },
-      { status: 403 }
-    );
-  }
+    const role = typeof profile?.role === 'string'
+      ? roleMap[profile.role as keyof typeof roleMap]
+      : undefined;
+    const name = profile?.fullName;
 
-  const user = mapApiUser(profile);
-  if (!user) {
-    return NextResponse.json(
-      {
-        message:
-          'This account has a role that is not supported by the application.',
+    if (
+      typeof profile?.id !== 'number' ||
+      typeof name !== 'string' ||
+      !role ||
+      profile.active === false
+    ) {
+      return NextResponse.json(
+        { message: 'Your account has an unsupported role or is inactive.' },
+        { status: 403 }
+      );
+    }
+
+    // Step 3: Create the frontend session.
+    const response = NextResponse.json({
+      user: {
+        id: profile.id,
+        name,
+        role,
+        department: profile.department ?? undefined,
       },
-      { status: 403 }
+    });
+
+    applyAuthCookies(response, tokens);
+
+    return response;
+  } catch {
+    return NextResponse.json(
+      { message: 'Unable to connect to the authentication service.' },
+      { status: 502 }
     );
   }
-
-  const response = NextResponse.json({ user });
-  applyAuthCookies(response, tokens);
-  return response;
 }

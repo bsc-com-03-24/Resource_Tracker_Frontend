@@ -1,279 +1,129 @@
-import {
-  CANCELLABLE_STATUSES,
-  EDITABLE_STATUSES,
-  type Priority,
-  type RequestInput,
-  type ResourceRequest,
-  type ReturnInput,
-} from "@/types/request";
+import type { Priority, RequestInput, RequestStatus, ResourceRequest, ReturnInput } from '@/types/request';
 
-type ApiRequest = {
-  requestId: number;
-  requestNumber: string;
-  requesterId: number;
-  assignedManagerId: number | null;
-  totalAmount: number;
-  status: "PENDING" | "QUERIED" | "APPROVED" | "COMPLETED" | "REJECTED" | "WAITLISTED" | "CANCELLED";
-  createdAt: string;
-  teamId?: number;
-  projectId?: number;
-  department?: string;
-  lineItems: Array<{
-    lineItemId: number;
-    resourceId?: number | null;
-    quantity: number;
-    availableQuantity: number | null;
-    description?: string;
-    fulfillmentPreference?: string;
-  }>;
-};
+type R = Record<string, unknown>;
+const obj = (v: unknown): R => v && typeof v === 'object' ? v as R : {};
+const text = (v: unknown, fallback = '') => typeof v === 'string' || typeof v === 'number' ? String(v) : fallback;
+const num = (v: unknown, fallback = 0) => typeof v === 'number' ? v : fallback;
+const statuses: Record<string, RequestStatus> = { PENDING: 'pending', UNDER_REVIEW: 'under_review', APPROVED: 'approved', REJECTED: 'rejected', QUERIED: 'queried', WAITLISTED: 'waitlisted', CANCELLED: 'cancelled', FULFILLED: 'fulfilled' };
+const statusCode: Record<string, string> = { pending: 'PENDING', under_review: 'UNDER_REVIEW', approved: 'APPROVED', rejected: 'REJECTED', queried: 'QUERIED', waitlisted: 'WAITLISTED', cancelled: 'CANCELLED', fulfilled: 'FULFILLED' };
 
-type ApiPage = { content: ApiRequest[] };
-
-const requestInputPrefix = "resource-tracker:request-input:";
-const requestInputCache = new Map<string, Partial<RequestInput>>();
-
-function isStoredInput(value: unknown): value is Partial<RequestInput> {
-  if (typeof value !== "object" || value === null || Array.isArray(value)) return false;
-  const input = value as Record<string, unknown>;
-  const stringFields = [
-    "itemDescription",
-    "description",
-    "justification",
-    "resourceId",
-    "manufacturer",
-    "vendorId",
-    "vendor",
-    "projectId",
-    "project",
-    "teamId",
-    "team",
-    "department",
-    "fulfilmentPreference",
-    "requiredDate",
-  ];
-
-  return (
-    stringFields.every((field) => typeof input[field] === "string") &&
-    typeof input.quantity === "number" &&
-    (input.resourceSource === "internal" || input.resourceSource === "external")
-  );
+async function api<T>(path: string, init?: RequestInit): Promise<T> {
+  const response = await fetch(`/api/v1${path}`, { ...init, credentials: 'same-origin', cache: 'no-store', headers: { Accept: 'application/json', ...(init?.body ? { 'Content-Type': 'application/json' } : {}), ...init?.headers } });
+  const data = await response.json().catch(() => null);
+  if (!response.ok) throw new Error(data?.message ?? data?.error ?? `Request failed (${response.status}).`);
+  return data as T;
 }
 
-function storedInput(id: string): Partial<RequestInput> | undefined {
-  const cached = requestInputCache.get(id);
-  if (cached) return cached;
-  if (typeof window === "undefined") return undefined;
-
-  try {
-    const serialized = window.localStorage.getItem(`${requestInputPrefix}${id}`);
-    if (!serialized) return undefined;
-    const input: unknown = JSON.parse(serialized);
-    if (!isStoredInput(input)) throw new Error("Saved request details have an invalid format.");
-    requestInputCache.set(id, input);
-    return input;
-  } catch (error) {
-    console.error(`Could not read saved details for request ${id}.`, error);
-    return undefined;
-  }
-}
-
-function saveInput(id: string, input: Partial<RequestInput>): void {
-  requestInputCache.set(id, input);
-  if (typeof window === "undefined") return;
-
-  try {
-    window.localStorage.setItem(`${requestInputPrefix}${id}`, JSON.stringify(input));
-  } catch (error) {
-    console.error(`Could not persist report details for request ${id}.`, error);
-  }
-}
-
-async function request<T>(path: string, init?: RequestInit): Promise<T> {
-  const response = await fetch(`/api/v1${path}`, {
-    credentials: "include",
-    headers: { "Content-Type": "application/json", ...(init?.headers ?? {}) },
-    cache: "no-store",
-    ...init,
-  });
-
-  if (!response.ok) {
-    const body = await response.json().catch(() => null);
-    const details =
-      Array.isArray(body?.details) && body.details.length > 0
-        ? ` ${body.details.join(" ")}`
-        : "";
-    throw new Error(
-      typeof body?.message === "string"
-        ? `${body.message}${details}`
-        : `Request API returned HTTP ${response.status}.${details}`
-    );
-  }
-  return response.status === 204 ? (undefined as T) : response.json() as Promise<T>;
-}
-
-function status(value: ApiRequest["status"]): ResourceRequest["status"] {
-  if (value === "WAITLISTED") return "under_review";
-  if (value === "COMPLETED") return "fulfilled";
-  return value.toLowerCase() as ResourceRequest["status"];
-}
-
-function mapRequest(api: ApiRequest, fallback?: Partial<RequestInput>): ResourceRequest {
-  const firstLine = api.lineItems[0];
-  const isExternal =
-    firstLine?.resourceId === null ||
-    firstLine?.fulfillmentPreference?.toUpperCase() === "EXTERNAL";
-  const quantity = fallback?.quantity ?? firstLine?.quantity ?? 0;
-  const id = String(api.requestId);
-  const now = api.createdAt || new Date().toISOString();
-
+function mapRequest(v: unknown): ResourceRequest {
+  const r = obj(v); const items = Array.isArray(r.lineItems) ? r.lineItems.map(obj) : [];
+  const first = items[0] ?? {};
+  const resource = obj(first.resource);
+  const comments = Array.isArray(r.comments) ? r.comments.map((c, i) => { const x = obj(c); return { id: text(x.id, String(i)), author: text(x.author ?? x.createdBy), type: /query/i.test(text(x.type)) ? 'query' as const : 'response' as const, message: text(x.message ?? x.comment), createdAt: text(x.createdAt) }; }) : [];
+  const history = Array.isArray(r.history) ? r.history.map((h, i) => { const x = obj(h); return { id: text(x.id, String(i)), action: text(x.action ?? x.status), by: text(x.by ?? x.actor), note: text(x.note ?? x.comment) || undefined, at: text(x.at ?? x.createdAt) }; }) : [];
   return {
-    itemDescription:
-      fallback?.itemDescription ??
-      firstLine?.description ??
-      (firstLine ? `Resource ${firstLine.lineItemId}` : "Resource request"),
-    description: fallback?.description ?? "",
-    justification: fallback?.justification ?? "Other",
-    quantity,
-    resourceId:
-      fallback?.resourceId ??
-      (isExternal
-        ? ""
-        : firstLine
-          ? String(firstLine.lineItemId)
-          : ""),
-    resourceSource:
-      fallback?.resourceSource ??
-      (isExternal ? "external" : "internal"),
-    payload: fallback?.payload,
-    unitPrice: fallback?.unitPrice,
-    category: fallback?.category,
-    batchNumber: fallback?.batchNumber,
-    unitOfMeasure: fallback?.unitOfMeasure,
-    manufacturer: fallback?.manufacturer ?? "",
-    vendorId: fallback?.vendorId ?? "",
-    vendor: fallback?.vendor ?? "",
-    projectId: fallback?.projectId ?? (api.projectId != null ? String(api.projectId) : ""),
-    project: fallback?.project ?? "",
-    teamId: fallback?.teamId ?? (api.teamId != null ? String(api.teamId) : ""),
-    team: fallback?.team ?? "",
-    department: fallback?.department ?? api.department ?? "",
-    fulfilmentPreference: fallback?.fulfilmentPreference ?? "",
-    requiredDate: fallback?.requiredDate ?? now.slice(0, 10),
-    id,
-    date: now.slice(0, 10),
-    status: status(api.status),
-    requester: String(api.requesterId),
-    assignedApprover: api.assignedManagerId ? String(api.assignedManagerId) : "",
-    comments: [],
-    history: [],
-    createdAt: now,
+    id: text(r.requestId ?? r.id), itemDescription: items.map(x => text(obj(x.resource).name ?? x.description ?? x.resourceName, 'Resource')).join(', ') || 'Request',
+    description: text(r.description), justification: text(r.justification, 'Other') as ResourceRequest['justification'], quantity: items.reduce((s, x) => s + num(x.quantity), 0),
+    resourceId: text(first.resourceId ?? resource.id), resourceSource: text(resource.type).toUpperCase() === 'EXTERNAL' ? 'external' : 'internal',
+    manufacturer: text(first.manufacturer ?? resource.manufacturer), vendorId: text(r.vendorId), vendor: text(obj(r.vendor).name, text(r.vendorId)),
+    projectId: text(obj(r.project).id ?? r.projectId), project: text(obj(r.project).name, text(r.projectId)), teamId: text(obj(r.team).id ?? r.teamId), team: text(obj(r.team).name, text(r.teamId)),
+    department: text(obj(r.department).name, text(r.departmentId)), fulfilmentPreference: 'Deliver to team', requiredDate: text(r.requiredDate).slice(0, 10), date: text(r.createdAt).slice(0, 10),
+    status: statuses[text(r.status).toUpperCase()] ?? (() => { throw new Error(`Unsupported request status: ${text(r.status)}`); })(), requester: text(obj(r.requester).name, text(r.requesterId)), assignedApprover: text(obj(r.assignedManager).name, text(r.assignedManagerId)),
+    comments, history, createdAt: text(r.createdAt), priority: text(r.priority).toLowerCase() as Priority || undefined,
+    rejectionReason: text(r.commentApproval) || undefined,
+    payload: { teamId: num(obj(r.team).id ?? r.teamId), projectId: num(obj(r.project).id ?? r.projectId), vendorId: r.vendorId == null ? null : num(r.vendorId), justification: text(r.justification), requiredDate: text(r.requiredDate).slice(0, 10), lineItems: items.flatMap(x => x.resourceId == null ? [] : [{ resourceId: num(x.resourceId), quantity: num(x.quantity), requestedDurationDays: num(x.requestedDurationDays) || undefined }]) },
   };
 }
 
-function method(method: string, body: unknown): RequestInit {
-  return { method, body: JSON.stringify(body) };
-}
+export type RequestListFilters = { search?: string; page?: number; size?: number; sort?: string; direction?: 'asc' | 'desc'; status?: string; teamId?: string; projectId?: string; assignedManagerId?: string; needsReassignment?: boolean; from?: string; to?: string };
+export async function getRequests(filters: RequestListFilters = {}): Promise<ResourceRequest[]> {
+  const size = Math.min(100, Math.max(1, Math.floor(filters.size ?? 100)));
+  let page = Math.max(0, Math.floor(filters.page ?? 0));
+  const query = new URLSearchParams({
+    size: String(size),
+    sort: filters.sort ?? 'createdAt',
+    direction: filters.direction ?? 'desc',
+  });
 
-export async function getRequests(): Promise<ResourceRequest[]> {
-  const page = await request<ApiPage>("/requests?page=0&size=100&sort=createdAt&direction=desc");
-  return page.content.map((item) => mapRequest(item, storedInput(String(item.requestId))));
+  for (const [key, value] of Object.entries(filters)) {
+    if (key === 'page' || key === 'size' || value === undefined || value === '' || value === 'all') continue;
+    const normalized = String(value);
+    query.set(key, key === 'status' ? statusCode[normalized] ?? normalized.toUpperCase() : normalized);
+  }
+
+  const requests: ResourceRequest[] = [];
+  while (true) {
+    query.set('page', String(page));
+    const raw = await api<unknown>(`/requests?${query}`);
+    const response = obj(raw);
+    const values = Array.isArray(raw)
+      ? raw
+      : Array.isArray(response.content)
+        ? response.content
+        : Array.isArray(response.items)
+          ? response.items
+          : Array.isArray(response.data)
+            ? response.data
+          : null;
+    if (!values) throw new Error('The backend returned an unexpected requests response.');
+
+    requests.push(...values.map(mapRequest));
+    if (Array.isArray(raw) || values.length === 0) break;
+
+    const responseSize = typeof response.size === 'number' && response.size > 0
+      ? response.size
+      : size;
+    const totalPages = typeof response.totalPages === 'number'
+      ? response.totalPages
+      : typeof response.total_pages === 'number'
+        ? response.total_pages
+        : typeof response.totalElements === 'number'
+          ? Math.ceil(response.totalElements / responseSize)
+          : typeof response.total_elements === 'number'
+            ? Math.ceil(response.total_elements / responseSize)
+            : undefined;
+    const hasNext = typeof response.hasNext === 'boolean'
+      ? response.hasNext
+      : typeof response.has_next === 'boolean'
+        ? response.has_next
+        : typeof response.last === 'boolean'
+          ? !response.last
+          : undefined;
+
+    if (totalPages !== undefined && page + 1 >= totalPages) break;
+    if (hasNext === false) break;
+    if (totalPages === undefined && hasNext === undefined && values.length < size) break;
+    page += 1;
+  }
+
+  return requests;
 }
 
 export async function getRequest(id: string): Promise<ResourceRequest | null> {
   try {
-    const item = await request<ApiRequest>(`/requests/${encodeURIComponent(id)}`);
-    return mapRequest(item, storedInput(id));
-  } catch (error) {
-    if (error instanceof Error && error.message.includes("HTTP 404")) return null;
-    throw error;
+    const raw = await api<unknown>(`/requests/${encodeURIComponent(id)}`);
+    const [history] = await Promise.all([getRequestHistory(id)]);
+    return mapRequest({ ...obj(raw), history: Array.isArray(history) ? history : obj(history).content });
   }
+  catch (e) { if (e instanceof Error && /\(404\)/.test(e.message)) return null; throw e; }
 }
-
 export async function createRequest(input: RequestInput): Promise<ResourceRequest> {
-  if (!input.payload) throw new Error("The request payload is missing.");
-  const created = await request<ApiRequest>("/requests", method("POST", input.payload));
-  saveInput(String(created.requestId), input);
-  return mapRequest(created, input);
+  const p = input.payload;
+  if (!p) throw new Error('Request payload is missing.');
+  return mapRequest(await api('/requests', { method: 'POST', body: JSON.stringify(p) }));
 }
-
 export async function updateRequest(id: string, input: RequestInput): Promise<ResourceRequest> {
-  if (!EDITABLE_STATUSES.includes((await getRequestStatus(id)))) {
-    throw new Error("This request can no longer be edited.");
-  }
-  const updated = await request<ApiRequest>(`/requests/${encodeURIComponent(id)}`, method("PUT", {
-    status: "PENDING",
-    lineItems: input.payload?.lineItems,
-  }));
-  saveInput(id, input);
-  return mapRequest(updated, input);
+  const p = input.payload;
+  if (!p) throw new Error('Request payload is missing.');
+  return mapRequest(await api(`/requests/${encodeURIComponent(id)}`, { method: 'PUT', body: JSON.stringify({ status: 'PENDING', comment: input.description, lineItems: p.lineItems }) }));
 }
-
-async function getRequestStatus(id: string): Promise<ResourceRequest["status"]> {
-  const current = await getRequest(id);
-  if (!current) throw new Error("Request not found.");
-  return current.status;
-}
-
-export async function cancelRequest(id: string): Promise<ResourceRequest> {
-  const current = await getRequest(id);
-  if (!current || !CANCELLABLE_STATUSES.includes(current.status)) {
-    throw new Error("Only pending or queried requests can be cancelled.");
-  }
-  const updated = await request<ApiRequest>(`/requests/${encodeURIComponent(id)}`, method("PUT", { status: "CANCELLED" }));
-  return mapRequest(updated, current);
-}
-
-export async function respondToQuery(id: string, message: string): Promise<ResourceRequest> {
-  const trimmed = message.trim();
-  if (trimmed.length < 1) throw new Error("A response is required.");
-  const updated = await request<ApiRequest>(`/requests/${encodeURIComponent(id)}`, method("PUT", {
-    status: "PENDING",
-    comment: trimmed,
-  }));
-  return mapRequest(updated, storedInput(id));
-}
-
-export async function startReview(id: string): Promise<ResourceRequest> {
-  throw new Error(`Review actions are managed by the backend workflow for request ${id}.`);
-}
-
-export async function setPriority(_id: string, _priority: Priority): Promise<ResourceRequest> {
-  throw new Error("Priority is assigned by the backend review workflow.");
-}
-
-export async function approveRequest(id: string, note?: string): Promise<ResourceRequest> {
-  const updated = await request<ApiRequest>(`/requests/${encodeURIComponent(id)}/decision`, method("POST", {
-    decision: "APPROVE",
-    comment: note?.trim() || null,
-  }));
-  return mapRequest(updated, storedInput(id));
-}
-
-export async function rejectRequest(id: string, reason: string): Promise<ResourceRequest> {
-  const trimmed = reason.trim();
-  if (trimmed.length < 3) throw new Error("A reason is required to reject a request.");
-  const updated = await request<ApiRequest>(`/requests/${encodeURIComponent(id)}/decision`, method("POST", {
-    decision: "REJECT",
-    comment: trimmed,
-  }));
-  return mapRequest(updated, storedInput(id));
-}
-
-export async function queryRequest(id: string, message: string): Promise<ResourceRequest> {
-  const trimmed = message.trim();
-  if (trimmed.length < 1) throw new Error("A question is required.");
-  const updated = await request<ApiRequest>(`/requests/${encodeURIComponent(id)}/decision`, method("POST", {
-    decision: "QUERY",
-    comment: trimmed,
-  }));
-  return mapRequest(updated, storedInput(id));
-}
-
-export async function returnResource(_id: string, _input: ReturnInput): Promise<ResourceRequest> {
-  throw new Error("Returns are managed by the backend resource workflow.");
-}
-
-export async function confirmReturn(_id: string): Promise<ResourceRequest> {
-  throw new Error("Returns are managed by the backend resource workflow.");
-}
+async function updateStatus(id: string, status: string, extra: R = {}) { return mapRequest(await api(`/requests/${encodeURIComponent(id)}`, { method: 'PUT', body: JSON.stringify({ status, ...extra }) })); }
+export async function cancelRequest(id: string) { return updateStatus(id, 'CANCELLED'); }
+export async function respondToQuery(id: string, message: string) { return updateStatus(id, 'PENDING', { comment: message }); }
+export async function startReview(_id: string): Promise<ResourceRequest> { void _id; throw new Error('The documented request update contract does not allow a review-start status.'); }
+export async function setPriority(_id: string, _priority: Priority): Promise<ResourceRequest> { void _id; void _priority; throw new Error('Priority is not part of the documented request update contract.'); }
+export async function approveRequest(id: string, note?: string) { return updateStatus(id, 'APPROVED', { commentApproval: note }); }
+export async function rejectRequest(id: string, reason: string) { return updateStatus(id, 'REJECTED', { commentApproval: reason }); }
+export async function queryRequest(id: string, message: string) { return updateStatus(id, 'QUERIED', { commentApproval: message }); }
+export async function returnResource(_id: string, _input: ReturnInput): Promise<ResourceRequest> { void _id; void _input; throw new Error('Request return submission is not included in the documented request API.'); }
+export async function confirmReturn(_id: string): Promise<ResourceRequest> { void _id; throw new Error('Return confirmation is not included in the documented request API.'); }
+export async function getRequestHistory(id: string) { return api(`/requests/${encodeURIComponent(id)}/history`); }

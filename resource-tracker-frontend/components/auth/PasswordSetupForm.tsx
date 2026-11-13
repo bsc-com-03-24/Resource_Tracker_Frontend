@@ -2,13 +2,11 @@
 
 import Link from 'next/link';
 import { useState, type FormEvent } from 'react';
-import { requestPasswordCode, setPassword } from '@/lib/usersApi';
-
-type Step = 'email' | 'password' | 'complete';
+import { setPassword } from '@/lib/usersApi';
 
 function isStrongPassword(password: string): boolean {
   return (
-    password.length >= 12 &&
+    password.length >= 8 &&
     /[a-z]/.test(password) &&
     /[A-Z]/.test(password) &&
     /\d/.test(password) &&
@@ -16,37 +14,20 @@ function isStrongPassword(password: string): boolean {
   );
 }
 
-export function PasswordSetupForm({ initialCode = '' }: { initialCode?: string }) {
-  const [step, setStep] = useState<Step>(initialCode ? 'password' : 'email');
-  const [email, setEmail] = useState('');
+export function PasswordSetupForm({
+  initialCode = '',
+  initialEmail = '',
+}: {
+  initialCode?: string;
+  initialEmail?: string;
+}) {
+  const [complete, setComplete] = useState(false);
   const [code, setCode] = useState(initialCode);
   const [password, setNewPassword] = useState('');
   const [confirm, setConfirm] = useState('');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
-
-  async function handleRequestCode(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault();
-    setError('');
-    setNotice('');
-    setBusy(true);
-    try {
-      await requestPasswordCode(email.trim());
-      setStep('password');
-      setNotice(
-        'If an account exists for this email, a verification code has been sent.'
-      );
-    } catch (requestError) {
-      setError(
-        requestError instanceof Error
-          ? requestError.message
-          : 'Unable to send a verification code.'
-      );
-    } finally {
-      setBusy(false);
-    }
-  }
 
   async function handleSetPassword(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -67,7 +48,7 @@ export function PasswordSetupForm({ initialCode = '' }: { initialCode?: string }
     setBusy(true);
     try {
       await setPassword(code.trim(), password);
-      setStep('complete');
+      setComplete(true);
       setNotice('Your password has been updated. You can now sign in.');
       setCode('');
       setNewPassword('');
@@ -96,47 +77,27 @@ export function PasswordSetupForm({ initialCode = '' }: { initialCode?: string }
         </p>
       )}
 
-      {step === 'email' && (
-        <form onSubmit={handleRequestCode} className="flex flex-col gap-4">
-          <p className="text-sm text-muted-foreground">
-            Enter your account email to receive a verification code.
-          </p>
-          <label className="flex flex-col gap-1.5 text-sm font-medium">
-            Email
-            <input
-              required
-              type="email"
-              autoComplete="email"
-              value={email}
-              onChange={(event) => setEmail(event.target.value)}
-              className="w-full rounded-lg border border-border bg-surface px-3 py-2.5 text-sm"
-            />
-          </label>
-          <button
-            type="submit"
-            disabled={busy}
-            className="rounded-lg bg-accent px-4 py-2.5 text-sm font-medium text-accent-foreground disabled:opacity-60"
-          >
-            {busy ? 'Sending…' : 'Send verification code'}
-          </button>
-        </form>
-      )}
-
-      {step === 'password' && (
+      {!complete && (
         <form onSubmit={handleSetPassword} className="flex flex-col gap-4">
           <p className="text-sm text-muted-foreground">
-            {email ? (
+            {initialEmail ? (
               <>
-                Enter the code sent to <span className="font-medium">{email}</span>, then choose a new password.
+                Enter the eight-digit setup or reset code sent to{' '}
+                <span className="font-medium">{initialEmail}</span>, then choose a new
+                password.
               </>
             ) : (
-              'Enter the code from your setup email, then choose a new password.'
+              'Enter the eight-digit setup or reset code sent to your email, then choose a new password.'
             )}
           </p>
           <label className="flex flex-col gap-1.5 text-sm font-medium">
-            Verification code
+            Eight-digit setup or reset code
             <input
               required
+              inputMode="numeric"
+              minLength={8}
+              maxLength={8}
+              pattern="[0-9]{8}"
               autoComplete="one-time-code"
               value={code}
               onChange={(event) => setCode(event.target.value)}
@@ -168,32 +129,17 @@ export function PasswordSetupForm({ initialCode = '' }: { initialCode?: string }
           <p className="text-xs text-muted-foreground">
             At least 12 characters, including uppercase and lowercase letters, a number, and a symbol.
           </p>
-          <div className="flex flex-wrap gap-3">
-            <button
-              type="submit"
-              disabled={busy}
-              className="rounded-lg bg-accent px-4 py-2.5 text-sm font-medium text-accent-foreground disabled:opacity-60"
-            >
-              {busy ? 'Updating…' : 'Set password'}
-            </button>
-            <button
-              type="button"
-              disabled={busy}
-              onClick={() => {
-                setStep('email');
-                setCode('');
-                setNotice('');
-                setError('');
-              }}
-              className="rounded-lg border border-border px-4 py-2.5 text-sm font-medium"
-            >
-              Use another email
-            </button>
-          </div>
+          <button
+            type="submit"
+            disabled={busy}
+            className="rounded-lg bg-accent px-4 py-2.5 text-sm font-medium text-accent-foreground disabled:opacity-60"
+          >
+            {busy ? 'Updating…' : 'Set password'}
+          </button>
         </form>
       )}
 
-      {step === 'complete' && (
+      {complete && (
         <Link
           href="/login"
           className="inline-flex w-fit rounded-lg bg-accent px-4 py-2.5 text-sm font-medium text-accent-foreground"

@@ -4,6 +4,7 @@ export type RequestStatus =
   | "approved"
   | "rejected"
   | "queried"
+  | "waitlisted"
   | "cancelled"
   | "fulfilled";
 
@@ -13,6 +14,7 @@ export const STATUS_LABELS: Record<RequestStatus, string> = {
   approved: "Approved",
   rejected: "Rejected",
   queried: "Queried",
+  waitlisted: "Waitlisted",
   cancelled: "Cancelled",
   fulfilled: "Fulfilled",
 };
@@ -38,8 +40,29 @@ export const DEPARTMENTS = [
 export const JUSTIFICATIONS = ["New project", "Replacement", "Upgrade", "Expansion", "Other"] as const;
 export type Justification = (typeof JUSTIFICATIONS)[number];
 
-export const FULFILMENT_PREFERENCES = ["Deliver to team", "Collect from store"] as const;
+export const FULFILMENT_PREFERENCES = ["Internal request", "External request"] as const;
 export type FulfilmentPreference = (typeof FULFILMENT_PREFERENCES)[number];
+export type ResourceSource = "internal" | "external";
+
+export interface RequestPayload {
+  teamId: number;
+  projectId: number;
+  vendorId: number | null;
+  justification: Justification | string;
+  requiredDate: string;
+  lineItems: Array<{
+    resourceId: number;
+    quantity: number;
+    requestedDurationDays?: number;
+    description?: string;
+    manufacturer?: string;
+    unitPrice?: number;
+    category?: string;
+    batchNumber?: string | null;
+    unitOfMeasure?: string;
+    fulfillmentPreference?: string;
+  }>;
+}
 
 export type ResourceSource = "internal" | "external";
 
@@ -128,7 +151,7 @@ export interface ResourceRequest {
   teamId: string;
   team: string;
   department: string;
-  fulfilmentPreference: string;
+  fulfilmentPreference: FulfilmentPreference;
   requiredDate: string;
   date: string; // request date, YYYY-MM-DD
   priority?: Priority; // not set until a Department Manager assigns it

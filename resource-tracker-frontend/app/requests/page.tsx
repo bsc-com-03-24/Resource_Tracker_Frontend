@@ -6,8 +6,8 @@ import type { Role } from "@/lib/auth";
 import { useCurrentUser } from "@/lib/useCurrentUser";
 
 const SLUG: Record<Role, string> = {
+  admin: "managing-director",
   team_lead: "team-lead",
-  line_manager: "line-manager",
   department_manager: "department-manager",
   managing_director: "managing-director",
 };

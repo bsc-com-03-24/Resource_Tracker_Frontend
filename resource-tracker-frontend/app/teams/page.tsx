@@ -1,586 +1,103 @@
+'use client';
 
+import { useCallback, useEffect, useState, type FormEvent } from 'react';
+import { useCurrentUser } from '@/lib/useCurrentUser';
+import { addTeamMembers, createTeam, getTeam, getTeamMemberHistory, getTeamMembers, getTeams, removeTeamMember, transferTeamMember, updateTeam, type TeamMember, type TeamRecord } from '@/app/api/teamsApi';
+import { getDepartments, type DepartmentRecord } from '@/app/api/departmentsApi';
+import { getUsers, type ManagedUser } from '@/lib/usersApi';
 
-"use client";
-
-import { useMemo, useState, type FormEvent } from "react";
-import { useCurrentUser } from "../../lib/useCurrentUser";
-import { departments, users } from "../../lib/mock-data";
-import type { Role, Team } from "../../lib/types";
-import {
-  assignMember,
-  createTeam,
-  deleteTeam,
-  getTeams,
-  removeMember,
-  updateTeam,
-  type CreateTeamInput as TeamInput,
-} from "../../lib/teamsApi";
-
-type CurrentUserInfo = {
-  id?: string | number;
-  name?: string;
-  email?: string;
-  role: Role;
-  department?: string;
-  departmentId?: string;
-};
-
-const firstDepartmentId = departments[0]?.id ?? "";
-const firstLeadId =
-  users.find((user) => user.departmentId === firstDepartmentId)?.id ?? "";
-
-const emptyForm: TeamInput = {
-  name: "",
-  departmentId: firstDepartmentId,
-  leadId: firstLeadId,
-};
+type Option = { id: number; name: string };
+type ProjectOption = Option & { departmentId?: number };
+function isRecord(value: unknown): value is Record<string, unknown> { return typeof value === 'object' && value !== null; }
 
 export default function TeamsPage() {
-  const { user } = useCurrentUser();
-  const currentUser = user as unknown as CurrentUserInfo | null;
-
-  const [allTeams, setAllTeams] = useState<Team[]>(() => getTeams());
-  const [form, setForm] = useState<TeamInput>(emptyForm);
-  const [editingId, setEditingId] = useState<string | null>(null);
-  const [showForm, setShowForm] = useState(false);
-  const [managingMembersId, setManagingMembersId] =
-    useState<string | null>(null);
-  const [message, setMessage] = useState("");
-  const [error, setError] = useState("");
-
-  const isDirector = currentUser?.role === "managing_director";
-
-  const matchingMockUser = useMemo(() => {
-    if (!currentUser) return undefined;
-
-    return users.find(
-      (mockUser) =>
-        (currentUser.id !== undefined &&
-          mockUser.id === String(currentUser.id)) ||
-        (currentUser.email &&
-          mockUser.email.toLowerCase() === currentUser.email.toLowerCase()) ||
-        (!!currentUser.name &&
-          mockUser.name.toLowerCase() === currentUser.name.toLowerCase())
-    );
-  }, [currentUser]);
-
-  const departmentId =
-    currentUser?.departmentId ??
-    departments.find(
-      (department) =>
-        department.name.toLowerCase() ===
-        currentUser?.department?.toLowerCase()
-    )?.id ??
-    matchingMockUser?.departmentId;
-
-  const visibleTeams = isDirector
-    ? allTeams
-    : departmentId
-      ? allTeams.filter((team) => team.departmentId === departmentId)
-      : [];
-
-  const departmentUsers = users.filter(
-    (person) => person.departmentId === form.departmentId
-  );
-
-  const selectedTeam = allTeams.find(
-    (team) => team.id === managingMembersId
-  );
-
-  function refreshTeams() {
-    setAllTeams(getTeams());
+  const { user, loading: authLoading } = useCurrentUser();
+  const [items, setItems] = useState<TeamRecord[]>([]); const [page, setPage] = useState(0); const [pages, setPages] = useState(0); const [total, setTotal] = useState(0);
+  const [search, setSearch] = useState(''); const [query, setQuery] = useState(''); const [departmentId, setDepartmentId] = useState(''); const [managerId, setManagerId] = useState(''); const [projectId, setProjectId] = useState(''); const [activeFilter, setActiveFilter] = useState(''); const [sort, setSort] = useState<'name'|'isActive'|'createdAt'>('name'); const [direction, setDirection] = useState<'asc'|'desc'>('asc');
+  const [loading, setLoading] = useState(false); const [error, setError] = useState(''); const [notice, setNotice] = useState('');
+  const [selected, setSelected] = useState<TeamRecord | null>(null); const [members, setMembers] = useState<TeamMember[]>([]); const [memberPages, setMemberPages] = useState(0); const [memberPage, setMemberPage] = useState(0);
+  const [memberSearch, setMemberSearch] = useState(''); const [memberActive, setMemberActive] = useState('');
+  const [departments, setDepartments] = useState<DepartmentRecord[]>([]); const [managers, setManagers] = useState<ManagedUser[]>([]); const [projects, setProjects] = useState<ProjectOption[]>([]); const [users, setUsers] = useState<ManagedUser[]>([]);
+  const [formName, setFormName] = useState(''); const [formDepartment, setFormDepartment] = useState(''); const [formManager, setFormManager] = useState(''); const [formProjects, setFormProjects] = useState<number[]>([]); const [showCreate, setShowCreate] = useState(false);
+  const [editName, setEditName] = useState(''); const [editDepartment, setEditDepartment] = useState(''); const [editManager, setEditManager] = useState(''); const [editProjects, setEditProjects] = useState<number[]>([]); const [editActive, setEditActive] = useState(true);
+  const [savingTeam, setSavingTeam] = useState(false);
+  const [toTeamId, setToTeamId] = useState(''); const [addUsername, setAddUsername] = useState(''); const [memberPickerSearch, setMemberPickerSearch] = useState('');
+  const isManager = user?.role === 'department_manager'; const isAdmin = user?.role === 'admin';
+  const canSeeMembers = ['admin', 'team_lead', 'department_manager', 'managing_director'].includes(user?.role ?? '');
+  const canSeeHistory = isAdmin;
+  const effectiveDepartment = isManager ? user?.departmentId : (departmentId ? Number(departmentId) : undefined);
+  const load = useCallback(async () => {
+    if (!user) return;
+    setLoading(true); setError('');
+    try { const response = await getTeams({ page, size: 20, search: query || undefined, departmentId: effectiveDepartment, managerId: managerId ? Number(managerId) : undefined, projectId: projectId ? Number(projectId) : undefined, isActive: activeFilter === '' ? undefined : activeFilter === 'true', sort, direction }); setItems(response.content); setPage(response.page); setTotal(response.totalElements); setPages(response.totalPages); }
+    catch (e) { setError(e instanceof Error ? e.message : 'Unable to load teams.'); }
+    finally { setLoading(false); }
+  }, [user, page, query, effectiveDepartment, managerId, projectId, activeFilter, sort, direction]);
+  // eslint-disable-next-line react-hooks/set-state-in-effect
+  useEffect(() => { if (user) void load(); }, [user, load]);
+  useEffect(() => {
+    if (selected && items.length > 0 && !items.some(team => team.id === selected.id)) void openTeam(items[0].id);
+  // A changed backend page can move the selected team out of the current result set.
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [items, page]);
+  useEffect(() => {
+    if (!user) return;
+    let cancelled = false;
+    (async () => {
+      try {
+        const tasks: Promise<unknown>[] = [getDepartments({ page: 0, size: 100 }), getUsers({ page: 0, size: 100 })];
+        const [departmentPage, userPage, projectResult] = await Promise.all([...tasks, fetch('/api/v1/projects?page=0&size=100&sort=name&direction=asc', { credentials: 'same-origin', cache: 'no-store' }).then(async r => { if (!r.ok) throw new Error(`Unable to load projects (${r.status}).`); return r.json(); })]);
+        const dept = departmentPage as { content: DepartmentRecord[] }; const userData = userPage as { content: ManagedUser[] };
+        const projectData = isRecord(projectResult) && Array.isArray(projectResult.content) ? projectResult.content : [];
+        const projectOptions = projectData.flatMap((v): ProjectOption[] => isRecord(v) && typeof v.id === 'number' && typeof v.name === 'string' ? [{ id: v.id, name: v.name, departmentId: isRecord(v.department) && typeof v.department.id === 'number' ? v.department.id : undefined }] : []);
+        if (!cancelled) { setDepartments(dept.content); setUsers(userData.content.filter(u => u.active !== false)); setManagers(userData.content.filter(u => u.active !== false && u.role === 'DEPARTMENT_MANAGER')); setProjects(projectOptions); }
+      } catch (e) { if (!cancelled) setError(e instanceof Error ? e.message : 'Unable to load team options.'); }
+    })();
+    return () => { cancelled = true; };
+  }, [user]);
+  async function loadMembers(id: number, p = 0) {
+    const result = await getTeamMembers(id, { page: p, size: 20, search: memberSearch || undefined, active: memberActive === '' ? undefined : memberActive === 'true', sort: 'username', direction: 'asc' });
+    setMembers(result.content); setMemberPages(result.totalPages); setMemberPage(result.page);
   }
-
-  function resetForm() {
-    setForm({
-      ...emptyForm,
-      leadId:
-        users.find(
-          (person) => person.departmentId === emptyForm.departmentId
-        )?.id ?? "",
-    });
-    setEditingId(null);
-    setShowForm(false);
-  }
-
-  function startCreate() {
-    setError("");
-    setMessage("");
-    setForm({
-      ...emptyForm,
-      leadId:
-        users.find(
-          (person) => person.departmentId === emptyForm.departmentId
-        )?.id ?? "",
-    });
-    setEditingId(null);
-    setShowForm(true);
-  }
-
-  function startEdit(team: Team) {
-    setError("");
-    setMessage("");
-    setForm({
-      name: team.name,
-      departmentId: team.departmentId,
-      leadId: team.leadId,
-    });
-    setEditingId(team.id);
-    setManagingMembersId(null);
-    setShowForm(true);
-  }
-
-  function handleSubmit(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault();
-    setError("");
-    setMessage("");
-
-    if (!isDirector) {
-      setError("You do not have permission to manage teams.");
-      return;
-    }
-
+  async function openTeam(id: number) {
+    setError('');
     try {
-      if (editingId) {
-        updateTeam(editingId, form);
-        setMessage("Team details updated successfully.");
-      } else {
-        createTeam(form);
-        setMessage("Team created successfully.");
-      }
-
-      refreshTeams();
-      resetForm();
-    } catch (err) {
-      setError(
-        err instanceof Error ? err.message : "Unable to save the team."
-      );
-    }
+      const team = await getTeam(id); setSelected(team); setEditName(team.name); setEditDepartment(String(team.department?.id ?? '')); setEditManager(String(team.manager?.id ?? '')); setEditProjects(team.projects.map(p => p.id)); setEditActive(team.active);
+      if (canSeeMembers) await loadMembers(id, 0); else setMembers([]);
+    } catch (e) { setError(e instanceof Error ? e.message : 'Unable to load team.'); }
   }
-
-  function handleDelete(team: Team) {
-    if (!isDirector) return;
-
-    const confirmed = window.confirm(
-      `Are you sure you want to delete the "${team.name}" team?`
-    );
-
-    if (!confirmed) return;
-
-    try {
-      deleteTeam(team.id);
-      refreshTeams();
-
-      if (managingMembersId === team.id) {
-        setManagingMembersId(null);
-      }
-
-      setMessage(`The "${team.name}" team was deleted.`);
-      setError("");
-    } catch (err) {
-      setError(
-        err instanceof Error ? err.message : "Unable to delete the team."
-      );
-    }
+  async function create(e: FormEvent) {
+    e.preventDefault(); setError(''); setNotice('');
+    const dep = isManager ? user?.departmentId : Number(formDepartment); const manager = Number(formManager);
+    if (!dep || !manager || !managers.some(m => m.id === manager && m.department?.id === dep)) { setError('Select a valid active Department Manager for the selected department.'); return; }
+    try { await createTeam({ name: formName.trim(), departmentId: dep, managerId: manager, projectIds: formProjects }); setShowCreate(false); setFormName(''); setFormProjects([]); setPage(0); await load(); setNotice('Team created.'); }
+    catch (e) { setError(e instanceof Error ? e.message : 'Unable to create team.'); }
   }
-
-  function toggleMember(team: Team, userId: string, checked: boolean) {
-    if (!isDirector) return;
-
-    try {
-      if (checked) {
-        assignMember(team.id, userId);
-      } else {
-        removeMember(team.id, userId);
-      }
-
-      refreshTeams();
-      setError("");
-      setMessage("Team membership updated.");
-    } catch (err) {
-      setError(
-        err instanceof Error ? err.message : "Unable to update membership."
-      );
-    }
+  async function saveTeam(e: FormEvent) {
+    e.preventDefault(); if (!selected || savingTeam) return; setError(''); setNotice(''); setSavingTeam(true);
+    try { await updateTeam(selected.id, { name: editName.trim(), departmentId: Number(editDepartment), managerId: Number(editManager), projectIds: editProjects, active: editActive }); await openTeam(selected.id); await load(); setNotice('Team updated.'); }
+    catch (e) { setError(e instanceof Error ? e.message : 'Unable to update team.'); }
+    finally { setSavingTeam(false); }
   }
-
-  if (!currentUser) {
-    return (
-      <main className="p-6">
-        <p className="text-sm text-[#5f6b66]">
-          Loading your account...
-        </p>
-      </main>
-    );
+  async function perform(action: () => Promise<unknown>, success: string) {
+    setError(''); setNotice(''); try { await action(); setNotice(success); if (selected) await loadMembers(selected.id, memberPage); }
+    catch (e) { setError(e instanceof Error ? e.message : 'Team action failed.'); }
   }
-
-  return (
-    <main className="min-h-full p-5 sm:p-8">
-      <div className="mx-auto max-w-6xl space-y-6">
-        <header className="flex flex-col justify-between gap-4 sm:flex-row sm:items-center">
-          <div>
-            <p className="text-sm font-medium text-[#b5593a]">
-              ORGANIZATION
-            </p>
-            <h1 className="mt-1 text-3xl font-bold text-[#1f3d36]">
-              Teams
-            </h1>
-            <p className="mt-2 text-sm text-[#5f6b66]">
-              View teams, team leads, and team members.
-            </p>
-          </div>
-
-          {isDirector && (
-            <button
-              type="button"
-              onClick={startCreate}
-              className="rounded-xl bg-[#1f3d36] px-5 py-3 text-sm font-semibold text-white hover:bg-[#294f45]"
-            >
-              + Create team
-            </button>
-          )}
-        </header>
-
-        {message && (
-          <div
-            role="status"
-            className="rounded-lg border border-green-200 bg-green-50 p-3 text-sm text-green-800"
-          >
-            {message}
-          </div>
-        )}
-
-        {error && (
-          <div
-            role="alert"
-            className="rounded-lg border border-red-200 bg-red-50 p-3 text-sm text-red-800"
-          >
-            {error}
-          </div>
-        )}
-
-        {!isDirector && !departmentId && (
-          <section className="rounded-xl border border-[#e3e0d8] bg-white p-5">
-            <h2 className="font-semibold">Department unavailable</h2>
-            <p className="mt-2 text-sm text-[#5f6b66]">
-              Your account is not linked to a department in the current
-              user data, so teams cannot be filtered safely. Check that your
-              logged-in account is matched to a department.
-            </p>
-          </section>
-        )}
-
-        {showForm && isDirector && (
-          <section className="rounded-2xl border border-[#e3e0d8] bg-white p-5 shadow-sm sm:p-6">
-            <h2 className="text-xl font-bold text-[#1f3d36]">
-              {editingId ? "Edit team" : "Create a team"}
-            </h2>
-
-            <form onSubmit={handleSubmit} className="mt-5 space-y-4">
-              <div>
-                <label
-                  htmlFor="team-name"
-                  className="mb-1 block text-sm font-medium"
-                >
-                  Team name
-                </label>
-                <input
-                  id="team-name"
-                  value={form.name}
-                  onChange={(event) =>
-                    setForm({ ...form, name: event.target.value })
-                  }
-                  required
-                  maxLength={80}
-                  placeholder="Enter team name"
-                  className="w-full rounded-lg border border-[#d8d8d0] px-3 py-2.5 outline-none focus:border-[#1f3d36]"
-                />
-              </div>
-
-              <div>
-                <label
-                  htmlFor="team-department"
-                  className="mb-1 block text-sm font-medium"
-                >
-                  Department
-                </label>
-                <select
-                  id="team-department"
-                  value={form.departmentId}
-                  onChange={(event) => {
-                    const nextDepartmentId = event.target.value;
-                    const nextLead =
-                      users.find(
-                        (person) =>
-                          person.departmentId === nextDepartmentId
-                      )?.id ?? "";
-
-                    setForm({
-                      ...form,
-                      departmentId: nextDepartmentId,
-                      leadId: nextLead,
-                    });
-                  }}
-                  required
-                  className="w-full rounded-lg border border-[#d8d8d0] bg-white px-3 py-2.5 outline-none focus:border-[#1f3d36]"
-                >
-                  {departments.map((department) => (
-                    <option key={department.id} value={department.id}>
-                      {department.name}
-                    </option>
-                  ))}
-                </select>
-              </div>
-
-              <div>
-                <label
-                  htmlFor="team-lead"
-                  className="mb-1 block text-sm font-medium"
-                >
-                  Team lead
-                </label>
-                <select
-                  id="team-lead"
-                  value={form.leadId}
-                  onChange={(event) =>
-                    setForm({ ...form, leadId: event.target.value })
-                  }
-                  required
-                  className="w-full rounded-lg border border-[#d8d8d0] bg-white px-3 py-2.5 outline-none focus:border-[#1f3d36]"
-                >
-                  <option value="">Select a team lead</option>
-                  {departmentUsers.map((person) => (
-                    <option key={person.id} value={person.id}>
-                      {person.name} — {person.title}
-                    </option>
-                  ))}
-                </select>
-              </div>
-
-              <div className="flex flex-wrap gap-3 pt-2">
-                <button
-                  type="submit"
-                  className="rounded-lg bg-[#1f3d36] px-5 py-2.5 text-sm font-semibold text-white hover:bg-[#294f45]"
-                >
-                  {editingId ? "Save changes" : "Create team"}
-                </button>
-                <button
-                  type="button"
-                  onClick={resetForm}
-                  className="rounded-lg border border-[#d8d8d0] px-5 py-2.5 text-sm font-semibold hover:bg-[#f1f0ec]"
-                >
-                  Cancel
-                </button>
-              </div>
-            </form>
-          </section>
-        )}
-
-        <section>
-          <div className="mb-4 flex items-center justify-between">
-            <h2 className="text-lg font-bold text-[#1f3d36]">
-              {isDirector ? "All teams" : "Teams in your department"}
-            </h2>
-            <span className="rounded-full bg-[#dbe5df] px-3 py-1 text-sm font-semibold text-[#1f3d36]">
-              {visibleTeams.length}{" "}
-              {visibleTeams.length === 1 ? "team" : "teams"}
-            </span>
-          </div>
-
-          {visibleTeams.length === 0 ? (
-            <div className="rounded-2xl border border-dashed border-[#c9cec7] bg-white p-10 text-center">
-              <h3 className="font-semibold text-[#1f3d36]">
-                No teams to display
-              </h3>
-              <p className="mt-2 text-sm text-[#5f6b66]">
-                {isDirector
-                  ? "Create a team to get started."
-                  : "There are currently no teams available for your department."}
-              </p>
-            </div>
-          ) : (
-            <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
-              {visibleTeams.map((team) => {
-                const department = departments.find(
-                  (item) => item.id === team.departmentId
-                );
-                const lead = users.find(
-                  (person) => person.id === team.leadId
-                );
-                const members = users.filter((person) =>
-                  team.memberIds.includes(person.id)
-                );
-
-                return (
-                  <article
-                    key={team.id}
-                    className="rounded-2xl border border-[#e3e0d8] bg-white p-5 shadow-sm"
-                  >
-                    <div className="flex items-start justify-between gap-3">
-                      <div className="flex size-11 shrink-0 items-center justify-center rounded-xl bg-[#dbe5df] text-[#1f3d36]">
-                        <svg
-                          viewBox="0 0 24 24"
-                          width="23"
-                          height="23"
-                          fill="none"
-                          stroke="currentColor"
-                          strokeWidth="1.8"
-                          strokeLinecap="round"
-                          strokeLinejoin="round"
-                          aria-hidden="true"
-                        >
-                          <path d="M16 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2" />
-                          <circle cx="10" cy="7" r="4" />
-                          <path d="M20 21v-2a4 4 0 0 0-3-3.87" />
-                          <path d="M16 3.13a4 4 0 0 1 0 7.75" />
-                        </svg>
-                      </div>
-                      <span className="rounded-full bg-[#f1f0ec] px-3 py-1 text-xs text-[#5f6b66]">
-                        {members.length}{" "}
-                        {members.length === 1 ? "member" : "members"}
-                      </span>
-                    </div>
-
-                    <h3 className="mt-4 text-xl font-bold text-[#1f3d36]">
-                      {team.name}
-                    </h3>
-                    <p className="mt-1 text-sm text-[#5f6b66]">
-                      {department?.name ?? "Department not assigned"}
-                    </p>
-
-                    <div className="mt-5 border-t border-[#eeece6] pt-4">
-                      <p className="text-xs font-semibold uppercase tracking-wide text-[#7a827d]">
-                        Team lead
-                      </p>
-                      <p className="mt-1 font-medium">
-                        {lead?.name ?? "Not assigned"}
-                      </p>
-                      {lead && (
-                        <p className="mt-1 text-sm text-[#5f6b66]">
-                          {lead.title}
-                        </p>
-                      )}
-                    </div>
-
-                    <div className="mt-4">
-                      <p className="text-xs font-semibold uppercase tracking-wide text-[#7a827d]">
-                        Members
-                      </p>
-                      <div className="mt-2 flex flex-wrap gap-2">
-                        {members.length > 0 ? (
-                          members.map((member) => (
-                            <span
-                              key={member.id}
-                              className="rounded-full bg-[#f1f0ec] px-3 py-1.5 text-xs text-[#1f3d36]"
-                            >
-                              {member.name}
-                            </span>
-                          ))
-                        ) : (
-                          <span className="text-sm text-[#5f6b66]">
-                            No members assigned
-                          </span>
-                        )}
-                      </div>
-                    </div>
-
-                    {isDirector && (
-                      <div className="mt-5 flex flex-wrap gap-2 border-t border-[#eeece6] pt-4">
-                        <button
-                          type="button"
-                          onClick={() =>
-                            setManagingMembersId(
-                              managingMembersId === team.id ? null : team.id
-                            )
-                          }
-                          className="rounded-lg bg-[#dbe5df] px-3 py-2 text-sm font-semibold text-[#1f3d36] hover:bg-[#cbdad0]"
-                        >
-                          {managingMembersId === team.id
-                            ? "Close members"
-                            : "Manage members"}
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => startEdit(team)}
-                          className="rounded-lg border border-[#d8d8d0] px-3 py-2 text-sm font-semibold hover:bg-[#f1f0ec]"
-                        >
-                          Edit
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => handleDelete(team)}
-                          className="rounded-lg border border-red-200 px-3 py-2 text-sm font-semibold text-red-700 hover:bg-red-50"
-                        >
-                          Delete
-                        </button>
-                      </div>
-                    )}
-
-                    {isDirector && managingMembersId === team.id && (
-                      <div className="mt-4 rounded-xl bg-[#f7f7f3] p-4">
-                        <h4 className="font-semibold text-[#1f3d36]">
-                          Assign members
-                        </h4>
-                        <p className="mb-3 mt-1 text-xs text-[#5f6b66]">
-                          Select people from this department.
-                        </p>
-
-                        {users
-                          .filter(
-                            (person) =>
-                              person.departmentId === team.departmentId
-                          )
-                          .map((person) => {
-                            const isMember = team.memberIds.includes(
-                              person.id
-                            );
-                            const isLead = team.leadId === person.id;
-
-                            return (
-                              <label
-                                key={person.id}
-                                className="flex items-center gap-3 border-b border-[#e3e0d8] py-2 last:border-b-0"
-                              >
-                                <input
-                                  type="checkbox"
-                                  checked={isMember}
-                                  disabled={isLead}
-                                  onChange={(event) =>
-                                    toggleMember(
-                                      team,
-                                      person.id,
-                                      event.target.checked
-                                    )
-                                  }
-                                  className="size-4 accent-[#1f3d36]"
-                                />
-                                <span className="min-w-0 flex-1">
-                                  <span className="block text-sm font-medium">
-                                    {person.name}
-                                  </span>
-                                  <span className="block text-xs text-[#5f6b66]">
-                                    {isLead ? "Team lead" : person.title}
-                                  </span>
-                                </span>
-                              </label>
-                            );
-                          })}
-                      </div>
-                    )}
-                  </article>
-                );
-              })}
-            </div>
-          )}
-        </section>
-
-        {isDirector && (
-          <p className="text-xs text-[#7a827d]">
-            Changes currently use temporary in-memory data. They will reset
-            when the application reloads until the backend is connected.
-          </p>
-        )}
-      </div>
-    </main>
-  );
+  if (authLoading) return <main className="p-6">Checking access…</main>;
+  return <main className="mx-auto max-w-7xl space-y-6 p-6">
+    <header className="flex flex-wrap items-end justify-between gap-4"><div><h1 className="text-2xl font-semibold">Teams</h1><p className="mt-1 text-sm text-muted-foreground">Teams available to your account.</p></div>{isManager && <button onClick={() => setShowCreate(v => !v)} className="rounded bg-accent px-4 py-2 text-accent-foreground">{showCreate ? 'Cancel' : 'Create team'}</button>}</header>
+    {error && <p role="alert" className="rounded border border-red-200 bg-red-50 p-3 text-sm text-red-800">{error}</p>}{notice && <p role="status" className="rounded border border-green-200 bg-green-50 p-3 text-sm">{notice}</p>}
+    {isManager && showCreate && <form onSubmit={create} className="grid gap-3 rounded border bg-surface p-4 md:grid-cols-2"><h2 className="font-semibold md:col-span-2">Create team</h2><label className="grid gap-1 text-sm">Name<input required value={formName} onChange={e => setFormName(e.target.value)} className="rounded border p-2" /></label><label className="grid gap-1 text-sm">Department<select required disabled={!!user?.departmentId} value={user?.departmentId ? String(user.departmentId) : formDepartment} onChange={e => setFormDepartment(e.target.value)} className="rounded border p-2"><option value="">Select department</option>{departments.map(d => <option key={d.id} value={d.id}>{d.name}</option>)}</select></label><label className="grid gap-1 text-sm">Team manager<select required value={formManager} onChange={e => setFormManager(e.target.value)} className="rounded border p-2"><option value="">Select Department Manager</option>{managers.filter(m => m.department?.id === (user?.departmentId ?? Number(formDepartment))).map(m => <option key={m.id} value={m.id}>{m.fullName}</option>)}</select></label><label className="grid gap-1 text-sm">Projects<select multiple value={formProjects.map(String)} onChange={e => setFormProjects(Array.from(e.target.selectedOptions, o => Number(o.value)))} className="rounded border p-2">{projects.filter(p => !p.departmentId || p.departmentId === (user?.departmentId ?? Number(formDepartment))).map(p => <option key={p.id} value={p.id}>{p.name}</option>)}</select></label><button className="rounded bg-accent px-4 py-2 text-accent-foreground">Create</button></form>}
+    <section className="overflow-hidden rounded-xl border bg-surface"><form onSubmit={e => { e.preventDefault(); setPage(0); setQuery(search.trim()); }} className="flex flex-wrap items-end gap-3 border-b p-4"><label className="grid gap-1 text-xs">Search<input value={search} onChange={e => setSearch(e.target.value)} className="rounded border p-2 text-sm" /></label>{!isManager && <label className="grid gap-1 text-xs">Department ID<input type="number" min="1" value={departmentId} onChange={e => { setDepartmentId(e.target.value); setPage(0); }} className="rounded border p-2 text-sm" /></label>}<label className="grid gap-1 text-xs">Manager ID<input type="number" min="1" value={managerId} onChange={e => { setManagerId(e.target.value); setPage(0); }} className="rounded border p-2 text-sm" /></label><label className="grid gap-1 text-xs">Project ID<input type="number" min="1" value={projectId} onChange={e => { setProjectId(e.target.value); setPage(0); }} className="rounded border p-2 text-sm" /></label><label className="grid gap-1 text-xs">Status<select value={activeFilter} onChange={e => { setActiveFilter(e.target.value); setPage(0); }} className="rounded border p-2 text-sm"><option value="">All</option><option value="true">Active</option><option value="false">Inactive</option></select></label><label className="grid gap-1 text-xs">Sort<select value={`${sort}:${direction}`} onChange={e => { const [s,d] = e.target.value.split(':') as [typeof sort, typeof direction]; setSort(s); setDirection(d); setPage(0); }} className="rounded border p-2 text-sm">{(['name','isActive','createdAt'] as const).flatMap(s => (['asc','desc'] as const).map(d => <option key={`${s}:${d}`} value={`${s}:${d}`}>{s} ({d})</option>))}</select></label><button className="rounded border px-3 py-2 text-sm">Search</button><span className="ml-auto text-sm">{total} teams</span></form>
+      {loading ? <p className="p-5">Loading teams…</p> : items.length === 0 ? <p className="p-5">No teams found.</p> : <div className="overflow-x-auto"><table className="w-full text-left text-sm"><thead><tr className="border-b"><th className="p-3">Team</th><th className="p-3">Department</th><th className="p-3">Manager</th><th className="p-3">Projects</th><th className="p-3">Status</th><th className="p-3">Details</th></tr></thead><tbody>{items.map(t => <tr key={t.id} className="border-b"><td className="p-3">{t.name}</td><td className="p-3">{t.department?.name ?? '—'}</td><td className="p-3">{t.manager?.name ?? '—'}</td><td className="p-3">{t.projects.map(p => p.name).join(', ') || '—'}</td><td className="p-3">{t.active ? 'Active' : 'Inactive'}</td><td className="p-3"><button className="underline" onClick={() => void openTeam(t.id)}>View</button></td></tr>)}</tbody></table></div>}
+    <footer className="flex justify-between border-t p-3 text-sm"><span>Page {page + 1} of {Math.max(1, pages)}</span><div className="flex gap-2"><button disabled={loading || page <= 0} onClick={() => setPage(p => p - 1)} className="rounded border px-3 py-1 disabled:opacity-40">Previous</button><button disabled={loading || page >= pages - 1} onClick={() => setPage(p => p + 1)} className="rounded border px-3 py-1 disabled:opacity-40">Next</button></div></footer>
+    </section>
+    {selected && <section className="space-y-4 rounded-xl border bg-surface p-5"><div className="flex justify-between"><h2 className="text-lg font-semibold">{selected.name}</h2><button onClick={() => setSelected(null)}>Close</button></div><p className="text-sm">Department: {selected.department?.name ?? '—'} · Manager: {selected.manager?.name ?? '—'} · {selected.active ? 'Active' : 'Inactive'}</p>
+      {isManager && <form onSubmit={saveTeam} className="grid gap-3 border-b pb-4 md:grid-cols-2"><label className="grid gap-1 text-xs">Team name<input required value={editName} onChange={e => setEditName(e.target.value)} className="rounded border p-2 text-sm" /></label><label className="grid gap-1 text-xs">Department<select value={editDepartment} onChange={e => setEditDepartment(e.target.value)} className="rounded border p-2 text-sm">{departments.map(d => <option key={d.id} value={d.id}>{d.name}</option>)}</select></label><label className="grid gap-1 text-xs">Team manager<select value={editManager} onChange={e => setEditManager(e.target.value)} className="rounded border p-2 text-sm">{managers.filter(m => m.department?.id === Number(editDepartment)).map(m => <option key={m.id} value={m.id}>{m.fullName}</option>)}</select></label><label className="grid gap-1 text-xs">Projects<select multiple value={editProjects.map(String)} onChange={e => setEditProjects(Array.from(e.target.selectedOptions, o => Number(o.value)))} className="rounded border p-2 text-sm">{projects.filter(p => !p.departmentId || p.departmentId === Number(editDepartment)).map(p => <option key={p.id} value={p.id}>{p.name}</option>)}</select></label><label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={editActive} onChange={e => setEditActive(e.target.checked)} />Active</label><button disabled={savingTeam} className="rounded border px-3 py-2 text-sm disabled:cursor-wait disabled:opacity-60">{savingTeam ? 'Saving…' : 'Save team changes'}</button></form>}
+      {isAdmin && <div className="flex flex-wrap items-end gap-2"><label className="grid gap-1 text-xs">Search members<input aria-label="Search available members" value={memberPickerSearch} onChange={e => setMemberPickerSearch(e.target.value)} placeholder="Name or username" className="rounded border p-2 text-sm" /></label><label className="grid gap-1 text-xs">Select member<select aria-label="Select member to add" value={addUsername} onChange={e => setAddUsername(e.target.value)} className="rounded border p-2 text-sm"><option value="">Select member</option>{users.filter(u => u.active !== false && !u.teamIds.includes(selected.id) && `${u.fullName} ${u.username}`.toLowerCase().includes(memberPickerSearch.trim().toLowerCase())).map(u => <option key={u.id} value={u.username}>{u.fullName} ({u.username})</option>)}</select></label><button disabled={!addUsername} onClick={() => void perform(() => addTeamMembers(selected.id, [addUsername]), 'Member added.').then(() => { setAddUsername(''); setMemberPickerSearch(''); })} className="rounded border px-3 py-2 disabled:opacity-50">Add member</button></div>}
+      {isManager && <label className="flex gap-2 text-sm">Transfer destination<select aria-label="Destination team" value={toTeamId} onChange={e => setToTeamId(e.target.value)} className="rounded border p-2"><option value="">Select team</option>{items.filter(t => t.id !== selected.id).map(t => <option key={t.id} value={t.id}>{t.name}</option>)}</select></label>}
+      {canSeeMembers ? <><h3 className="font-medium">Members</h3><form onSubmit={e => { e.preventDefault(); void loadMembers(selected.id, 0).catch(err => setError(err instanceof Error ? err.message : 'Unable to load members.')); }} className="flex flex-wrap gap-2"><select aria-label="Member status" value={memberActive} onChange={e => setMemberActive(e.target.value)} className="rounded border p-2 text-sm"><option value="">All statuses</option><option value="true">Active</option><option value="false">Inactive</option></select><button className="rounded border px-3 py-2 text-sm">Filter members</button></form><div className="overflow-x-auto"><table className="w-full text-left text-sm"><thead><tr className="border-b"><th className="p-2">Name</th><th className="p-2">Username</th><th className="p-2">Email</th><th className="p-2">Role</th><th className="p-2">Status</th>{isManager && <th className="p-2">Actions</th>}</tr></thead><tbody>{members.map(m => <tr key={m.id} className="border-b"><td className="p-2">{m.fullName}</td><td className="p-2">{m.username}</td><td className="p-2">{m.email}</td><td className="p-2">{m.role}</td><td className="p-2">{m.active ? 'Active' : 'Inactive'}</td>{isManager && <td className="p-2"><button onClick={() => { if (window.confirm(`Remove ${m.fullName} from this team?`)) void perform(() => removeTeamMember(selected.id, m.id), 'Member removed from team.'); }} className="underline">Remove</button>{toTeamId && <button onClick={() => void perform(() => transferTeamMember(selected.id, m.id, Number(toTeamId)), 'Member transferred.')} className="ml-3 underline">Transfer</button>}</td>}</tr>)}</tbody></table></div><div className="flex justify-end gap-2"><button disabled={memberPage <= 0} onClick={() => void loadMembers(selected.id, memberPage - 1).catch(e => setError(e.message))} className="rounded border px-3 py-1 disabled:opacity-40">Previous</button><button disabled={memberPage >= memberPages - 1} onClick={() => void loadMembers(selected.id, memberPage + 1).catch(e => setError(e.message))} className="rounded border px-3 py-1 disabled:opacity-40">Next</button></div></> : <p className="text-sm">Your role cannot view team membership.</p>}
+      {canSeeHistory && <div><button onClick={() => void getTeamMemberHistory(selected.id).then(value => setNotice(JSON.stringify(value))).catch(e => setError(e instanceof Error ? e.message : 'Unable to load membership history.'))} className="underline">Load membership history</button></div>}
+    </section>}
+  </main>;
 }

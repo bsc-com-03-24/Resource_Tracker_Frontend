@@ -73,16 +73,19 @@ The frontend uses the Resource Tracker API at `http://localhost:8080` by default
 The Next.js API routes proxy authenticated requests and keep access and refresh
 tokens in HttpOnly cookies.
 
-The API creates accounts without passwords and emails a single-use setup link;
-password recovery uses an email verification code. The frontend never displays
-or stores a generated password. Deleting a user is implemented as account
-deactivation (`active: false`) because the API does not provide a hard-delete
-endpoint. The API must restrict user creation, role
-changes, deactivation, and setup-email resends to Managing Directors, while
-allowing other signed-in roles to read only the directory fields they need.
-Hiding links in the frontend is not an authorization boundary.
-Password strength and verification-code expiry must also be enforced by the
-API, not only by frontend validation.
+Password setup and recovery use the API's single-use eight-digit code flow.
+Changing a password while signed in uses `POST /auth/change-password` through
+the authenticated `/api/v1` proxy. The backend should accept
+`{ "currentPassword": "…", "newPassword": "…" }`, verify the current password
+against the authenticated account, and return a successful 2xx response only
+after persisting the new password. Password reset remains on the login page and
+uses the existing code flow.
+User creation, role changes, deactivation, and setup-resend endpoint contracts
+must be confirmed against the backend implementation. The frontend restricts
+the Users page to ADMIN; the API must enforce the same authorization for user
+management operations. Hiding links or client-side route checks is not an
+authorization boundary. Password strength and code expiry must also be enforced
+by the API, not only by frontend validation.
 
 
 ## Working on the Project

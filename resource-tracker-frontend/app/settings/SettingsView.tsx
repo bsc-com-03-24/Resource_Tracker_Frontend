@@ -39,8 +39,8 @@ const OPTIONS: { value: Theme; label: string; description: string }[] = [
 ];
 
 const ROLE_LABELS: Record<Role, string> = {
+  admin: 'Administrator',
   team_lead: 'Team Lead',
-  line_manager: 'Line Manager',
   department_manager: 'Department Manager',
   managing_director: 'Managing Director',
 };
@@ -163,9 +163,9 @@ export default function SettingsView() {
       </header>
     <div
       style={toVars(PALETTE[resolved])}
-      className="min-h-[calc(100vh-61px)] bg-[var(--st-bg)] px-8 py-7 text-[var(--st-text)]"
+      className="min-h-[calc(100vh-61px)] bg-[var(--st-bg)] text-[var(--st-text)]"
     >
-      <div className="mx-auto max-w-3xl">
+      <div className="w-full">
         <button
           type="button"
           onClick={() => router.back()}
@@ -206,7 +206,7 @@ export default function SettingsView() {
         {!current && <p className="text-sm text-[var(--st-muted)]">Loading your settings...</p>}
 
         {loaded && (
-          <section className="rounded-xl border border-[var(--st-border)] bg-[var(--st-card)] p-5">
+          <section className="rounded-xl border border-[var(--st-border)] bg-[var(--st-card)] p-4">
             <h2 className="text-lg font-semibold">Appearance</h2>
             <p className="mb-4 mt-1 text-sm text-[var(--st-muted)]">Choose how this page looks.</p>
 
@@ -260,7 +260,7 @@ export default function SettingsView() {
           </section>
         )}
 
-        <section className="mt-5 rounded-xl border border-dashed border-[var(--st-muted)] p-5">
+        <section className="mt-5 rounded-xl border border-dashed border-[var(--st-muted)] p-4">
           <div className="flex items-center gap-2.5">
             <h2 className="text-lg font-semibold">Notifications</h2>
             <span className="rounded-full border border-[var(--st-muted)] px-2 py-0.5 text-xs text-[var(--st-muted)]">

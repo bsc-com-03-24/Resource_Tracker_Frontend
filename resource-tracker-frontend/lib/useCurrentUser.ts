@@ -2,73 +2,125 @@
 
 import { useEffect, useState } from 'react';
 import { usePathname, useRouter } from 'next/navigation';
-import { mapApiUser, type User } from './auth';
+import { isRole, type User } from './auth';
+import { normalizeTeamIds } from './teamMembership';
 
-export type SessionUser = User;
-
-type UserState = {
-  user: SessionUser | null;
-  error: string | null;
+// The logged-in user, as reported by the backend. `department` is needed for
+// Team Lead and Department Manager, whose view is limited to their department.
+export type SessionUser = User & {
+  username?: string;
+  email?: string;
+  position?: string;
+  address?: string;
+  contact?: string;
+  department?: string;
+  departmentId?: number;
+  teams?: Array<{ id?: number; name?: string }>;
+  teamIds?: number[];
+  active?: boolean;
 };
 
+// THE ONE PLACE that decides who the user is. Everything else in Inventory
+// (what is shown, which buttons appear) follows from the user returned here.
+//
+// With a backend: GET /api/auth/me must return { "user": { id, name, role, department } }
+// for a logged-in user and 401 otherwise. If the team's login stores the user
+// somewhere else (a context, for example), change this function only.
 async function getCurrentUser(): Promise<SessionUser | null> {
-  const response = await fetch('/api/auth/me', {
-    credentials: 'same-origin',
+  try {
+    const res = await fetch('/api/auth/me', {
+    credentials: 'include',
     cache: 'no-store',
-  });
-
-  if (response.status === 401) return null;
-  if (!response.ok) {
-    throw new Error('Unable to load your account. Please try again.');
+    });
+    if (!res.ok) return null;
+    const data: unknown = await res.json();
+    if (typeof data !== 'object' || data === null) {
+      return null;
+    }
+    const value = 'user' in data ? data.user : data;
+    const roleMap: Record<string, SessionUser['role']> = {
+      ADMIN: 'admin', TEAM_LEAD: 'team_lead',
+      DEPARTMENT_MANAGER: 'department_manager', MANAGING_DIRECTOR: 'managing_director',
+    };
+    const mappedRole = typeof value === 'object' && value !== null && 'role' in value && typeof value.role === 'string'
+      ? roleMap[value.role] ?? value.role
+      : undefined;
+    if (
+      typeof value !== 'object' || value === null ||
+      !('id' in value) || typeof value.id !== 'number' ||
+      !(('name' in value && typeof value.name === 'string') || ('fullName' in value && typeof value.fullName === 'string')) ||
+      typeof mappedRole !== 'string' || !isRole(mappedRole)
+    ) return null;
+    const department = 'department' in value ? value.department : undefined;
+    const departmentName = typeof department === 'string'
+      ? department
+      : typeof department === 'object' && department !== null && 'name' in department && typeof department.name === 'string'
+        ? department.name
+        : undefined;
+    const departmentId = typeof department === 'object' && department !== null && 'id' in department && typeof department.id === 'number'
+      ? department.id
+      : 'departmentId' in value && typeof value.departmentId === 'number'
+        ? value.departmentId
+        : undefined;
+    const profileRecord = value as Record<string, unknown>;
+    const userName = typeof profileRecord.name === 'string'
+      ? profileRecord.name
+      : typeof profileRecord.fullName === 'string' ? profileRecord.fullName : '';
+    return {
+      id: value.id,
+      name: userName,
+      role: mappedRole,
+      username: 'username' in value && typeof value.username === 'string' ? value.username : undefined,
+      email: 'email' in value && typeof value.email === 'string' ? value.email : undefined,
+      position: 'position' in value && typeof value.position === 'string'
+        ? value.position
+        : 'jobTitle' in value && typeof value.jobTitle === 'string' ? value.jobTitle : undefined,
+      address: 'address' in value && typeof value.address === 'string' ? value.address : undefined,
+      contact: 'contactNumber' in value && typeof value.contactNumber === 'string'
+        ? value.contactNumber
+        : 'phoneNumber' in value && typeof value.phoneNumber === 'string'
+          ? value.phoneNumber
+          : 'contact' in value && typeof value.contact === 'string' ? value.contact : undefined,
+      department: departmentName,
+      departmentId,
+      teams: 'teams' in value && Array.isArray(value.teams)
+        ? value.teams.flatMap((team): Array<{ id?: number; name?: string }> => typeof team === 'object' && team !== null
+            ? [team as { id?: number; name?: string }]
+            : typeof team === 'string' ? [{ name: team }] : [])
+        : 'teamNames' in value && Array.isArray(value.teamNames)
+          ? value.teamNames.flatMap((team): Array<{ name?: string }> => typeof team === 'string' ? [{ name: team }] : [])
+          : undefined,
+      teamIds: normalizeTeamIds(profileRecord.teamIds, profileRecord.teams),
+      active: 'active' in value && typeof value.active === 'boolean' ? value.active : undefined,
+    };
+  } catch {
+    return null;
   }
-
-  const data: unknown = await response.json();
-  const user = mapApiUser(data);
-  if (!user) {
-    throw new Error('The API returned an account with an unsupported role or profile.');
-  }
-  return user;
 }
 
-export function useCurrentUser(): {
-  user: SessionUser | null;
-  loading: boolean;
-  error: string | null;
-} {
+export function useCurrentUser(): { user: SessionUser | null; loading: boolean } {
   const router = useRouter();
   const pathname = usePathname();
-  const [state, setState] = useState<UserState | null>(null);
+  const [fetched, setFetched] = useState<{ user: SessionUser | null } | null>(null);
 
   useEffect(() => {
     let cancelled = false;
-    getCurrentUser()
-      .then((user) => {
-        if (!cancelled) setState({ user, error: null });
-      })
-      .catch((error: unknown) => {
-        if (!cancelled) {
-          setState({
-            user: null,
-            error:
-              error instanceof Error
-                ? error.message
-                : 'Unable to load your account.',
-          });
-        }
-      });
-
+    getCurrentUser().then((u) => {
+      if (!cancelled) setFetched({ user: u });
+    });
     return () => {
       cancelled = true;
     };
   }, []);
 
-  const loading = state === null;
-  const user = state?.user ?? null;
-  const missing = !loading && user === null && state?.error === null;
+  const user = fetched?.user ?? null;
+  const loading = fetched === null;
+  const missing = !loading && user === null;
 
+  // Not logged in: send the user to the login page and bring them back afterwards.
   useEffect(() => {
     if (missing) router.replace(`/login?next=${encodeURIComponent(pathname)}`);
   }, [missing, pathname, router]);
 
-  return { user, loading, error: state?.error ?? null };
+  return { user, loading };
 }

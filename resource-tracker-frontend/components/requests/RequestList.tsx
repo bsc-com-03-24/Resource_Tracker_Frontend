@@ -34,7 +34,7 @@ export default function RequestList({
         <li key={r.id}>
           <Link
             href={hrefFor(r)}
-            className="block rounded-xl border border-white bg-white p-6 shadow-sm transition hover:shadow-md focus-visible:outline-2 focus-visible:outline-teal-950"
+            className="block rounded-xl border border-white bg-white p-4 shadow-sm transition hover:shadow-md focus-visible:outline-2 focus-visible:outline-teal-950"
           >
             <div className="flex items-start justify-between gap-4">
               <span className="text-base font-medium text-black">{r.itemDescription}</span>

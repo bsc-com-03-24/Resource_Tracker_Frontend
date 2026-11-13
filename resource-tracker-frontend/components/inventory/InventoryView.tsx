@@ -2,12 +2,12 @@
 
 import { useCallback, useEffect, useState } from 'react';
 import { usePathname, useRouter, useSearchParams } from 'next/navigation';
+import Link from 'next/link';
 import { fetchResources } from '../../lib/inventory/api';
 import { inventoryRole, PERMISSIONS, inventoryRoleLabel, type InventoryRole } from '../../lib/inventory/permissions';
 import type { ListParams, ResourceList } from '../../lib/inventory/types';
 import { useCurrentUser } from '../../lib/useCurrentUser';
 import FilterBar, { type Change } from './FilterBar';
-import InventoryActions from './InventoryActions';
 import ResourceTable from './ResourceTable';
 import { useSelectedResources } from './useSelectedResources';
 
@@ -92,13 +92,13 @@ export default function InventoryView({ expectedRole }: { expectedRole?: Invento
   const totalPages = data ? Math.max(1, Math.ceil(data.total / data.pageSize)) : 1;
   const hasFilters = filters.q || filters.category || filters.department || filters.lowStock;
 
-  const stats: { label: string; value: number; tone?: 'warn' }[] = data
+  const stats: { label: string; value: number | string; tone?: 'warn' }[] = data
     ? [
-      { label: 'Resources', value: data.summary.resources },
-      { label: 'Low in stock', value: data.lowStockCount, tone: 'warn' },
-      { label: 'Requested', value: data.summary.requested },
-      { label: 'Allocated', value: data.summary.allocated },
-      { label: 'Received', value: data.summary.received },
+      { label: 'Resources', value: data.summary.resources ?? data.total },
+      { label: 'Low in stock', value: data.lowStockCount ?? '—', tone: 'warn' },
+      { label: 'Requested', value: data.summary.requested ?? '—' },
+      { label: 'Allocated', value: data.summary.allocated ?? '—' },
+      { label: 'Received', value: data.summary.received ?? '—' },
     ]
     : [];
 
@@ -115,13 +115,14 @@ export default function InventoryView({ expectedRole }: { expectedRole?: Invento
                 : '. Showing all departments.'}
             </p>
           </div>
-          <InventoryActions
-            user={user}
-            onDone={(text, saved) => {
-              setNotice({ text, id: saved.id });
-              setReload((n) => n + 1);
-            }}
-          />
+          {rule.actions.includes('addResource') && (
+            <Link
+              href="/inventory/managing-director/add"
+              className="rounded-lg bg-[#1f3d36] px-4 py-2.5 text-sm font-medium text-white hover:bg-[#2a4d45]"
+            >
+              Add resource
+            </Link>
+          )}
         </div>
         {isTeamLead && (
           <section className="relative mt-4 rounded-xl border border-[#e3e0d8] bg-[#fdfcf8] p-4" aria-labelledby="selected-resources">
@@ -177,7 +178,7 @@ export default function InventoryView({ expectedRole }: { expectedRole?: Invento
           </p>
         )}
 
-        {data && (
+        {data && actualRole !== 'department_manager' && (
           <dl className="mt-5 grid grid-cols-2 overflow-hidden rounded-xl border border-[#e3e0d8] bg-[#fdfcf8] sm:grid-cols-3 lg:grid-cols-5">
             {stats.map((s) => (
               <div key={s.label} className="border-[#e3e0d8] px-5 py-3.5 [&:not(:first-child)]:border-l">

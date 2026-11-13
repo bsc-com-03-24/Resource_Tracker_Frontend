@@ -1,248 +1,97 @@
-
-import { departments, users, teams } from "./mock-data";
-import type { Team } from "./types";
-
-export type CreateTeamInput = {
-  name: string;
-  departmentId: string;
-  leadId: string;
+export type TeamRecord = {
+  id: number; name: string; department: { id: number; name: string } | null;
+  manager: { id: number; name: string } | null;
+  projects: Array<{ id: string; name: string; code: string | null }>;
+  active: boolean;
 };
+export type TeamFilters = {
+  search?: string; page?: number; size?: number; sort?: 'name' | 'isActive' | 'createdAt'; direction?: 'asc' | 'desc';
+  departmentId?: number; managerId?: number; projectId?: number | string; isActive?: boolean;
+};
+export type TeamPage = { content: TeamRecord[]; page: number; size: number; totalElements: number; totalPages: number };
+export type TeamMember = { id: number; username: string; email: string; fullName: string; role: string; active: boolean; teamIds: number[] };
+export type MemberFilters = { search?: string; page?: number; size?: number; sort?: 'username' | 'email' | 'fullName' | 'role' | 'active'; direction?: 'asc' | 'desc'; role?: string; active?: boolean };
+export type Paged<T> = { content: T[]; page: number; size: number; totalElements: number; totalPages: number };
 
-// Copy the mock data so changes do not directly modify the original array.
-// Every team lead is also included in the member list.
-let teamData: Team[] = teams.map((team) => ({
-  ...team,
-  memberIds: Array.from(new Set([...team.memberIds, team.leadId])),
-}));
-
-function copyTeam(team: Team): Team {
-  return {
-    ...team,
-    memberIds: [...team.memberIds],
+export class TeamApiError extends Error {
+  constructor(message: string, readonly status: number) { super(message); this.name = 'TeamApiError'; }
+}
+const isRecord = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null;
+function relation(v: unknown): { id: number; name: string } | null {
+  return isRecord(v) && typeof v.id === 'number' && typeof v.name === 'string' ? { id: v.id, name: v.name } : null;
+}
+function parseTeam(v: unknown): TeamRecord {
+  if (!isRecord(v) || typeof v.id !== 'number' || typeof v.name !== 'string') throw new Error('The API returned an invalid team record.');
+  return { id: v.id, name: v.name, department: relation(v.department), manager: relation(v.manager),
+    projects: Array.isArray(v.projects) ? v.projects.flatMap((p) => isRecord(p) && (typeof p.id === 'number' || typeof p.id === 'string') && typeof p.name === 'string' ? [{ id: String(p.id), name: p.name, code: typeof p.code === 'string' ? p.code : null }] : []) : [],
+    active: typeof v.active === 'boolean' ? v.active : v.isActive === true };
+}
+function parseMember(v: unknown): TeamMember {
+  if (!isRecord(v) || typeof v.id !== 'number' || typeof v.username !== 'string' || typeof v.email !== 'string' || typeof v.role !== 'string') throw new Error('The API returned an invalid team member record.');
+  return { id: v.id, username: v.username, email: v.email, fullName: typeof v.fullName === 'string' ? v.fullName : v.username, role: v.role, active: v.active === true, teamIds: Array.isArray(v.teamIds) ? v.teamIds.filter((id): id is number => typeof id === 'number') : [] };
+}
+async function request(path: string, init?: RequestInit): Promise<unknown> {
+  const endpoint = `/api/v1${path}`;
+  let response: Response;
+  try {
+    response = await fetch(endpoint, { ...init, credentials: 'same-origin', cache: 'no-store', headers: { ...(init?.body ? { 'Content-Type': 'application/json' } : {}), ...init?.headers } });
+  } catch (error) {
+    throw new Error(`${endpoint}: network error${error instanceof Error ? ` (${error.message})` : ''}`);
+  }
+  const text = await response.text(); let body: unknown;
+  try { body = text ? JSON.parse(text) : undefined; } catch { body = undefined; }
+  if (!response.ok) {
+    const fallback: Record<number, string> = { 400: 'The team or membership request is invalid.', 401: 'Authentication is required. Sign in again.', 403: 'Your account is not permitted to perform this team action.', 404: 'The team or user was not found.', 409: 'This team action conflicts with the current team or membership.' };
+    const message = isRecord(body) && typeof body.message === 'string' ? body.message : isRecord(body) && typeof body.error === 'string' ? body.error : fallback[response.status] ?? 'Request failed.';
+    throw new TeamApiError(`${endpoint} returned ${response.status}: ${message}`, response.status);
+  }
+  return body;
+}
+function pageQuery(filters: Record<string, unknown>, defaults: Record<string, string>) {
+  const query = new URLSearchParams({ page: String(Math.max(0, Math.floor(Number(filters.page ?? 0)))), size: String(Math.min(100, Math.max(1, Math.floor(Number(filters.size ?? 20))))), ...defaults });
+  for (const key of ['search', 'departmentId', 'managerId', 'projectId', 'isActive', 'role', 'active']) {
+    const value = filters[key]; if (value !== undefined && value !== '') query.set(key, String(value));
+  }
+  return query;
+}
+function parsePage<T>(v: unknown, parse: (item: unknown) => T): Paged<T> {
+  if (!isRecord(v) || !Array.isArray(v.content) || typeof v.page !== 'number' || typeof v.size !== 'number' || typeof v.totalElements !== 'number' || typeof v.totalPages !== 'number') throw new Error('The API returned an invalid paginated response.');
+  return { content: v.content.map(parse), page: v.page, size: v.size, totalElements: v.totalElements, totalPages: v.totalPages };
+}
+function parseTeamsPage(v: unknown): TeamPage {
+  if (!isRecord(v) || !Array.isArray(v.content) || typeof v.number !== 'number' || typeof v.size !== 'number' || typeof v.totalElements !== 'number' || typeof v.totalPages !== 'number') throw new Error('The API returned an invalid paginated response.');
+  return { content: v.content.map(parseTeam), page: v.number, size: v.size, totalElements: v.totalElements, totalPages: v.totalPages };
+}
+export async function getTeams(filters: TeamFilters = {}): Promise<TeamPage> {
+  const query = pageQuery(filters as Record<string, unknown>, { sort: filters.sort ?? 'name', direction: filters.direction ?? 'asc' });
+  const endpoint = `/api/v1/teams?${query}`;
+  try { return parseTeamsPage(await request(`/teams?${query}`)); }
+  catch (error) { if (error instanceof Error && !error.message.startsWith(endpoint)) throw new Error(`${endpoint}: ${error.message}`); throw error; }
+}
+export async function getTeam(id: number): Promise<TeamRecord> { return parseTeam(await request(`/teams/${id}`)); }
+export async function createTeam(input: { name: string; departmentId: number; managerId: number; projectIds: number[] }): Promise<TeamRecord> {
+  return parseTeam(await request('/teams', { method: 'POST', body: JSON.stringify(input) }));
+}
+export async function updateTeam(id: number, input: { name?: string | null; departmentId?: number | null; managerId?: number | null; projectIds?: number[] | null; active?: boolean | null }): Promise<TeamRecord> {
+  return parseTeam(await request(`/teams/${id}`, { method: 'PUT', body: JSON.stringify(input) }));
+}
+export async function getTeamMembers(id: number, filters: MemberFilters = {}): Promise<Paged<TeamMember>> {
+  const query = pageQuery(filters as Record<string, unknown>, { sort: filters.sort ?? 'username', direction: filters.direction ?? 'asc' });
+  return parsePage(await request(`/teams/${id}/members?${query}`), parseMember);
+}
+export async function addTeamMembers(id: number, usernames: string[]): Promise<unknown> { return request(`/teams/${id}/members`, { method: 'POST', body: JSON.stringify({ usernames }) }); }
+export async function deactivateTeamMember(id: number, username: string): Promise<unknown> { return request(`/teams/${id}/members/${encodeURIComponent(username)}/deactivate`, { method: 'PATCH' }); }
+export async function transferTeamMember(id: number, username: string, toTeamId: number): Promise<unknown> { return request(`/teams/${id}/members/${encodeURIComponent(username)}/transfer`, { method: 'PUT', body: JSON.stringify({ toTeamId }) }); }
+export async function getTeamMemberHistory(id: number): Promise<unknown> {
+  const value = await request(`/teams/${id}/members/history`);
+  const forbidden = /password|credential|auth|token|secret|security|account/i;
+  const safe = (v: unknown): unknown => {
+    if (Array.isArray(v)) return v.map(safe);
+    if (typeof v === 'string' && /^[\[{]/.test(v.trim())) {
+      try { return safe(JSON.parse(v) as unknown); } catch { return v; }
+    }
+    if (!isRecord(v)) return v;
+    return Object.fromEntries(Object.entries(v).filter(([key]) => !forbidden.test(key)).map(([key, item]) => [key, safe(item)]));
   };
-}
-
-function validateTeamDetails(input: CreateTeamInput): CreateTeamInput {
-  const name = input.name.trim();
-
-  if (!name) {
-    throw new Error("Team name is required.");
-  }
-
-  if (name.length > 80) {
-    throw new Error("Team name cannot exceed 80 characters.");
-  }
-
-  const department = departments.find(
-    (item) => item.id === input.departmentId
-  );
-
-  if (!department) {
-    throw new Error("Please select a valid department.");
-  }
-
-  const lead = users.find(
-    (user) =>
-      user.id === input.leadId &&
-      user.departmentId === input.departmentId
-  );
-
-  if (!lead) {
-    throw new Error("Please select a team lead from the department.");
-  }
-
-  return {
-    name,
-    departmentId: input.departmentId,
-    leadId: input.leadId,
-  };
-}
-
-function checkDuplicateName(
-  name: string,
-  departmentId: string,
-  excludeTeamId?: string
-): void {
-  const duplicate = teamData.some(
-    (team) =>
-      team.id !== excludeTeamId &&
-      team.departmentId === departmentId &&
-      team.name.toLowerCase() === name.toLowerCase()
-  );
-
-  if (duplicate) {
-    throw new Error(
-      "A team with this name already exists in this department."
-    );
-  }
-}
-
-// GET TEAMS
-export function getTeams(departmentId?: string): Team[] {
-  const filteredTeams = departmentId
-    ? teamData.filter((team) => team.departmentId === departmentId)
-    : teamData;
-
-  return filteredTeams.map(copyTeam);
-}
-
-// CREATE TEAM
-export function createTeam(input: CreateTeamInput): Team {
-  const details = validateTeamDetails(input);
-
-  checkDuplicateName(details.name, details.departmentId);
-
-  let id = `team-${Date.now()}`;
-
-  // Avoid an ID collision if a team already has this ID.
-  while (teamData.some((team) => team.id === id)) {
-    id = `${id}-new`;
-  }
-
-  const newTeam: Team = {
-    id,
-    name: details.name,
-    departmentId: details.departmentId,
-    leadId: details.leadId,
-    memberIds: [details.leadId],
-  };
-
-  teamData = [...teamData, newTeam];
-
-  return copyTeam(newTeam);
-}
-
-// UPDATE TEAM
-export function updateTeam(
-  teamId: string,
-  input: Partial<CreateTeamInput>
-): Team {
-  const existing = teamData.find((team) => team.id === teamId);
-
-  if (!existing) {
-    throw new Error("Team not found.");
-  }
-
-  const details = validateTeamDetails({
-    name: input.name ?? existing.name,
-    departmentId: input.departmentId ?? existing.departmentId,
-    leadId: input.leadId ?? existing.leadId,
-  });
-
-  checkDuplicateName(
-    details.name,
-    details.departmentId,
-    teamId
-  );
-
-  // Keep only members who belong to the team's new department.
-  const memberIds = existing.memberIds.filter((memberId) =>
-    users.some(
-      (user) =>
-        user.id === memberId &&
-        user.departmentId === details.departmentId
-    )
-  );
-
-  // Always include the team lead.
-  if (!memberIds.includes(details.leadId)) {
-    memberIds.push(details.leadId);
-  }
-
-  const updatedTeam: Team = {
-    ...existing,
-    name: details.name,
-    departmentId: details.departmentId,
-    leadId: details.leadId,
-    memberIds,
-  };
-
-  teamData = teamData.map((team) =>
-    team.id === teamId ? updatedTeam : team
-  );
-
-  return copyTeam(updatedTeam);
-}
-
-// DELETE TEAM
-export function deleteTeam(teamId: string): void {
-  const exists = teamData.some((team) => team.id === teamId);
-
-  if (!exists) {
-    throw new Error("Team not found.");
-  }
-
-  teamData = teamData.filter((team) => team.id !== teamId);
-}
-
-// ASSIGN MEMBER
-export function assignMember(
-  teamId: string,
-  userId: string
-): Team {
-  const team = teamData.find((item) => item.id === teamId);
-
-  if (!team) {
-    throw new Error("Team not found.");
-  }
-
-  const user = users.find((item) => item.id === userId);
-
-  if (!user) {
-    throw new Error("User not found.");
-  }
-
-  if (user.departmentId !== team.departmentId) {
-    throw new Error(
-      "The user must belong to the team's department."
-    );
-  }
-
-  if (team.memberIds.includes(userId)) {
-    return copyTeam(team);
-  }
-
-  const updatedTeam: Team = {
-    ...team,
-    memberIds: [...team.memberIds, userId],
-  };
-
-  teamData = teamData.map((item) =>
-    item.id === teamId ? updatedTeam : item
-  );
-
-  return copyTeam(updatedTeam);
-}
-
-// REMOVE MEMBER
-export function removeMember(
-  teamId: string,
-  userId: string
-): Team {
-  const team = teamData.find((item) => item.id === teamId);
-
-  if (!team) {
-    throw new Error("Team not found.");
-  }
-
-  if (team.leadId === userId) {
-    throw new Error(
-      "Assign another team lead before removing this member."
-    );
-  }
-
-  if (!team.memberIds.includes(userId)) {
-    return copyTeam(team);
-  }
-
-  const updatedTeam: Team = {
-    ...team,
-    memberIds: team.memberIds.filter((id) => id !== userId),
-  };
-
-  teamData = teamData.map((item) =>
-    item.id === teamId ? updatedTeam : item
-  );
-
-  return copyTeam(updatedTeam);
+  return safe(value);
 }

@@ -3,7 +3,7 @@
 import { FormEvent, useEffect, useRef, useState } from 'react';
 import type { Resource } from '../../lib/inventory/types';
 
-export type DialogMode = 'add' | 'edit' | 'return';
+export type DialogMode = 'edit' | 'return';
 export type DialogValues = Record<string, string>;
 
 type Field = {
@@ -13,6 +13,7 @@ type Field = {
   min?: number;
   hint?: string;
   error?: string;
+  required?: boolean;
 };
 
 const RESOURCE_FIELDS: Field[] = [
@@ -40,8 +41,7 @@ const RESOURCE_FIELDS: Field[] = [
 ];
 
 const FIELDS: Record<DialogMode, Field[]> = {
-  add: RESOURCE_FIELDS,
-  edit: RESOURCE_FIELDS,
+  edit: [...RESOURCE_FIELDS, { name: 'correctionReason', label: 'Reason for stock correction', type: 'text', error: 'Enter a reason for changing the stock quantity.' }],
   return: [
     { name: 'quantity', label: 'Quantity returned', type: 'number', min: 1 },
     { name: 'party', label: 'Returned by (team)', type: 'text', error: 'Enter the team that returned the resources.' },
@@ -49,7 +49,6 @@ const FIELDS: Record<DialogMode, Field[]> = {
 };
 
 const TITLES: Record<DialogMode, string> = {
-  add: 'Add resource',
   edit: 'Edit resource details',
   return: 'Record returned resources',
 };
@@ -61,6 +60,7 @@ function initialValues(mode: DialogMode, resource?: Resource): DialogValues {
       category: resource.category,
       manufacturer: resource.manufacturer,
       batchNumber: resource.batchNumber,
+      correctionReason: '',
       department: resource.department,
       total: String(resource.total),
       reorderLevel: String(resource.reorderLevel),
@@ -94,9 +94,12 @@ export default function ResourceDialog({ mode, resource, onClose, onSubmit }: Pr
 
     const found: Record<string, string> = {};
     for (const f of FIELDS[mode]) {
+      if (f.name === 'correctionReason' && Number(values.total) === resource?.total) continue;
       const v = (values[f.name] ?? '').trim();
       if (!v) {
-        found[f.name] = f.error ?? `Enter ${f.label.toLowerCase()}`;
+        if (f.required !== false) {
+          found[f.name] = f.error ?? `Enter ${f.label.toLowerCase()}`;
+        }
       } else if (f.type === 'number') {
         const n = Number(v);
         if (!Number.isInteger(n) || n < (f.min ?? 0)) {

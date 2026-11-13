@@ -1,61 +1,110 @@
 
 import type { Notification } from "../types/notification";
 
-let mockNotifications: Notification[] = [
-  {
-    id: 1,
-    title: "Low stock alert",
-    message: "Printer paper is running low in Storage Room A.",
-    isRead: false,
-    createdAt: new Date().toISOString(),
-  },
-  {
-    id: 2,
-    title: "Booking approved",
-    message: "Your request for the conference room was approved.",
-    isRead: false,
-    createdAt: new Date().toISOString(),
-  },
-  {
-    id: 3,
-    title: "Maintenance complete",
-    message: "The projector in Room 4 has been repaired.",
-    isRead: true,
-    createdAt: new Date().toISOString(),
-  },
-  {
-    id: 4,
-    title: "New resource added",
-    message: "A new printer has been added to the office.",
-    isRead: false,
-    createdAt: new Date().toISOString(),
-  },
- {
-    id: 5,
-    title: "Resource request denied",
-    message: "Your request for the 3D printer was denied.",
-    isRead: true,
-    createdAt: new Date().toISOString(),
- },
-];
+const API_URL = "/api/notifications";
 
-const delay = (ms = 300) => new Promise((r) => setTimeout(r, ms));
+interface BackendNotification {
+  id?: number | string;
+  notificationId?: number | string;
+  title?: string;
+  message?: string;
+  description?: string;
+  isRead?: boolean;
+  status?: string;
+  createdAt?: string;
+  created_at?: string;
+}
+
+function mapNotification(item: BackendNotification): Notification {
+  return {
+    id: item.id ?? item.notificationId ?? "",
+    title: item.title ?? "Notification",
+    message: item.message ?? item.description ?? "",
+    isRead: item.isRead ?? item.status === "READ",
+    createdAt: item.createdAt ?? item.created_at ?? "",
+  };
+}
+
+async function request(
+  url: string,
+  options?: RequestInit
+): Promise<unknown> {
+  const response = await fetch(url, {
+    ...options,
+    credentials: "same-origin",
+    headers: {
+      Accept: "application/json",
+      "Content-Type": "application/json",
+      ...options?.headers,
+    },
+    cache: "no-store",
+  });
+
+  const data = await response.json().catch(() => null);
+
+  if (!response.ok) {
+    throw new Error(
+      (data as { message?: string } | null)?.message ??
+        `Notification request failed (${response.status})`
+    );
+  }
+
+  return data;
+}
 
 export const notificationService = {
   async getAll(): Promise<Notification[]> {
-    await delay();
-    return mockNotifications.map((n) => ({ ...n }));
+    const data = await request(API_URL);
+
+    let items: BackendNotification[];
+
+    if (Array.isArray(data)) {
+      items = data;
+    } else {
+      const result = data as {
+        content?: BackendNotification[];
+        notifications?: BackendNotification[];
+        data?: BackendNotification[] | {
+          content?: BackendNotification[];
+          notifications?: BackendNotification[];
+        };
+      };
+
+      items =
+        result.notifications ??
+        result.content ??
+        (Array.isArray(result.data)
+          ? result.data
+          : result.data?.notifications ?? result.data?.content) ??
+        [];
+    }
+
+    return items.map(mapNotification);
   },
 
   async markAsRead(id: Notification["id"]): Promise<void> {
-    await delay();
-    mockNotifications = mockNotifications.map((n) =>
-      n.id === id ? { ...n, isRead: true } : n
-    );
+    await request(API_URL, {
+      method: "PATCH",
+      body: JSON.stringify({
+        ids: [id],
+        status: "READ",
+      }),
+    });
+  },
+
+  async markAllAsRead(): Promise<void> {
+    await request(API_URL, {
+      method: "PATCH",
+      body: JSON.stringify({
+        all: true,
+        status: "READ",
+      }),
+    });
   },
 
   async delete(id: Notification["id"]): Promise<void> {
-    await delay();
-    mockNotifications = mockNotifications.filter((n) => n.id !== id);
+    throw new Error(
+      `Deleting notification ${id} is not yet supported by the backend.`
+    );
   },
 };

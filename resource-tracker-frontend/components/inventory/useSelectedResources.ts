@@ -28,6 +28,8 @@ export function useSelectedResources(userId: number) {
     if (!saved) return;
     try {
       const resources = JSON.parse(saved) as Resource[];
+      // Restore the user's persisted selection after the browser has mounted.
+      // eslint-disable-next-line react-hooks/set-state-in-effect
       if (Array.isArray(resources)) setSelected(resources);
     } catch {
       window.localStorage.removeItem(storageKey);
@@ -100,6 +102,8 @@ export function useRequestHandoff(userId: number) {
     }
     try {
       const handoff = JSON.parse(saved) as Resource[];
+      // Restore the one-time handoff from session storage after mount.
+      // eslint-disable-next-line react-hooks/set-state-in-effect
       if (Array.isArray(handoff)) setResources(handoff);
     } catch {
       window.sessionStorage.removeItem(storageKey);

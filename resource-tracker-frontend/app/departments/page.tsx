@@ -1,565 +1,160 @@
 "use client";
 
-import { useState } from "react";
-import { useCurrentUser } from "../../lib/useCurrentUser";
+import { useCallback, useEffect, useState, type FormEvent } from "react";
+import { useCurrentUser } from "@/lib/useCurrentUser";
 import {
-    assignUserToDepartment,
-    createDepartment,
-    deleteDepartment,
-    getAssignableUsers,
-    getDepartmentUsers,
-    getDepartments,
-    removeUserFromDepartment,
-    updateDepartment,
-} from "../../lib/departmentsApi";
-import { getTeams } from "../../lib/teamsApi";
-import { users } from "../../lib/mock-data";
-import type { Department} from "../../lib/types";
+  createDepartment,
+  getDepartment,
+  getDepartments,
+  type DepartmentFilters,
+  type DepartmentRecord,
+} from "@/app/api/departmentsApi";
+import {
+  getTeam,
+  getTeamMembers,
+  getTeams,
+  type TeamMember,
+  type TeamRecord,
+} from "@/app/api/teamsApi";
 
 export default function DepartmentsPage() {
-    const { user: currentUser } = useCurrentUser();
-
-    const [departments, setDepartments] = useState<Department[]>(
-        () => getDepartments()
-    );
-
-    const [revision, setRevision] = useState(0);
-    const [departmentName, setDepartmentName] = useState("");
-    const [managerId, setManagerId] = useState("");
-    const [editingDepartmentId, setEditingDepartmentId] = useState<
-        string | null
-    >(null);
-
-    const [selectedUsers, setSelectedUsers] = useState<
-        Record<string, string>
-    >({});
-
-    const [error, setError] = useState("");
-    const [success, setSuccess] = useState("");
-
-    const isDirector =
-        currentUser?.role === "managing_director";
-
-    const managers = users.filter(
-        (user) => user.role === "department_manager"
-    );
-
-    function refreshDepartments() {
-        setDepartments(getDepartments());
-        setRevision((previous) => previous + 1);
-    }
-
-    function resetForm() {
-        setDepartmentName("");
-        setManagerId("");
-        setEditingDepartmentId(null);
-    }
-
-    function handleSaveDepartment(
-        event: React.FormEvent<HTMLFormElement>
-    ) {
-        event.preventDefault();
-        setError("");
-        setSuccess("");
-
-        try {
-            if (editingDepartmentId) {
-                updateDepartment(editingDepartmentId, {
-                    name: departmentName,
-                    managerId,
-                });
-
-                setSuccess("Department updated successfully.");
-            } else {
-                createDepartment({
-                    name: departmentName,
-                    managerId,
-                });
-
-                setSuccess("Department created successfully.");
-            }
-
-            resetForm();
-            refreshDepartments();
-        } catch (err) {
-            setError(
-                err instanceof Error
-                    ? err.message
-                    : "Unable to save the department."
-            );
-        }
-    }
-
-    function handleEdit(department: Department) {
-        setEditingDepartmentId(department.id);
-        setDepartmentName(department.name);
-        setManagerId(department.managerId);
-        setError("");
-        setSuccess("");
-
-        window.scrollTo({ top: 0, behavior: "smooth" });
-    }
-
-    function handleDelete(department: Department) {
-        const confirmed = window.confirm(
-            `Are you sure you want to delete "${department.name}"?`
-        );
-
-        if (!confirmed) {
-            return;
-        }
-
-        setError("");
-        setSuccess("");
-
-        try {
-            deleteDepartment(department.id);
-            setSuccess("Department deleted successfully.");
-
-            if (editingDepartmentId === department.id) {
-                resetForm();
-            }
-
-            refreshDepartments();
-        } catch (err) {
-            setError(
-                err instanceof Error
-                    ? err.message
-                    : "Unable to delete the department."
-            );
-        }
-    }
-
-    function handleAssignUser(departmentId: string) {
-        const userId = selectedUsers[departmentId];
-
-        if (!userId) {
-            setError("Please select a person to assign.");
-            return;
-        }
-
-        setError("");
-        setSuccess("");
-
-        try {
-            const assignedUser = assignUserToDepartment(
-                departmentId,
-                userId
-            );
-
-            setSuccess(
-                `${assignedUser.name} was assigned successfully.`
-            );
-
-            setSelectedUsers((previous) => ({
-                ...previous,
-                [departmentId]: "",
-            }));
-
-            refreshDepartments();
-        } catch (err) {
-            setError(
-                err instanceof Error
-                    ? err.message
-                    : "Unable to assign this person."
-            );
-        }
-    }
-
-    function handleRemoveUser(
-        departmentId: string,
-        userId: string
-    ) {
-        setError("");
-        setSuccess("");
-
-        try {
-            const removedUser = removeUserFromDepartment(
-                departmentId,
-                userId
-            );
-
-            setSuccess(
-                `${removedUser.name} was removed from the department.`
-            );
-
-            refreshDepartments();
-        } catch (err) {
-            setError(
-                err instanceof Error
-                    ? err.message
-                    : "Unable to remove this person."
-            );
-        }
-    }
-
-    // Prevent other roles from managing departments.
-    if (!currentUser) {
-        return (
-            <main className="p-8">
-                <p className="text-muted-foreground">Loading departments...</p>
-            </main>
-        );
-    }
-
-    if (!isDirector) {
-        return (
-            <main className="min-h-screen bg-background p-6 text-foreground md:p-10">
-                <div className="mx-auto max-w-3xl rounded-xl border border-border bg-surface p-8">
-                    <h1 className="text-2xl font-bold text-foreground">
-                        Departments
-                    </h1>
-
-                    <p className="mt-3 text-muted-foreground">
-                        You do not have permission to manage departments.
-                        Only the Managing Director can create, edit, delete,
-                        and assign people to departments.
-                    </p>
-                </div>
-            </main>
-        );
-    }
-
-    return (
-        <main className="min-h-screen bg-background p-5 text-foreground md:p-8">
-            <div className="mx-auto max-w-7xl">
-                <div className="mb-8">
-                    <p className="text-sm font-medium uppercase tracking-wide text-highlight">
-                        Resource Tracker
-                    </p>
-
-                    <h1 className="mt-2 text-3xl font-bold text-foreground">
-                        Department Management
-                    </h1>
-
-                    <p className="mt-2 text-muted-foreground">
-                        Create departments, manage department managers,
-                        and assign people to departments.
-                    </p>
-                </div>
-
-                {error && (
-                    <div
-                        role="alert"
-                        className="mb-5 rounded-lg border border-red-200 bg-red-50 p-4 text-sm text-red-700"
-                    >
-                        {error}
-                    </div>
-                )}
-
-                {success && (
-                    <div
-                        role="status"
-                        className="mb-5 rounded-lg border border-emerald-200 bg-emerald-50 p-4 text-sm text-emerald-900"
-                    >
-                        {success}
-                    </div>
-                )}
-
-                {/* CREATE OR EDIT DEPARTMENT */}
-                <section className="mb-8 rounded-xl border border-border bg-surface p-6 shadow-sm">
-                    <h2 className="mb-5 text-xl font-semibold text-foreground">
-                        {editingDepartmentId
-                            ? "Edit Department"
-                            : "Create Department"}
-                    </h2>
-
-                    <form
-                        onSubmit={handleSaveDepartment}
-                        className="grid grid-cols-1 gap-4 md:grid-cols-3"
-                    >
-                        <div>
-                            <label
-                                htmlFor="departmentName"
-                                className="mb-2 block text-sm font-medium text-foreground"
-                            >
-                                Department Name
-                            </label>
-
-                            <input
-                                id="departmentName"
-                                type="text"
-                                value={departmentName}
-                                onChange={(event) =>
-                                    setDepartmentName(event.target.value)
-                                }
-                                placeholder="Enter department name"
-                                maxLength={80}
-                                required
-                                className="w-full rounded-lg border border-border bg-surface px-3 py-2.5 outline-none focus:border-accent focus:ring-2 focus:ring-accent/20"
-                            />
-                        </div>
-
-                        <div>
-                            <label
-                                htmlFor="departmentManager"
-                                className="mb-2 block text-sm font-medium text-foreground"
-                            >
-                                Department Manager
-                            </label>
-
-                            <select
-                                id="departmentManager"
-                                value={managerId}
-                                onChange={(event) =>
-                                    setManagerId(event.target.value)
-                                }
-                                required
-                                className="w-full rounded-lg border border-border bg-surface px-3 py-2.5 outline-none focus:border-accent focus:ring-2 focus:ring-accent/20"
-                            >
-                                <option value="">Select a manager</option>
-
-                                {managers.map((manager) => (
-                                    <option key={manager.id} value={manager.id}>
-                                        {manager.name}
-                                    </option>
-                                ))}
-                            </select>
-                        </div>
-
-                        <div className="flex items-end gap-3">
-                            <button
-                                type="submit"
-                                className="rounded-lg bg-accent px-5 py-2.5 font-medium text-accent-foreground hover:opacity-90"
-                            >
-                                {editingDepartmentId
-                                    ? "Save Changes"
-                                    : "Create Department"}
-                            </button>
-
-                            {editingDepartmentId && (
-                                <button
-                                    type="button"
-                                    onClick={resetForm}
-                                    className="rounded-lg border border-border px-4 py-2.5 font-medium text-foreground hover:bg-surface-variant"
-                                >
-                                    Cancel
-                                </button>
-                            )}
-                        </div>
-                    </form>
-                </section>
-
-                {/* DEPARTMENT LIST */}
-                <section>
-                    <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
-                        <h2 className="text-xl font-semibold text-foreground">
-                            All Departments
-                        </h2>
-
-                        <span className="rounded-full bg-surface-variant px-3 py-1 text-sm font-medium text-foreground">
-                            {departments.length} departments
-                        </span>
-                    </div>
-
-                    {departments.length === 0 ? (
-                        <div className="rounded-xl border border-dashed border-border bg-surface p-10 text-center">
-                            <h3 className="font-semibold text-foreground">
-                                No departments yet
-                            </h3>
-
-                            <p className="mt-2 text-sm text-muted-foreground">
-                                Use the form above to create your first department.
-                            </p>
-                        </div>
-                    ) : (
-                        <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
-                            {departments.map((department) => {
-                                // Read current users again after assignments change.
-                                const members = getDepartmentUsers(department.id);
-
-                                const manager = users.find(
-                                    (user) => user.id === department.managerId
-                                );
-
-                                const departmentTeams = getTeamsForDepartment(
-                                    department.id
-                                );
-
-                                const availableUsers = getAssignableUsers(
-                                    department.id
-                                );
-
-                                return (
-                                    <article
-                                        key={department.id}
-                                        className="rounded-xl border border-border bg-surface p-6 shadow-sm"
-                                    >
-                                        <div className="flex flex-wrap items-start justify-between gap-3">
-                                            <div>
-                                                <h3 className="text-xl font-semibold text-foreground">
-                                                    {department.name}
-                                                </h3>
-
-                                                <p className="mt-1 text-sm text-muted-foreground">
-                                                    ID: {department.id}
-                                                </p>
-                                            </div>
-
-                                            <div className="flex gap-2">
-                                                <button
-                                                    type="button"
-                                                    onClick={() => handleEdit(department)}
-                                                    className="rounded-lg border border-border px-3 py-2 text-sm font-medium text-foreground hover:bg-surface-variant"
-                                                >
-                                                    Edit
-                                                </button>
-
-                                                <button
-                                                    type="button"
-                                                    onClick={() => handleDelete(department)}
-                                                    className="rounded-lg border border-red-200 px-3 py-2 text-sm font-medium text-red-700 hover:bg-red-50"
-                                                >
-                                                    Delete
-                                                </button>
-                                            </div>
-                                        </div>
-
-                                        <div className="mt-5 rounded-lg bg-surface-variant p-4">
-                                            <p className="text-xs font-medium uppercase tracking-wide text-muted-foreground">
-                                                Department Manager
-                                            </p>
-
-                                            <p className="mt-1 font-medium text-foreground">
-                                                {manager?.name ?? "No manager assigned"}
-                                            </p>
-
-                                            {manager && (
-                                                <p className="mt-1 text-sm text-muted-foreground">
-                                                    {manager.email}
-                                                </p>
-                                            )}
-                                        </div>
-
-                                        <div className="mt-5 grid grid-cols-2 gap-3">
-                                            <div className="rounded-lg border border-border p-4">
-                                                <p className="text-sm text-muted-foreground">
-                                                    People
-                                                </p>
-                                                <p className="mt-1 text-2xl font-bold text-foreground">
-                                                    {members.length}
-                                                </p>
-                                            </div>
-
-                                            <div className="rounded-lg border border-border p-4">
-                                                <p className="text-sm text-muted-foreground">
-                                                    Teams
-                                                </p>
-                                                <p className="mt-1 text-2xl font-bold text-foreground">
-                                                    {departmentTeams.length}
-                                                </p>
-                                            </div>
-                                        </div>
-
-                                        {/* ASSIGN PEOPLE */}
-                                        <div className="mt-6">
-                                            <h4 className="font-semibold text-foreground">
-                                                Assign People
-                                            </h4>
-
-                                            <div className="mt-3 flex flex-col gap-3 sm:flex-row">
-                                                <select
-                                                    aria-label={`Select a person for ${department.name}`}
-                                                    value={selectedUsers[department.id] ?? ""}
-                                                    onChange={(event) =>
-                                                        setSelectedUsers((previous) => ({
-                                                            ...previous,
-                                                            [department.id]: event.target.value,
-                                                        }))
-                                                    }
-                                                    className="min-w-0 flex-1 rounded-lg border border-border bg-surface px-3 py-2.5"
-                                                >
-                                                    <option value="">
-                                                        Select a person
-                                                    </option>
-
-                                                    {availableUsers.map((user) => (
-                                                        <option key={user.id} value={user.id}>
-                                                            {user.name} — {user.title}
-                                                        </option>
-                                                    ))}
-                                                </select>
-
-                                                <button
-                                                    type="button"
-                                                    onClick={() =>
-                                                        handleAssignUser(department.id)
-                                                    }
-                                                    disabled={
-                                                        !selectedUsers[department.id] ||
-                                                        availableUsers.length === 0
-                                                    }
-                                                    className="rounded-lg bg-accent px-4 py-2.5 font-medium text-accent-foreground hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-50"
-                                                >
-                                                    Assign
-                                                </button>
-                                            </div>
-
-                                            {availableUsers.length === 0 && (
-                                                <p className="mt-2 text-sm text-muted-foreground">
-                                                    No eligible people are available to assign.
-                                                </p>
-                                            )}
-                                        </div>
-
-                                        {/* CURRENT PEOPLE */}
-                                        <div className="mt-6">
-                                            <h4 className="font-semibold text-foreground">
-                                                Department Members
-                                            </h4>
-
-                                            {members.length === 0 ? (
-                                                <p className="mt-3 text-sm text-muted-foreground">
-                                                    No people are currently assigned.
-                                                </p>
-                                            ) : (
-                                                <ul className="mt-3 divide-y divide-border">
-                                                    {members.map((member) => (
-                                                        <li
-                                                            key={member.id}
-                                                            className="flex items-center justify-between gap-3 py-3"
-                                                        >
-                                                            <div className="min-w-0">
-                                                                <p className="truncate font-medium text-foreground">
-                                                                    {member.name}
-                                                                </p>
-
-                                                                <p className="truncate text-sm text-muted-foreground">
-                                                                    {member.title}
-                                                                </p>
-                                                            </div>
-
-                                                            {department.managerId !== member.id && (
-                                                                <button
-                                                                    type="button"
-                                                                    onClick={() =>
-                                                                        handleRemoveUser(
-                                                                            department.id,
-                                                                            member.id
-                                                                        )
-                                                                    }
-                                                                    className="shrink-0 rounded-md px-2 py-1 text-sm font-medium text-red-700 hover:bg-red-50"
-                                                                >
-                                                                    Remove
-                                                                </button>
-                                                            )}
-                                                        </li>
-                                                    ))}
-                                                </ul>
-                                            )}
-                                        </div>
-                                    </article>
-                                );
-                            })}
-                        </div>
-                    )}
-                </section>
-            </div>
-        </main>
-    );
-}
-
-// Keep this helper separate so the department card stays readable.
-function getTeamsForDepartment(departmentId: string) {
-    return getTeams(departmentId);
+  const { user, loading: authLoading } = useCurrentUser();
+  const isDirector = user?.role === "managing_director";
+  const isDepartmentManager = user?.role === "department_manager";
+  const [departments, setDepartments] = useState<DepartmentRecord[]>([]);
+  const [filters, setFilters] = useState<DepartmentFilters>({ page: 0, size: 20, sort: "name", direction: "asc" });
+  const [search, setSearch] = useState("");
+  const [active, setActive] = useState("");
+  const [total, setTotal] = useState(0);
+  const [pages, setPages] = useState(0);
+  const [loading, setLoading] = useState(false);
+  const [error, setError] = useState("");
+  const [notice, setNotice] = useState("");
+  const [selected, setSelected] = useState<DepartmentRecord | null>(null);
+  const [name, setName] = useState("");
+  const [description, setDescription] = useState("");
+  const [saving, setSaving] = useState(false);
+
+  const [department, setDepartment] = useState<DepartmentRecord | null>(null);
+  const [teams, setTeams] = useState<TeamRecord[]>([]);
+  const [teamSearch, setTeamSearch] = useState("");
+  const [teamQuery, setTeamQuery] = useState("");
+  const [teamPage, setTeamPage] = useState(0);
+  const [teamPages, setTeamPages] = useState(0);
+  const [teamTotal, setTeamTotal] = useState(0);
+  const [teamLoading, setTeamLoading] = useState(false);
+  const [selectedTeam, setSelectedTeam] = useState<TeamRecord | null>(null);
+  const [members, setMembers] = useState<TeamMember[]>([]);
+  const [memberPage, setMemberPage] = useState(0);
+  const [memberPages, setMemberPages] = useState(0);
+  const [memberSearch, setMemberSearch] = useState("");
+  const [memberQuery, setMemberQuery] = useState("");
+  const [memberLoading, setMemberLoading] = useState(false);
+
+  const loadDepartments = useCallback(async () => {
+    setLoading(true); setError("");
+    try {
+      const result = await getDepartments(filters);
+      setDepartments(result.content); setTotal(result.totalElements); setPages(result.totalPages);
+    } catch (e) { setError(e instanceof Error ? e.message : "Unable to load departments."); }
+    finally { setLoading(false); }
+  }, [filters]);
+
+  useEffect(() => { if (isDirector) void loadDepartments(); }, [isDirector, loadDepartments]);
+
+  useEffect(() => {
+    if (!isDepartmentManager || !user?.departmentId) return;
+    let cancelled = false;
+    setLoading(true); setError("");
+    getDepartment(user.departmentId).then(value => { if (!cancelled) setDepartment(value); })
+      .catch(e => { if (!cancelled) setError(e instanceof Error ? e.message : "Unable to load your department."); })
+      .finally(() => { if (!cancelled) setLoading(false); });
+    return () => { cancelled = true; };
+  }, [isDepartmentManager, user?.departmentId]);
+
+  const loadTeams = useCallback(async () => {
+    if (!isDepartmentManager || !user?.departmentId) return;
+    setTeamLoading(true); setError("");
+    try {
+      // The department filter comes only from the authenticated profile, never from a control or URL parameter.
+      const result = await getTeams({ page: teamPage, size: 20, search: teamQuery || undefined, departmentId: user.departmentId, sort: "name", direction: "asc" });
+      setTeams(result.content); setTeamPage(result.page); setTeamPages(result.totalPages); setTeamTotal(result.totalElements);
+    } catch (e) { setError(e instanceof Error ? e.message : "Unable to load department teams."); }
+    finally { setTeamLoading(false); }
+  }, [isDepartmentManager, user?.departmentId, teamPage, teamQuery]);
+  useEffect(() => { void loadTeams(); }, [loadTeams]);
+
+  async function submitCreate(event: FormEvent) {
+    event.preventDefault(); setSaving(true); setError(""); setNotice("");
+    try {
+      await createDepartment({ name, description }); setName(""); setDescription("");
+      await loadDepartments(); setNotice("Department created.");
+    } catch (e) { setError(e instanceof Error ? e.message : "Unable to create department."); }
+    finally { setSaving(false); }
+  }
+
+  async function showDetails(id: number) {
+    setError(""); setNotice("");
+    try { setSelected(await getDepartment(id)); }
+    catch (e) { setError(e instanceof Error ? e.message : "Unable to load department details."); }
+  }
+
+  async function showTeam(id: number) {
+    setError(""); setMembers([]); setMemberPage(0); setMemberQuery(""); setMemberSearch("");
+    try {
+      const value = await getTeam(id);
+      // Defense in depth: never render an individual team outside the profile department.
+      if (value.department?.id !== user?.departmentId) throw new Error("This team is outside your assigned department.");
+      setSelectedTeam(value); await loadMembers(id, 0, "");
+    } catch (e) { setSelectedTeam(null); setError(e instanceof Error ? e.message : "Unable to load team details."); }
+  }
+
+  async function loadMembers(id: number, page: number, query: string) {
+    setMemberLoading(true);
+    try {
+      const result = await getTeamMembers(id, { page, size: 20, search: query || undefined, sort: "username", direction: "asc" });
+      setMembers(result.content); setMemberPage(result.page); setMemberPages(result.totalPages);
+    } catch (e) { setError(e instanceof Error ? e.message : "Unable to load team members."); }
+    finally { setMemberLoading(false); }
+  }
+
+  if (authLoading) return <main className="p-6">Checking access…</main>;
+  if (!isDirector && !isDepartmentManager) return <main className="mx-auto max-w-3xl p-6"><h1 className="text-2xl font-semibold">Access restricted</h1><p className="mt-2">Your role cannot access departments.</p></main>;
+
+  return <main className="mx-auto max-w-7xl space-y-6 p-6">
+    <header><h1 className="text-2xl font-semibold">Departments</h1><p className="mt-1 text-sm text-muted-foreground">{isDirector ? "Browse and create departments." : "Your assigned department and its teams."}</p></header>
+    {error && <p role="alert" className="rounded-lg border border-red-200 bg-red-50 p-3 text-sm text-red-800">{error}</p>}
+    {notice && <p role="status" className="rounded-lg border border-green-200 bg-green-50 p-3 text-sm">{notice}</p>}
+
+    {isDirector && <>
+      <form onSubmit={submitCreate} className="grid gap-3 rounded-xl border border-border bg-surface p-5 md:grid-cols-3">
+        <h2 className="text-lg font-semibold md:col-span-3">Create department</h2>
+        <label className="grid gap-1 text-sm">Name<input required maxLength={120} value={name} onChange={e => setName(e.target.value)} className="rounded border p-2" /></label>
+        <label className="grid gap-1 text-sm">Description<textarea value={description} onChange={e => setDescription(e.target.value)} className="rounded border p-2" /></label>
+        <button disabled={saving} className="self-end rounded bg-accent px-4 py-2 text-accent-foreground disabled:opacity-50">{saving ? "Creating…" : "Create department"}</button>
+      </form>
+      <section className="rounded-xl border border-border bg-surface">
+        <form onSubmit={e => { e.preventDefault(); setFilters(f => ({ ...f, page: 0, search: search.trim() || undefined })); }} className="flex flex-wrap items-end gap-3 border-b p-4">
+          <label className="grid gap-1 text-xs">Search departments<input value={search} onChange={e => setSearch(e.target.value)} className="rounded border px-3 py-2 text-sm" /></label>
+          <label className="grid gap-1 text-xs">Status<select value={active} onChange={e => { setActive(e.target.value); setFilters(f => ({ ...f, page: 0, active: e.target.value === "" ? undefined : e.target.value === "true" })); }} className="rounded border px-3 py-2 text-sm"><option value="">All statuses</option><option value="true">Active</option><option value="false">Inactive</option></select></label>
+          <label className="grid gap-1 text-xs">Sort<select value={`${filters.sort}:${filters.direction}`} onChange={e => { const [sort, direction] = e.target.value.split(":") as ["id" | "name" | "status", "asc" | "desc"]; setFilters(f => ({ ...f, page: 0, sort, direction })); }} className="rounded border px-3 py-2 text-sm">{(["id", "name", "status"] as const).flatMap(s => (["asc", "desc"] as const).map(d => <option key={`${s}:${d}`} value={`${s}:${d}`}>{s} ({d})</option>))}</select></label>
+          <button className="rounded border px-3 py-2 text-sm">Search</button><span className="ml-auto text-sm">{total} departments</span>
+        </form>
+        {loading ? <p className="p-5">Loading departments…</p> : departments.length === 0 ? <p className="p-5">No departments found.</p> : <div className="overflow-x-auto"><table className="w-full text-left text-sm"><thead><tr className="border-b"><th className="p-3">ID</th><th className="p-3">Name</th><th className="p-3">Description</th><th className="p-3">Manager</th><th className="p-3">Status</th><th className="p-3">Details</th></tr></thead><tbody>{departments.map(d => <tr key={d.id} className="border-b"><td className="p-3">{d.id}</td><td className="p-3">{d.name}</td><td className="p-3">{d.description || "—"}</td><td className="p-3">{d.manager?.name ?? "—"}</td><td className="p-3">{d.status}</td><td className="p-3"><button onClick={() => void showDetails(d.id)} className="underline">View</button></td></tr>)}</tbody></table></div>}
+        <footer className="flex items-center justify-between border-t p-3 text-sm"><span>Page {(filters.page ?? 0) + 1} of {Math.max(1, pages)}</span><div className="flex gap-2"><button disabled={loading || (filters.page ?? 0) <= 0} onClick={() => setFilters(f => ({ ...f, page: (f.page ?? 0) - 1 }))} className="rounded border px-3 py-1 disabled:opacity-40">Previous</button><button disabled={loading || (filters.page ?? 0) >= pages - 1} onClick={() => setFilters(f => ({ ...f, page: (f.page ?? 0) + 1 }))} className="rounded border px-3 py-1 disabled:opacity-40">Next</button></div></footer>
+      </section>
+      {selected && <section className="rounded-xl border border-border bg-surface p-5"><div className="flex justify-between"><h2 className="text-lg font-semibold">{selected.name}</h2><button onClick={() => setSelected(null)} aria-label="Close department details">Close</button></div><dl className="mt-3 grid gap-2 text-sm"><div>ID: {selected.id}</div><div>Description: {selected.description || "—"}</div><div>Status: {selected.status}</div><div>Manager: {selected.manager?.name ?? "—"}</div></dl></section>}
+    </>}
+
+    {isDepartmentManager && <>
+      {loading ? <p>Loading your department…</p> : department && <section className="rounded-xl border border-border bg-surface p-5"><h2 className="text-lg font-semibold">{department.name}</h2><dl className="mt-3 grid gap-2 text-sm"><div>ID: {department.id}</div><div>Description: {department.description || "—"}</div><div>Status: {department.status}</div><div>Manager: {department.manager?.name ?? "—"}</div></dl></section>}
+      {!user?.departmentId && <p role="alert" className="rounded border border-amber-200 bg-amber-50 p-3 text-sm">Your authenticated profile does not include a department ID.</p>}
+      <section className="rounded-xl border border-border bg-surface">
+        <form onSubmit={e => { e.preventDefault(); setTeamPage(0); setTeamQuery(teamSearch.trim()); }} className="flex flex-wrap items-end gap-3 border-b p-4"><label className="grid gap-1 text-xs">Search teams<input value={teamSearch} onChange={e => setTeamSearch(e.target.value)} className="rounded border p-2 text-sm" /></label><button className="rounded border px-3 py-2 text-sm">Search</button><span className="ml-auto text-sm">{teamTotal} teams</span></form>
+        {teamLoading ? <p className="p-5">Loading teams…</p> : teams.length === 0 ? <p className="p-5">No teams found for your department.</p> : <div className="overflow-x-auto"><table className="w-full text-left text-sm"><thead><tr className="border-b"><th className="p-3">Team</th><th className="p-3">Manager</th><th className="p-3">Projects</th><th className="p-3">Details</th></tr></thead><tbody>{teams.map(t => <tr key={t.id} className="border-b"><td className="p-3">{t.name}</td><td className="p-3">{t.manager?.name ?? "—"}</td><td className="p-3">{t.projects.map(p => p.name).join(", ") || "—"}</td><td className="p-3"><button onClick={() => void showTeam(t.id)} className="underline">View</button></td></tr>)}</tbody></table></div>}
+        <footer className="flex items-center justify-between border-t p-3 text-sm"><span>Page {teamPage + 1} of {Math.max(1, teamPages)}</span><div className="flex gap-2"><button disabled={teamLoading || teamPage <= 0} onClick={() => setTeamPage(p => p - 1)} className="rounded border px-3 py-1 disabled:opacity-40">Previous</button><button disabled={teamLoading || teamPage >= teamPages - 1} onClick={() => setTeamPage(p => p + 1)} className="rounded border px-3 py-1 disabled:opacity-40">Next</button></div></footer>
+      </section>
+      {selectedTeam && <section className="space-y-4 rounded-xl border border-border bg-surface p-5"><div className="flex justify-between"><h2 className="text-lg font-semibold">{selectedTeam.name}</h2><button onClick={() => setSelectedTeam(null)}>Close</button></div><p className="text-sm">Department: {selectedTeam.department?.name ?? "—"} · Manager: {selectedTeam.manager?.name ?? "—"} · {selectedTeam.active ? "Active" : "Inactive"}</p><p className="text-sm">Projects: {selectedTeam.projects.map(p => p.name).join(", ") || "—"}</p><h3 className="font-medium">Team members</h3><form onSubmit={e => { e.preventDefault(); void loadMembers(selectedTeam.id, 0, memberSearch.trim()); setMemberQuery(memberSearch.trim()); }} className="flex gap-2"><label className="grid gap-1 text-xs">Search members<input value={memberSearch} onChange={e => setMemberSearch(e.target.value)} className="rounded border p-2 text-sm" /></label><button className="self-end rounded border px-3 py-2 text-sm">Search</button></form>{memberLoading ? <p>Loading members…</p> : members.length === 0 ? <p className="text-sm">No team members found.</p> : <div className="overflow-x-auto"><table className="w-full text-left text-sm"><thead><tr className="border-b"><th className="p-2">Name</th><th className="p-2">Username</th><th className="p-2">Email</th><th className="p-2">Role</th><th className="p-2">Status</th></tr></thead><tbody>{members.map(m => <tr key={m.id} className="border-b"><td className="p-2">{m.fullName}</td><td className="p-2">{m.username}</td><td className="p-2">{m.email}</td><td className="p-2">{m.role}</td><td className="p-2">{m.active ? "Active" : "Inactive"}</td></tr>)}</tbody></table></div>}<div className="flex justify-end gap-2"><button disabled={memberLoading || memberPage <= 0} onClick={() => void loadMembers(selectedTeam.id, memberPage - 1, memberQuery)} className="rounded border px-3 py-1 disabled:opacity-40">Previous</button><button disabled={memberLoading || memberPage >= memberPages - 1} onClick={() => void loadMembers(selectedTeam.id, memberPage + 1, memberQuery)} className="rounded border px-3 py-1 disabled:opacity-40">Next</button></div></section>}
+    </>}
+  </main>;
 }

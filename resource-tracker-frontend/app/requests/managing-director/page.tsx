@@ -13,6 +13,7 @@ export default function ManagingDirectorRequestsPage() {
           description="Every request in the organisation. Filter by status, priority, team, department or date."
           basePath="/requests"
           showPriority
+          showSummary={false}
         />
       )}
     </RoleGate>

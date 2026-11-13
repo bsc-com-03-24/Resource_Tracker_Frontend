@@ -45,7 +45,9 @@ function TeamLeadRequestContent({ user }: { user: Parameters<React.ComponentProp
   const activeResource = handoffQueue[0];
 
   useEffect(() => {
-    if (!handoffLoaded) return;
+    if (handedOff.length === 0) return;
+    // Hydrate the one-time handoff from session storage into this page.
+    // eslint-disable-next-line react-hooks/set-state-in-effect
     setHandoffQueue(handedOff);
     if (
       handedOff.length > 0 ||
@@ -75,17 +77,19 @@ function TeamLeadRequestContent({ user }: { user: Parameters<React.ComponentProp
   }
 
   async function handleCreate(input: RequestInput) {
-    await createRequest(input);
-    setHandoffQueue([]);
-    window.sessionStorage.removeItem(getRequestHandoffKey(user.id));
-    window.sessionStorage.removeItem(getAddedRequestResourcesKey(user.id));
-    router.push("/requests/submitted");
+    const created = await createRequest(input);
+    if (handoffQueue.length > 0) {
+      const remaining = handoffQueue.slice(1);
+      setHandoffQueue(remaining);
+      if (remaining.length > 0) return;
+    }
+    router.push(`/dashboard/team-lead?requestSubmitted=${encodeURIComponent(created.id)}`);
   }
 
   return (
     <div className="space-y-6">
       {displayedResources.length > 0 && (
-        <section className="rounded-xl border-2 border-teal-900 bg-teal-50 p-5" aria-labelledby="inventory-handoff">
+        <section className="rounded-xl border-2 border-teal-900 bg-teal-50 p-4" aria-labelledby="inventory-handoff">
           <h1 id="inventory-handoff" className="text-xl font-semibold text-teal-950">
             Resources ready for your request
           </h1>
@@ -151,10 +155,11 @@ function TeamLeadRequestContent({ user }: { user: Parameters<React.ComponentProp
                 ? {
                   itemDescription: activeResource.name,
                   resourceId: activeResource.id,
-                  resourceSource: "internal",
+                  resourceSource: activeResource.type === "EXTERNAL" ? "external" : activeResource.type === "INTERNAL" ? "internal" : undefined,
                   manufacturer: activeResource.manufacturer,
                   vendorId: activeResource.vendorId ? String(activeResource.vendorId) : "",
                   department: user.department ?? "",
+                  teamId: String(user.teamIds?.[0] ?? ""),
                 }
                 : undefined
             }

@@ -217,6 +217,7 @@ export default function RequestDetailPage({ id, user }: Props) {
             department: r.department,
             fulfilmentPreference: r.fulfilmentPreference,
             requiredDate: r.requiredDate,
+            payload: r.payload,
           }}
           submitLabel="Resubmit for Review"
           onSubmit={handleEdit}
