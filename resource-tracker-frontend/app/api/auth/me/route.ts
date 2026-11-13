@@ -47,7 +47,7 @@ export async function GET() {
       ? roleMap[profile.role as keyof typeof roleMap]
       : undefined;
 
-    if (!role || !profile.active) {
+    if (!role || profile.active !== true || typeof profile.id !== 'number' || typeof profile.fullName !== 'string') {
       return NextResponse.json(
         { message: 'Unsupported role or inactive account.' },
         { status: 403 }
@@ -57,12 +57,12 @@ export async function GET() {
     return NextResponse.json({
       user: {
         id: profile.id,
-        name: typeof profile.name === 'string' ? profile.name : profile.fullName,
+        name: profile.fullName,
         username: profile.username,
         email: profile.email,
-        position: typeof profile.position === 'string' ? profile.position : typeof profile.jobTitle === 'string' ? profile.jobTitle : undefined,
+        position: typeof profile.position === 'string' ? profile.position : undefined,
         address: typeof profile.address === 'string' ? profile.address : undefined,
-        contactNumber: typeof profile.contactNumber === 'string' ? profile.contactNumber : typeof profile.phoneNumber === 'string' ? profile.phoneNumber : typeof profile.contact === 'string' ? profile.contact : undefined,
+        contactNumber: typeof profile.phone === 'string' ? profile.phone : undefined,
         role,
         department: profile.department ?? null,
         teams: Array.isArray(profile.teams) ? profile.teams : [],

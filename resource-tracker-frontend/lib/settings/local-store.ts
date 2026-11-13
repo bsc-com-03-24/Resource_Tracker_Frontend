@@ -18,5 +18,7 @@ export async function localLoad(user: SessionUser): Promise<UserSettings> {
 
 export async function localSave(user: SessionUser, settings: UserSettings): Promise<UserSettings> {
   window.localStorage.setItem(keyFor(user), JSON.stringify(settings));
+  window.localStorage.setItem('resource-tracker:theme', settings.theme);
+  window.dispatchEvent(new Event('resource-tracker:theme-change'));
   return settings;
 }

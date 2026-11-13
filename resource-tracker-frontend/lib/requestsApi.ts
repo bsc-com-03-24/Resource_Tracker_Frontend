@@ -4,48 +4,94 @@ type R = Record<string, unknown>;
 const obj = (v: unknown): R => v && typeof v === 'object' ? v as R : {};
 const text = (v: unknown, fallback = '') => typeof v === 'string' || typeof v === 'number' ? String(v) : fallback;
 const num = (v: unknown, fallback = 0) => typeof v === 'number' ? v : fallback;
-const statuses: Record<string, RequestStatus> = { PENDING: 'pending', UNDER_REVIEW: 'under_review', APPROVED: 'approved', REJECTED: 'rejected', QUERIED: 'queried', WAITLISTED: 'waitlisted', CANCELLED: 'cancelled', FULFILLED: 'fulfilled' };
-const statusCode: Record<string, string> = { pending: 'PENDING', under_review: 'UNDER_REVIEW', approved: 'APPROVED', rejected: 'REJECTED', queried: 'QUERIED', waitlisted: 'WAITLISTED', cancelled: 'CANCELLED', fulfilled: 'FULFILLED' };
+const statuses: Record<string, RequestStatus> = { PENDING: 'pending', APPROVED: 'approved', PARTIALLY_APPROVED: 'partially_approved', COMPLETED: 'completed', REJECTED: 'rejected', QUERIED: 'queried', WAITLISTED: 'waitlisted', CANCELLED: 'cancelled' };
+const statusCode: Record<string, string> = { pending: 'PENDING', approved: 'APPROVED', partially_approved: 'PARTIALLY_APPROVED', completed: 'COMPLETED', rejected: 'REJECTED', queried: 'QUERIED', waitlisted: 'WAITLISTED', cancelled: 'CANCELLED' };
 
 async function api<T>(path: string, init?: RequestInit): Promise<T> {
   const response = await fetch(`/api/v1${path}`, { ...init, credentials: 'same-origin', cache: 'no-store', headers: { Accept: 'application/json', ...(init?.body ? { 'Content-Type': 'application/json' } : {}), ...init?.headers } });
   const data = await response.json().catch(() => null);
-  if (!response.ok) throw new Error(data?.message ?? data?.error ?? `Request failed (${response.status}).`);
+  if (!response.ok) throw new Error(response.status === 403 ? 'You do not have permission to access this resource.' : data?.message ?? data?.error ?? `Request failed (${response.status}).`);
   return data as T;
 }
 
-function mapRequest(v: unknown): ResourceRequest {
-  const r = obj(v); const items = Array.isArray(r.lineItems) ? r.lineItems.map(obj) : [];
+function mapRequest(value: unknown): ResourceRequest {
+  const request = obj(value);
+  if (typeof request.requestId !== 'number' || typeof request.status !== 'string' || !Array.isArray(request.lineItems)) {
+    throw new Error('The backend returned an invalid resource request response.');
+  }
+  const items = request.lineItems.map(obj);
+  const status = statuses[request.status.toUpperCase()];
+  if (!status) throw new Error(`Unsupported request status: ${request.status}`);
+  const priority = typeof request.priority === 'string' ? request.priority.toLowerCase() : '';
+  const lineIds = items.flatMap((item) => typeof item.lineItemId === 'number'
+    ? [{ lineItemId: item.lineItemId, quantity: num(item.approvedQuantity, num(item.quantity)) }]
+    : []);
   const first = items[0] ?? {};
-  const resource = obj(first.resource);
-  const comments = Array.isArray(r.comments) ? r.comments.map((c, i) => { const x = obj(c); return { id: text(x.id, String(i)), author: text(x.author ?? x.createdBy), type: /query/i.test(text(x.type)) ? 'query' as const : 'response' as const, message: text(x.message ?? x.comment), createdAt: text(x.createdAt) }; }) : [];
-  const history = Array.isArray(r.history) ? r.history.map((h, i) => { const x = obj(h); return { id: text(x.id, String(i)), action: text(x.action ?? x.status), by: text(x.by ?? x.actor), note: text(x.note ?? x.comment) || undefined, at: text(x.at ?? x.createdAt) }; }) : [];
+  const external = first.type === 'EXTERNAL';
   return {
-    id: text(r.requestId ?? r.id), itemDescription: items.map(x => text(obj(x.resource).name ?? x.description ?? x.resourceName, 'Resource')).join(', ') || 'Request',
-    description: text(r.description), justification: text(r.justification, 'Other') as ResourceRequest['justification'], quantity: items.reduce((s, x) => s + num(x.quantity), 0),
-    resourceId: text(first.resourceId ?? resource.id), resourceSource: text(resource.type).toUpperCase() === 'EXTERNAL' ? 'external' : 'internal',
-    manufacturer: text(first.manufacturer ?? resource.manufacturer), vendorId: text(r.vendorId), vendor: text(obj(r.vendor).name, text(r.vendorId)),
-    projectId: text(obj(r.project).id ?? r.projectId), project: text(obj(r.project).name, text(r.projectId)), teamId: text(obj(r.team).id ?? r.teamId), team: text(obj(r.team).name, text(r.teamId)),
-    department: text(obj(r.department).name, text(r.departmentId)), fulfilmentPreference: 'Deliver to team', requiredDate: text(r.requiredDate).slice(0, 10), date: text(r.createdAt).slice(0, 10),
-    status: statuses[text(r.status).toUpperCase()] ?? (() => { throw new Error(`Unsupported request status: ${text(r.status)}`); })(), requester: text(obj(r.requester).name, text(r.requesterId)), assignedApprover: text(obj(r.assignedManager).name, text(r.assignedManagerId)),
-    comments, history, createdAt: text(r.createdAt), priority: text(r.priority).toLowerCase() as Priority || undefined,
-    rejectionReason: text(r.commentApproval) || undefined,
-    payload: { teamId: num(obj(r.team).id ?? r.teamId), projectId: num(obj(r.project).id ?? r.projectId), vendorId: r.vendorId == null ? null : num(r.vendorId), justification: text(r.justification), requiredDate: text(r.requiredDate).slice(0, 10), lineItems: items.flatMap(x => x.resourceId == null ? [] : [{ resourceId: num(x.resourceId), quantity: num(x.quantity), requestedDurationDays: num(x.requestedDurationDays) || undefined }]) },
+    id: String(request.requestId),
+    itemDescription: text(request.requestNumber),
+    description: '',
+    justification: '' as ResourceRequest['justification'],
+    quantity: items.reduce((sum, item) => sum + num(item.quantity), 0),
+    resourceId: '',
+    resourceSource: external ? 'external' : 'internal',
+    manufacturer: text(first.manufacturer),
+    vendorId: text(first.vendorId),
+    vendor: '',
+    projectId: '', project: '', teamId: '', team: '', department: '',
+    fulfilmentPreference: external ? 'External request' : 'Internal request',
+    requiredDate: '', date: '',
+    status,
+    requester: '', assignedApprover: '',
+    comments: [], history: [], createdAt: '',
+    priority: ['low', 'medium', 'high', 'critical'].includes(priority) ? priority as Priority : undefined,
+    approvalQuantities: lineIds.length ? lineIds : undefined,
+    approvedLineItems: items.map((item) => ({
+      lineItemId: typeof item.lineItemId === 'number' ? item.lineItemId : null,
+      name: text(item.resourceName, text(item.name, text(item.description, text(item.manufacturer, 'Resource')))),
+      quantity: num(item.approvedQuantity, num(item.quantity)),
+    })),
   };
+}
+
+function mapHistory(value: unknown): ResourceRequest['history'] {
+  if (!Array.isArray(value)) throw new Error('The backend returned an invalid request history response.');
+  return value.map((entry, index) => {
+    const item = obj(entry);
+    if (typeof item.eventType !== 'string') throw new Error('The backend returned an invalid request history entry.');
+    return {
+      id: text(item.id, String(index)),
+      action: [item.fromStatus, item.toStatus].filter((part): part is string => typeof part === 'string').join(' → ') || item.eventType,
+      by: item.actorId == null ? text(item.actorType) : String(item.actorId),
+      note: typeof item.comment === 'string' ? item.comment : undefined,
+      at: typeof item.createdAt === 'string' ? item.createdAt : '',
+    };
+  });
+}
+
+function mapComments(value: unknown): ResourceRequest['comments'] {
+  if (!Array.isArray(value)) throw new Error('The backend returned an invalid request history response.');
+  return value.flatMap((entry, index) => {
+    const item = obj(entry);
+    if (typeof item.comment !== 'string' || !item.comment) return [];
+    return [{
+      id: text(item.id, String(index)),
+      author: item.actorId == null ? text(item.actorType) : String(item.actorId),
+      type: /query/i.test(text(item.eventType)) ? 'query' as const : 'response' as const,
+      message: item.comment,
+      createdAt: typeof item.createdAt === 'string' ? item.createdAt : '',
+    }];
+  });
 }
 
 export type RequestListFilters = { search?: string; page?: number; size?: number; sort?: string; direction?: 'asc' | 'desc'; status?: string; teamId?: string; projectId?: string; assignedManagerId?: string; needsReassignment?: boolean; from?: string; to?: string };
 export async function getRequests(filters: RequestListFilters = {}): Promise<ResourceRequest[]> {
   const size = Math.min(100, Math.max(1, Math.floor(filters.size ?? 100)));
   let page = Math.max(0, Math.floor(filters.page ?? 0));
-  const query = new URLSearchParams({
-    size: String(size),
-    sort: filters.sort ?? 'createdAt',
-    direction: filters.direction ?? 'desc',
-  });
-
-  for (const [key, value] of Object.entries(filters)) {
-    if (key === 'page' || key === 'size' || value === undefined || value === '' || value === 'all') continue;
+  const query = new URLSearchParams({ size: String(size), sort: filters.sort ?? 'createdAt', direction: filters.direction ?? 'desc' });
+  for (const [key, value] of Object.entries(filters)) if (value !== undefined && value !== '' && value !== 'all') {
+    if (key === 'page' || key === 'size') continue;
     const normalized = String(value);
     query.set(key, key === 'status' ? statusCode[normalized] ?? normalized.toUpperCase() : normalized);
   }
@@ -55,44 +101,16 @@ export async function getRequests(filters: RequestListFilters = {}): Promise<Res
     query.set('page', String(page));
     const raw = await api<unknown>(`/requests?${query}`);
     const response = obj(raw);
-    const values = Array.isArray(raw)
-      ? raw
-      : Array.isArray(response.content)
-        ? response.content
-        : Array.isArray(response.items)
-          ? response.items
-          : Array.isArray(response.data)
-            ? response.data
-          : null;
-    if (!values) throw new Error('The backend returned an unexpected requests response.');
+    const values = Array.isArray(response.content) ? response.content : null;
+    if (
+      !values || typeof response.page !== 'number' || typeof response.size !== 'number' ||
+      typeof response.totalElements !== 'number' || typeof response.totalPages !== 'number' ||
+      response.page !== page || response.size < 1 || response.totalPages < 0
+    ) throw new Error('The backend returned an invalid paginated requests response.');
 
     requests.push(...values.map(mapRequest));
-    if (Array.isArray(raw) || values.length === 0) break;
-
-    const responseSize = typeof response.size === 'number' && response.size > 0
-      ? response.size
-      : size;
-    const totalPages = typeof response.totalPages === 'number'
-      ? response.totalPages
-      : typeof response.total_pages === 'number'
-        ? response.total_pages
-        : typeof response.totalElements === 'number'
-          ? Math.ceil(response.totalElements / responseSize)
-          : typeof response.total_elements === 'number'
-            ? Math.ceil(response.total_elements / responseSize)
-            : undefined;
-    const hasNext = typeof response.hasNext === 'boolean'
-      ? response.hasNext
-      : typeof response.has_next === 'boolean'
-        ? response.has_next
-        : typeof response.last === 'boolean'
-          ? !response.last
-          : undefined;
-
-    if (totalPages !== undefined && page + 1 >= totalPages) break;
-    if (hasNext === false) break;
-    if (totalPages === undefined && hasNext === undefined && values.length < size) break;
-    page += 1;
+    if (response.totalPages === 0 || page + 1 >= response.totalPages) break;
+    page = response.page + 1;
   }
 
   return requests;
@@ -101,12 +119,15 @@ export async function getRequests(filters: RequestListFilters = {}): Promise<Res
 export async function getRequest(id: string): Promise<ResourceRequest | null> {
   try {
     const raw = await api<unknown>(`/requests/${encodeURIComponent(id)}`);
-    const [history] = await Promise.all([getRequestHistory(id)]);
-    return mapRequest({ ...obj(raw), history: Array.isArray(history) ? history : obj(history).content });
+    const request = mapRequest(raw);
+    const historyResponse = await api<unknown>(`/requests/${encodeURIComponent(id)}/history`);
+    request.history = mapHistory(historyResponse);
+    request.comments = mapComments(historyResponse);
+    return request;
   }
   catch (e) { if (e instanceof Error && /\(404\)/.test(e.message)) return null; throw e; }
 }
-export async function createRequest(input: RequestInput): Promise<ResourceRequest> {
+export async function createRequest(input: RequestInput | { payload: NonNullable<RequestInput['payload']> }): Promise<ResourceRequest> {
   const p = input.payload;
   if (!p) throw new Error('Request payload is missing.');
   return mapRequest(await api('/requests', { method: 'POST', body: JSON.stringify(p) }));
@@ -119,11 +140,99 @@ export async function updateRequest(id: string, input: RequestInput): Promise<Re
 async function updateStatus(id: string, status: string, extra: R = {}) { return mapRequest(await api(`/requests/${encodeURIComponent(id)}`, { method: 'PUT', body: JSON.stringify({ status, ...extra }) })); }
 export async function cancelRequest(id: string) { return updateStatus(id, 'CANCELLED'); }
 export async function respondToQuery(id: string, message: string) { return updateStatus(id, 'PENDING', { comment: message }); }
-export async function startReview(_id: string): Promise<ResourceRequest> { void _id; throw new Error('The documented request update contract does not allow a review-start status.'); }
-export async function setPriority(_id: string, _priority: Priority): Promise<ResourceRequest> { void _id; void _priority; throw new Error('Priority is not part of the documented request update contract.'); }
-export async function approveRequest(id: string, note?: string) { return updateStatus(id, 'APPROVED', { commentApproval: note }); }
+export async function setPriority(id: string, priority: Priority): Promise<ResourceRequest> {
+  return mapRequest(await api(`/requests/${encodeURIComponent(id)}`, { method: 'PUT', body: JSON.stringify({ priority: priority.toUpperCase() }) }));
+}
+export async function approveRequest(id: string, request: ResourceRequest, note?: string) {
+  if (!request.approvalQuantities?.length) throw new Error('The response did not include line item IDs required for manager approval.');
+  return updateStatus(id, 'APPROVED', {
+    approvedQuantities: request.approvalQuantities.map((item) => ({ lineItemId: item.lineItemId, quantity: item.quantity })),
+    ...(note ? { commentApproval: note } : {}),
+  });
+}
 export async function rejectRequest(id: string, reason: string) { return updateStatus(id, 'REJECTED', { commentApproval: reason }); }
 export async function queryRequest(id: string, message: string) { return updateStatus(id, 'QUERIED', { commentApproval: message }); }
-export async function returnResource(_id: string, _input: ReturnInput): Promise<ResourceRequest> { void _id; void _input; throw new Error('Request return submission is not included in the documented request API.'); }
-export async function confirmReturn(_id: string): Promise<ResourceRequest> { void _id; throw new Error('Return confirmation is not included in the documented request API.'); }
-export async function getRequestHistory(id: string) { return api(`/requests/${encodeURIComponent(id)}/history`); }
+export type RequestBudgetReview = { departmentId: number; budget: number; committed: number; remaining: number; requestCost: number; exceedsBudget: boolean };
+export type StockReturnReview = { returnId: number; quantity: number; condition: 'USABLE' | 'DAMAGED' | 'LOST' | 'QUARANTINED' | null; status: 'PENDING' | 'VERIFIED' | 'REJECTED'; returnedBy: number; returnedAt: string | null; verifiedBy: number | null; verifiedAt: string | null; note: string | null };
+export type ReturnExtension = { id: number; issueId: number; requestedReturnDate: string; reason: string; status: 'PENDING' | 'APPROVED' | 'REJECTED'; decisionComment: string | null; requestedBy: number; decidedBy: number | null; createdAt: string | null; decidedAt: string | null };
+export type StockIssue = { issueId: number; requestId: number; requestNumber: string; lineItemId: number; resourceId: number; teamId: number; teamName: string; quantity: number; returnedQuantity: number; outstandingQuantity: number; expectedReturnDate: string | null; returns: StockReturnReview[]; extensions: ReturnExtension[] };
+export type StockIssueRequest = { lineItemId: number; quantity: number };
+export type IssueWorkflowRequest =
+  | { action: 'SUBMIT_RETURN'; issueId: number; quantity: number; note?: string }
+  | { action: 'VERIFY_RETURN'; issueId: number; returnId: number; condition: 'USABLE' | 'DAMAGED' | 'LOST' | 'QUARANTINED'; quantity?: number; note?: string }
+  | { action: 'REQUEST_EXTENSION'; issueId: number; newExpectedReturnDate: string; reason: string }
+  | { action: 'DECIDE_EXTENSION'; issueId: number; extensionId: number; decision: 'APPROVE' | 'REJECT'; comment?: string };
+
+export async function getRequestHistory(id: string): Promise<ResourceRequest['history']> {
+  return mapHistory(await api(`/requests/${encodeURIComponent(id)}/history`));
+}
+export async function getRequestBudget(id: string): Promise<RequestBudgetReview> {
+  const value = obj(await api<unknown>(`/requests/${encodeURIComponent(id)}/budget`));
+  const numeric = ['departmentId', 'budget', 'committed', 'remaining', 'requestCost'] as const;
+  if (numeric.some((key) => typeof value[key] !== 'number') || typeof value.exceedsBudget !== 'boolean') {
+    throw new Error('The backend returned an invalid budget review response.');
+  }
+  return value as RequestBudgetReview;
+}
+export async function getRequestIssues(id: string): Promise<StockIssue[]> {
+  const value = await api<unknown>(`/requests/${encodeURIComponent(id)}/issues`);
+  if (!Array.isArray(value)) throw new Error('The backend returned an invalid issues response.');
+  return value.map((entry) => {
+    const issue = obj(entry);
+    const required = ['issueId', 'requestId', 'lineItemId', 'resourceId', 'teamId', 'quantity', 'returnedQuantity', 'outstandingQuantity'];
+    if (required.some((key) => typeof issue[key] !== 'number') || !Array.isArray(issue.returns) || !Array.isArray(issue.extensions)) {
+      throw new Error('The backend returned an invalid stock issue record.');
+    }
+    return {
+      issueId: issue.issueId as number, requestId: issue.requestId as number, requestNumber: text(issue.requestNumber),
+      lineItemId: issue.lineItemId as number, resourceId: issue.resourceId as number, teamId: issue.teamId as number,
+      teamName: text(issue.teamName), quantity: issue.quantity as number, returnedQuantity: issue.returnedQuantity as number,
+      outstandingQuantity: issue.outstandingQuantity as number,
+      expectedReturnDate: typeof issue.expectedReturnDate === 'string' ? issue.expectedReturnDate : null,
+      returns: issue.returns.map((entry) => {
+        const item = obj(entry);
+        if (typeof item.returnId !== 'number' || typeof item.quantity !== 'number' || typeof item.status !== 'string' || typeof item.returnedBy !== 'number') throw new Error('The backend returned an invalid return review.');
+        return { returnId: item.returnId, quantity: item.quantity, condition: typeof item.condition === 'string' ? item.condition as StockReturnReview['condition'] : null, status: item.status as StockReturnReview['status'], returnedBy: item.returnedBy, returnedAt: typeof item.returnedAt === 'string' ? item.returnedAt : null, verifiedBy: typeof item.verifiedBy === 'number' ? item.verifiedBy : null, verifiedAt: typeof item.verifiedAt === 'string' ? item.verifiedAt : null, note: typeof item.note === 'string' ? item.note : null };
+      }),
+      extensions: issue.extensions.map((entry) => {
+        const item = obj(entry);
+        if (typeof item.id !== 'number' || typeof item.issueId !== 'number' || typeof item.requestedReturnDate !== 'string' || typeof item.reason !== 'string' || typeof item.status !== 'string' || typeof item.requestedBy !== 'number') throw new Error('The backend returned an invalid return extension.');
+        return { id: item.id, issueId: item.issueId, requestedReturnDate: item.requestedReturnDate, reason: item.reason, status: item.status as ReturnExtension['status'], decisionComment: typeof item.decisionComment === 'string' ? item.decisionComment : null, requestedBy: item.requestedBy, decidedBy: typeof item.decidedBy === 'number' ? item.decidedBy : null, createdAt: typeof item.createdAt === 'string' ? item.createdAt : null, decidedAt: typeof item.decidedAt === 'string' ? item.decidedAt : null };
+      }),
+    };
+  });
+}
+export async function createStockIssue(id: string, input: StockIssueRequest): Promise<{ id: number; requestId: number; lineItemId: number; resourceId: number; quantity: number; returnedQuantity: number; receiver: { id: number; name: string } | null; expectedReturnDate: string | null }> {
+  const value = obj(await api<unknown>(`/requests/${encodeURIComponent(id)}/issues`, { method: 'POST', body: JSON.stringify(input) }));
+  const fields = ['id', 'requestId', 'lineItemId', 'resourceId', 'quantity', 'returnedQuantity'];
+  const receiver = value.receiver;
+  if (fields.some((field) => typeof value[field] !== 'number') || (receiver != null && (typeof receiver !== 'object' || Array.isArray(receiver))) || !(typeof value.expectedReturnDate === 'string' || value.expectedReturnDate === null || value.expectedReturnDate === undefined)) {
+    throw new Error('The backend returned an invalid stock issue creation response.');
+  }
+  const receiverValue = obj(receiver);
+  if (receiver != null && (typeof receiverValue.id !== 'number' || typeof receiverValue.name !== 'string')) throw new Error('The backend returned an invalid issue receiver.');
+  return { id: value.id as number, requestId: value.requestId as number, lineItemId: value.lineItemId as number, resourceId: value.resourceId as number, quantity: value.quantity as number, returnedQuantity: value.returnedQuantity as number, receiver: receiver == null ? null : { id: receiverValue.id as number, name: receiverValue.name as string }, expectedReturnDate: typeof value.expectedReturnDate === 'string' ? value.expectedReturnDate : null };
+}
+export async function returnResource(id: string, input: ReturnInput): Promise<ResourceRequest> {
+  const issue = (await getRequestIssues(id)).find((item) => item.outstandingQuantity > 0);
+  if (!issue) throw new Error('There is no issued quantity available to return.');
+  if (input.quantityReturned > issue.outstandingQuantity) throw new Error('Return quantity exceeds the outstanding issued quantity.');
+  await updateIssueWorkflow(id, { action: 'SUBMIT_RETURN', issueId: issue.issueId, quantity: input.quantityReturned, ...(input.remarks ? { note: input.remarks } : {}) });
+  const updated = await getRequest(id);
+  if (!updated) throw new Error('The return was submitted, but the request could not be reloaded.');
+  return updated;
+}
+export async function verifyStockReturn(id: string, input: Extract<IssueWorkflowRequest, { action: 'VERIFY_RETURN' }>): Promise<unknown> {
+  return updateIssueWorkflow(id, input);
+}
+export async function requestReturnExtension(id: string, input: Extract<IssueWorkflowRequest, { action: 'REQUEST_EXTENSION' }>): Promise<unknown> {
+  return updateIssueWorkflow(id, input);
+}
+export async function decideReturnExtension(id: string, input: Extract<IssueWorkflowRequest, { action: 'DECIDE_EXTENSION' }>): Promise<unknown> {
+  return updateIssueWorkflow(id, input);
+}
+export async function updateIssueWorkflow(id: string, input: IssueWorkflowRequest): Promise<unknown> {
+  const result = await api<unknown>(`/requests/${encodeURIComponent(id)}/issue`, { method: 'PUT', body: JSON.stringify(input) });
+  if (result !== null && (typeof result !== 'object' || Array.isArray(result))) throw new Error('The backend returned an invalid issue workflow response.');
+  return result;
+}

@@ -108,7 +108,7 @@ export async function POST(request: NextRequest) {
       typeof profile?.id !== 'number' ||
       typeof name !== 'string' ||
       !role ||
-      profile.active === false
+      profile.active !== true
     ) {
       return NextResponse.json(
         { message: 'Your account has an unsupported role or is inactive.' },

@@ -1,49 +1,46 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import type { ResourceRequest } from "@/types/request";
-import { confirmReturn, getRequests } from "@/lib/requestsApi";
+import { getRequests, getRequestIssues, verifyStockReturn, type StockIssue, type StockReturnReview } from "@/lib/requestsApi";
 
-// Department Managers confirm resources that Team Leads have returned
+type QueueEntry = { issue: StockIssue; returned: StockReturnReview };
+const CONDITIONS = ["USABLE", "DAMAGED", "LOST", "QUARANTINED"] as const;
+
 export default function ReturnsQueue({ department }: { department?: string }) {
-  const [requests, setRequests] = useState<ResourceRequest[]>([]);
+  const [entries, setEntries] = useState<QueueEntry[]>([]);
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [reloadKey, setReloadKey] = useState(0);
-  const [busyId, setBusyId] = useState<string | null>(null);
+  const [busyId, setBusyId] = useState<number | null>(null);
+  const [condition, setCondition] = useState<(typeof CONDITIONS)[number]>("USABLE");
   const [actionError, setActionError] = useState<string | null>(null);
 
   useEffect(() => {
     let cancelled = false;
-    getRequests()
-      .then((data) => {
-        if (!cancelled) setRequests(data);
+    getRequests().then(async (requests) => ({ requests, issueLists: await Promise.all(requests.map((request) => getRequestIssues(request.id))) }))
+      .then(({ requests, issueLists }) => {
+        if (cancelled) return;
+        const allIssues = issueLists.flat();
+        const visible = new Set(requests.map((request) => Number(request.id)));
+        setEntries(allIssues.filter((issue) => visible.has(issue.requestId)).flatMap((issue) => issue.returns.map((returned) => ({ issue, returned }))));
       })
-      .catch(() => {
-        if (!cancelled) setLoadError("Failed to load returns. Please try again.");
-      })
-      .finally(() => {
-        if (!cancelled) setLoading(false);
-      });
-    return () => {
-      cancelled = true;
-    };
+      .catch((error: unknown) => { if (!cancelled) setLoadError(error instanceof Error ? error.message : "Failed to load issue returns."); })
+      .finally(() => { if (!cancelled) setLoading(false); });
+    return () => { cancelled = true; };
   }, [reloadKey]);
 
-  function retry() {
-    setLoading(true);
-    setLoadError(null);
-    setReloadKey((k) => k + 1);
-  }
-
-  async function confirm(id: string) {
-    setBusyId(id);
+  async function verify(entry: QueueEntry) {
+    setBusyId(entry.returned.returnId);
     setActionError(null);
     try {
-      const updated = await confirmReturn(id);
-      setRequests((prev) => prev.map((r) => (r.id === updated.id ? updated : r)));
-    } catch (e) {
-      setActionError(e instanceof Error ? e.message : "Failed to confirm the return.");
+      await verifyStockReturn(String(entry.issue.requestId), {
+        action: "VERIFY_RETURN", issueId: entry.issue.issueId,
+        returnId: entry.returned.returnId, condition, quantity: entry.returned.quantity,
+      });
+      setLoading(true);
+      setReloadKey((key) => key + 1);
+    } catch (error) {
+      setActionError(error instanceof Error ? error.message : "Failed to verify the return.");
     } finally {
       setBusyId(null);
     }
@@ -92,52 +89,15 @@ export default function ReturnsQueue({ department }: { department?: string }) {
     );
   }
 
-  return (
-    <div className="space-y-10">
-      <h1 className="text-2xl font-semibold">Receiving</h1>
-
-      {loading && <p className="text-sm text-gray-500">Loading returns...</p>}
-
-      {loadError && (
-        <div className="flex items-center justify-between rounded-md bg-red-50 p-3 text-sm text-red-700">
-          <span>{loadError}</span>
-          <button onClick={retry} className="underline">
-            Retry
-          </button>
-        </div>
-      )}
-
-      {actionError && <p className="rounded-md bg-red-50 p-3 text-sm text-red-700">{actionError}</p>}
-
-      {!loading && !loadError && (
-        <>
-          <section className="space-y-3">
-            <h2 className="text-lg font-medium">Waiting for confirmation ({waiting.length})</h2>
-            {waiting.length === 0 ? (
-              <p className="text-sm text-gray-500">No returns are waiting.</p>
-            ) : (
-              <ul className="space-y-3">
-                {waiting.map((r) => (
-                  <Card key={r.id} r={r} action />
-                ))}
-              </ul>
-            )}
-          </section>
-
-          <section className="space-y-3">
-            <h2 className="text-lg font-medium">Confirmed ({confirmed.length})</h2>
-            {confirmed.length === 0 ? (
-              <p className="text-sm text-gray-500">Nothing confirmed yet.</p>
-            ) : (
-              <ul className="space-y-3">
-                {confirmed.map((r) => (
-                  <Card key={r.id} r={r} action={false} />
-                ))}
-              </ul>
-            )}
-          </section>
-        </>
-      )}
-    </div>
-  );
+  return <div className="space-y-10">
+    <h1 className="text-2xl font-semibold">Receiving</h1>
+    {department && <p className="text-sm text-gray-500">Returns visible to the {department} department manager.</p>}
+    {loading && <p className="text-sm text-gray-500">Loading returns…</p>}
+    {loadError && <div role="alert" className="flex items-center justify-between rounded-md bg-red-50 p-3 text-sm text-red-700"><span>{loadError}</span><button onClick={() => { setLoading(true); setLoadError(null); setReloadKey((key) => key + 1); }} className="underline">Retry</button></div>}
+    {actionError && <p role="alert" className="rounded-md bg-red-50 p-3 text-sm text-red-700">{actionError}</p>}
+    {!loading && !loadError && <>
+      <section className="space-y-3"><h2 className="text-lg font-medium">Waiting for confirmation ({pending.length})</h2>{pending.length ? <ul className="space-y-3">{pending.map((entry) => <Card key={entry.returned.returnId} entry={entry} canVerify />)}</ul> : <p className="text-sm text-gray-500">No returns are waiting.</p>}</section>
+      <section className="space-y-3"><h2 className="text-lg font-medium">Reviewed ({completed.length})</h2>{completed.length ? <ul className="space-y-3">{completed.map((entry) => <Card key={entry.returned.returnId} entry={entry} canVerify={false} />)}</ul> : <p className="text-sm text-gray-500">Nothing reviewed yet.</p>}</section>
+    </>}
+  </div>;
 }

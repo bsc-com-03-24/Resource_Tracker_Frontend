@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useState } from 'react';
 import Link from 'next/link';
-import { FALLBACK_PROFILE_TITLES, getProfile, getProfileTitles, saveProfile, type Profile, type ProfileUpdate } from '@/lib/profile';
+import { FALLBACK_PROFILE_TITLES, getProfile, saveProfile, type Profile, type ProfileUpdate } from '@/lib/profile';
 import { useCurrentUser } from '@/lib/useCurrentUser';
 import { Field, inputClass, primaryButton, secondaryButton } from './Form-parts';
 
@@ -14,7 +14,6 @@ const EMPTY: Profile = {
 export function ProfilePage() {
   const { user, loading: userLoading } = useCurrentUser();
   const [profile, setProfile] = useState<Profile>(EMPTY);
-  const [titles, setTitles] = useState<string[]>(FALLBACK_PROFILE_TITLES);
   const [loading, setLoading] = useState(true);
   const [editing, setEditing] = useState(false);
   const [saving, setSaving] = useState(false);
@@ -26,9 +25,8 @@ export function ProfilePage() {
     setLoading(true);
     setError('');
     try {
-      const [current, titleOptions] = await Promise.all([getProfile(), getProfileTitles()]);
+      const current = await getProfile();
       setProfile(current);
-      setTitles(titleOptions);
     } catch (e) {
       setError(e instanceof Error ? e.message : 'Unable to load your profile.');
     } finally {
@@ -36,6 +34,7 @@ export function ProfilePage() {
     }
   }, [user]);
 
+  // eslint-disable-next-line react-hooks/set-state-in-effect
   useEffect(() => { void load(); }, [load]);
 
   const fullName = [profile.firstName, profile.middleName, profile.lastName].filter(Boolean).join(' ');
@@ -95,10 +94,10 @@ export function ProfilePage() {
             </Field>;
           })}
           <Field id="profile-title" label="Title">
-            <select id="profile-title" name="title" defaultValue={profile.title} className={inputClass} required>
+            <select id="profile-title" name="title" defaultValue={profile.title} className={inputClass}>
               <option value="" disabled>Select a title</option>
-              {profile.title && !titles.includes(profile.title) && <option value={profile.title}>{profile.title}</option>}
-              {titles.map((title) => <option key={title} value={title}>{title}</option>)}
+              {profile.title && !FALLBACK_PROFILE_TITLES.includes(profile.title) && <option value={profile.title}>{profile.title}</option>}
+              {FALLBACK_PROFILE_TITLES.map((title) => <option key={title} value={title}>{title}</option>)}
             </select>
           </Field>
           <p className="text-xs text-muted-foreground">Username and role are managed by your administrator.</p>
