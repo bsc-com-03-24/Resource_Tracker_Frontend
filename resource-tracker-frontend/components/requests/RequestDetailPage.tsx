@@ -5,6 +5,11 @@ import { useEffect, useState } from "react";
 import RequestForm from "@/app/requests/RequestForm";
 import type { SessionUser } from "@/lib/useCurrentUser";
 import type { Priority, RequestInput, ResourceRequest, ReturnInput } from "@/types/request";
+import { getTeams as getTeamReferences } from "@/lib/requestReference";
+import {
+  getDepartments,
+  getTeams as getManagedTeams,
+} from "@/lib/usersApi";
 import {
   approveRequest,
   cancelRequest,
@@ -26,6 +31,12 @@ interface Props {
   user: SessionUser;
 }
 
+type ExternalRequestNames = {
+  team: string;
+  project: string;
+  department: string;
+};
+
 // One request on its own page. What you can do here depends on your role.
 export default function RequestDetailPage({ id, user }: Props) {
   const role = user.role;
@@ -33,6 +44,7 @@ export default function RequestDetailPage({ id, user }: Props) {
   const department = role === "department_manager" ? user.department : undefined;
 
   const [request, setRequest] = useState<ResourceRequest | null | undefined>(undefined);
+  const [externalNames, setExternalNames] = useState<ExternalRequestNames | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [reloadKey, setReloadKey] = useState(0);
   const [editing, setEditing] = useState(false);
@@ -40,12 +52,75 @@ export default function RequestDetailPage({ id, user }: Props) {
 
   useEffect(() => {
     let cancelled = false;
+    setLoadError(null);
     getRequest(id)
-      .then((r) => {
+      .then(async (r) => {
         if (cancelled) return;
-        setRequest(r && (!department || r.department === department) ? r : null);
+        setExternalNames(null);
+        if (!r) {
+          setRequest(null);
+          return;
+        }
+        const existingDepartment = r.department.trim();
+        const fallbackNames: ExternalRequestNames = {
+          team: r.team && !/^\d+$/.test(r.team) ? r.team : "Team name unavailable",
+          project: r.project && !/^\d+$/.test(r.project) ? r.project : "Project name unavailable",
+          department: existingDepartment && !/^\d+$/.test(existingDepartment)
+            ? existingDepartment
+            : "Not available",
+        };
+        setRequest(!department || fallbackNames.department === department ? r : null);
+
+        const [teamResult, managedTeamResult, departmentResult] =
+          await Promise.allSettled([
+            getTeamReferences(),
+            getManagedTeams(),
+            getDepartments(),
+          ]);
+        if (cancelled) return;
+
+        const teamReferences = teamResult.status === "fulfilled" ? teamResult.value : [];
+        const managedTeams = managedTeamResult.status === "fulfilled" ? managedTeamResult.value : [];
+        const departmentOptions = departmentResult.status === "fulfilled" ? departmentResult.value : [];
+        [teamResult, managedTeamResult, departmentResult].forEach(
+          (result) => {
+            if (result.status === "rejected") {
+              console.error(`Could not resolve a name for external request ${r.id}.`, result.reason);
+            }
+          }
+        );
+
+        const team = teamReferences.find((item) => item.id === r.teamId);
+        const managedTeam = managedTeams.find((item) => String(item.id) === r.teamId);
+        const project = team?.projects.find((item) => item.id === r.projectId)
+          ?? teamReferences.flatMap((item) => item.projects).find((item) => item.id === r.projectId);
+        const departmentName = departmentOptions.find(
+          (item) => item.id === managedTeam?.departmentId
+        )?.name;
+        const names: ExternalRequestNames = {
+          ...fallbackNames,
+          team:
+            (fallbackNames.team !== "Team name unavailable" && fallbackNames.team) ||
+            managedTeam?.name ||
+            team?.name ||
+            fallbackNames.team,
+          project:
+            (fallbackNames.project !== "Project name unavailable" && fallbackNames.project) ||
+            project?.name ||
+            fallbackNames.project,
+          department: departmentName ?? fallbackNames.department,
+        };
+        if (r.resourceSource === "external" && department && names.department === "Not available") {
+          setRequest(null);
+          setLoadError("Could not verify this request's department. Please try again.");
+          return;
+        }
+        const visible = !department || names.department === department;
+        setExternalNames(visible ? names : null);
+        setRequest(visible ? r : null);
       })
-      .catch(() => {
+      .catch((error: unknown) => {
+        console.error(`Could not load request ${id}.`, error);
         if (!cancelled) setLoadError("Failed to load this request. Please try again.");
       });
     return () => {
@@ -174,9 +249,16 @@ export default function RequestDetailPage({ id, user }: Props) {
   return (
     <div className="space-y-8">
       {back}
-      <h1 className="text-2xl font-semibold">Request {r.id}</h1>
+      <h1 className="text-2xl font-semibold">
+        {r.resourceSource === "external" ? "Request details" : `Request ${r.id}`}
+      </h1>
       {actionError && <p className="rounded-md bg-red-50 p-4 text-sm text-red-700">{actionError}</p>}
-      <RequestDetails request={r} footer={footer} {...teamLeadActions} />
+      <RequestDetails
+        request={r}
+        externalNames={externalNames ?? undefined}
+        footer={footer}
+        {...teamLeadActions}
+      />
     </div>
   );
 }

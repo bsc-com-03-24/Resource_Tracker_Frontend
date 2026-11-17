@@ -11,6 +11,11 @@ import StatusBadge from "./StatusBadge";
 
 interface Props {
   request: ResourceRequest;
+  externalNames?: {
+    team: string;
+    project: string;
+    department: string;
+  };
   /** Team Lead actions. Leave out to hide the button. */
   onEdit?: () => void;
   onCancelRequest?: () => void;
@@ -43,6 +48,7 @@ const BANNER: Record<RequestStatus, string> = {
 
 export default function RequestDetails({
   request: r,
+  externalNames,
   onEdit,
   onCancelRequest,
   onRespond,
@@ -55,6 +61,7 @@ export default function RequestDetails({
   const canEdit = !!onEdit && EDITABLE_STATUSES.includes(r.status);
   const canCancel = !!onCancelRequest && CANCELLABLE_STATUSES.includes(r.status);
   const canReply = !!onRespond && r.status === "queried";
+  const isExternal = r.resourceSource === "external";
 
   // Who made the final decision, and when
   const decision = [...r.history]
@@ -79,25 +86,33 @@ export default function RequestDetails({
     }
   }
 
-  const items: [string, string][] = [
-    ["Request ID", r.id],
-    ["Resource", `${r.itemDescription}${r.resourceId ? ` (${r.resourceId})` : ""}`],
+  const items: [string, string][] = [];
+  if (!isExternal) items.push(["Request ID", r.id]);
+  items.push(
+    [
+      "Resource",
+      isExternal ? r.itemDescription : `${r.itemDescription}${r.resourceId ? ` (${r.resourceId})` : ""}`,
+    ],
     ["Resource type", r.resourceSource === "external" ? "External" : "Internal"],
     ["Manufacturer", r.manufacturer],
-    ["Vendor", r.vendor],
     ["Quantity", String(r.quantity)],
     ["Required by", r.requiredDate],
-    ["Project", r.project],
-    ["Requesting team", r.team],
-    ["Department", r.department],
+    ["Project", externalNames?.project ?? r.project],
+    ["Requesting team", externalNames?.team ?? r.team],
+    ["Department", externalNames?.department ?? r.department],
     ["Justification", r.justification],
-    ["Fulfilment preference", r.fulfilmentPreference],
-    ["Requester", r.requester],
-    ["Assigned approver", r.assignedApprover],
-    ["Priority", r.priority ?? "Not set yet"],
+    ["Fulfilment preference", r.fulfilmentPreference || (isExternal ? "External" : "")],
+  );
+  if (!isExternal) {
+    items.push(
+      ["Requester", r.requester],
+      ["Priority", r.priority ?? "Not set yet"],
+    );
+  }
+  items.push(
     ["Request date", r.date],
     ["Submitted", new Date(r.createdAt).toLocaleString()],
-  ];
+  );
 
   return (
     <div className="space-y-6 rounded-xl border bg-white p-4 shadow-sm border-white sm:p-5">
@@ -168,49 +183,56 @@ export default function RequestDetails({
         </div>
       )}
 
-      <div>
-        <p className="mb-2 text-sm font-medium">Comments ({r.comments.length})</p>
-        {r.comments.length === 0 ? (
-          <p className="text-sm text-gray-500">No comments yet.</p>
-        ) : (
-          <ul className="space-y-2">
-            {r.comments.map((c) => (
-              <li
-                key={c.id}
-                className={`rounded-md p-3 text-sm ${c.type === "query" ? "bg-blue-50" : "bg-gray-50"}`}
-              >
-                <p className="font-medium">
-                  {c.author}{" "}
-                  <span className="text-xs font-normal text-gray-500">
-                    ({c.type}) {new Date(c.createdAt).toLocaleString()}
-                  </span>
-                </p>
-                <p>{c.message}</p>
-              </li>
-            ))}
-          </ul>
-        )}
+      {(!isExternal || canReply) && (
+        <div>
+          {!isExternal && (
+            <>
+              <p className="mb-2 text-sm font-medium">Comments ({r.comments.length})</p>
+              {r.comments.length === 0 ? (
+                <p className="text-sm text-gray-500">No comments yet.</p>
+              ) : (
+                <ul className="space-y-2">
+                  {r.comments.map((c) => (
+                    <li
+                      key={c.id}
+                      className={`rounded-md p-3 text-sm ${c.type === "query" ? "bg-blue-50" : "bg-gray-50"}`}
+                    >
+                      <p className="font-medium">
+                        {c.author}{" "}
+                        <span className="text-xs font-normal text-gray-500">
+                          ({c.type}) {new Date(c.createdAt).toLocaleString()}
+                        </span>
+                      </p>
+                      <p>{c.message}</p>
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </>
+          )}
 
-        {canReply && (
-          <div className="mt-3 space-y-2">
-            <textarea
-              rows={3}
-              placeholder="Reply to the manager's query..."
-              value={reply}
-              onChange={(e) => setReply(e.target.value)}
-              className="w-full rounded-md border px-3 py-2 text-sm border-white shadow-sm"
-            />
-            {replyError && <p className="text-xs text-red-600">{replyError}</p>}
-            <button
-              onClick={sendReply}
-              disabled={sending}
-              className="rounded-md bg-teal-950 px-4 py-2 text-sm text-white hover:bg-teal-900 disabled:opacity-50"
-            >
-              {sending ? "Sending..." : "Send reply"}
-            </button>
-          </div>
-        )}
-      </div>
+          {canReply && (
+            <div className="mt-3 space-y-2">
+              {isExternal && <p className="text-sm font-medium">Respond to manager's query</p>}
+              <textarea
+                rows={3}
+                placeholder="Reply to the manager's query..."
+                value={reply}
+                onChange={(e) => setReply(e.target.value)}
+                className="w-full rounded-md border px-3 py-2 text-sm border-white shadow-sm"
+              />
+              {replyError && <p className="text-xs text-red-600">{replyError}</p>}
+              <button
+                onClick={sendReply}
+                disabled={sending}
+                className="rounded-md bg-teal-950 px-4 py-2 text-sm text-white hover:bg-teal-900 disabled:opacity-50"
+              >
+                {sending ? "Sending..." : "Send reply"}
+              </button>
+            </div>
+          )}
+        </div>
+      )}
 
       <div>
         <p className="mb-2 text-sm font-medium">History</p>

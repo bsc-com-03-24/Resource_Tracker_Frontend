@@ -118,8 +118,8 @@ export function NewRequestView() {
   const router = useRouter();
 
   async function handleCreate(input: RequestInput) {
-    const created = await createRequest(input);
-    router.push(`/requests/${created.id}`);
+    await createRequest(input);
+    router.push("/requests/submitted");
   }
 
   return (

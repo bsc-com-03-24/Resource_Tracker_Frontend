@@ -60,6 +60,30 @@ function numericId(value: string, label: string): number {
   throw new Error(`${label} must be a positive number.`);
 }
 
+function readRequestDraft(storageKey?: string): PersistedRequestDraft | null {
+  if (!storageKey || typeof window === "undefined") return null;
+  const saved = window.sessionStorage.getItem(storageKey);
+  if (!saved) return null;
+  try {
+    const parsed: unknown = JSON.parse(saved);
+    if (
+      typeof parsed === "object" &&
+      parsed !== null &&
+      "values" in parsed &&
+      "requestResources" in parsed &&
+      "requestDetails" in parsed &&
+      typeof parsed.values === "object" &&
+      parsed.values !== null &&
+      Array.isArray(parsed.requestResources)
+    ) {
+      return parsed as PersistedRequestDraft;
+    }
+  } catch {
+    window.sessionStorage.removeItem(storageKey);
+  }
+  return null;
+}
+
 // When editing, the original resource may not be in the list this user can see
 const validate = (v: FormState, department: string, resources: Resource[], initialDate?: string, teams: Refs["teams"] = [], projects: ProjectOption[] = []) =>
   requestFormValidation(v, department, resources, initialDate, teams, projects);
@@ -103,6 +127,9 @@ interface Props {
   user: SessionUser;
   /** Pre-filled values when editing a request */
   initial?: Partial<RequestInput>;
+  queuedResources?: Resource[];
+  draftStorageKey?: string;
+  onQueuedResourceAdded?: (resourceId: string) => void;
   submitLabel?: string;
   onSubmit: (input: RequestInput) => Promise<void>;
   onCancel: () => void;
@@ -111,6 +138,9 @@ interface Props {
 export default function RequestForm({
   user,
   initial,
+  queuedResources = [],
+  draftStorageKey,
+  onQueuedResourceAdded,
   submitLabel = "Submit Request",
   onSubmit,
   onCancel,
@@ -144,6 +174,59 @@ export default function RequestForm({
   const [errors, setErrors] = useState<Errors>({});
   const [busy, setBusy] = useState(false);
   const [formError, setFormError] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (!draftStorageKey) return;
+    const draft: PersistedRequestDraft = {
+      values,
+      requestResources,
+      requestDetails,
+      activeQueuedResourceId,
+    };
+    window.sessionStorage.setItem(draftStorageKey, JSON.stringify(draft));
+  }, [activeQueuedResourceId, draftStorageKey, requestDetails, requestResources, values]);
+
+  useEffect(() => {
+    if (
+      !activeQueuedResourceId ||
+      queuedResources.some((resource) => resource.id === activeQueuedResourceId)
+    ) {
+      return;
+    }
+
+    setValues((current) =>
+      current.resourceId === activeQueuedResourceId
+        ? {
+            ...current,
+            resourceName: "",
+            resourceId: "",
+            resourceSource: "",
+            manufacturer: "",
+            vendorId: "",
+            quantity: "",
+            unitPrice: "",
+            category: "",
+            batchNumber: "",
+            unitOfMeasure: "",
+          }
+        : current,
+    );
+    setErrors((previous) => ({
+      ...previous,
+      resourceName: undefined,
+      resourceId: undefined,
+      resourceSource: undefined,
+      manufacturer: undefined,
+      vendorId: undefined,
+      quantity: undefined,
+      unitPrice: undefined,
+      category: undefined,
+      batchNumber: undefined,
+      unitOfMeasure: undefined,
+    }));
+    setFormError(null);
+    setActiveQueuedResourceId(null);
+  }, [activeQueuedResourceId, queuedResources]);
 
   // The dropdown contents come from the system's data (Inventory, Teams, Projects, Vendors)
   useEffect(() => {
@@ -196,6 +279,33 @@ export default function RequestForm({
     };
   }, [user, department, reloadKey, initialResourceId]);
 
+  useEffect(() => {
+    if (!refs || requestResources.length > 0) return;
+    const assignedTeams = refs.teams.filter((team) => user.teamIds?.includes(Number(team.id)));
+    setValues((prev) => ({
+      ...prev,
+      teamId:
+        prev.teamId ||
+        (assignedTeams.length === 1 ? assignedTeams[0].id : ""),
+      projectId:
+        (() => {
+          const teamId =
+            prev.teamId ||
+            (assignedTeams.length === 1 ? assignedTeams[0].id : "");
+          const teamProjects =
+            assignedTeams.find((team) => team.id === teamId)?.projects ?? refs.projects;
+          return teamProjects.some((project) => project.id === prev.projectId)
+            ? prev.projectId
+            : teamProjects.length === 1
+              ? teamProjects[0].id
+              : "";
+        })(),
+      vendorId:
+        prev.vendorId ||
+        (prev.resourceSource === "external" ? refs.vendors[0]?.id ?? "" : ""),
+    }));
+  }, [refs, user.teamIds, values.resourceSource, requestResources.length]);
+
   if (loadError) {
     return (
       <div className="flex items-center justify-between rounded-md bg-red-50 p-4 text-sm text-red-700">
@@ -222,11 +332,13 @@ export default function RequestForm({
   const displaySource = selected ? sourceFor(selected.type) : values.resourceSource;
   const maxQuantity = selected?.type === "INTERNAL" ? Math.min(selected.available, MAX_QUANTITY_CHOICES) : 0;
   const suggestions = values.resourceName.trim()
-    ? resources
+    ? !selected
+      ? resources
       .filter((resource) =>
         `${resource.name} ${resource.id}`.toLocaleLowerCase().includes(values.resourceName.trim().toLocaleLowerCase())
       )
       .slice(0, 8)
+      : []
     : [];
 
   function change(name: keyof FormState, value: string) {
@@ -259,6 +371,11 @@ export default function RequestForm({
   }
 
   function pickResource(resource: Resource) {
+    setActiveQueuedResourceId(
+      queuedResources.some((queuedResource) => queuedResource.id === resource.id)
+        ? resource.id
+        : null,
+    );
     setValues((prev) => ({
       ...prev,
       resourceName: resource.name,
@@ -270,6 +387,21 @@ export default function RequestForm({
       requestedDurationDays: "",
     }));
     setErrors((prev) => ({ ...prev, resourceName: undefined, manufacturer: undefined, quantity: undefined, requestedDurationDays: undefined }));
+  }
+
+  function changeTeam(teamId: string) {
+    const team = assignedTeams.find((candidate) => candidate.id === teamId);
+    const nextProjects = team?.projects ?? requestRefs.projects;
+    setValues((prev) => ({
+      ...prev,
+      teamId,
+      projectId: nextProjects.some((project) => project.id === prev.projectId)
+        ? prev.projectId
+        : nextProjects.length === 1
+          ? nextProjects[0].id
+          : "",
+    }));
+    setErrors((prev) => ({ ...prev, teamId: undefined, projectId: undefined }));
   }
 
   // Inline validation: check a field when the user leaves it
@@ -292,9 +424,40 @@ export default function RequestForm({
     };
   }
 
-  async function handleSubmit(e: FormEvent) {
-    e.preventDefault();
+  function clearFields() {
+    setValues({
+      resourceName: "",
+      resourceId: "",
+      resourceSource: "",
+      manufacturer: "",
+      vendorId: "",
+      quantity: "",
+      requiredDate: "",
+      projectId: "",
+      teamId: "",
+      justification: "",
+      fulfilmentPreference: "",
+      description: "",
+      unitPrice: "",
+      category: "",
+      batchNumber: "",
+      unitOfMeasure: "",
+    });
+    setErrors({});
+    setActiveQueuedResourceId(null);
+  }
+
+  function addResource() {
     setFormError(null);
+    const source = values.resourceSource;
+    const lockedSource = requestResources[0]?.source;
+    if (lockedSource && source && source !== lockedSource) {
+      setFormError(
+        `This request accepts ${lockedSource} resources only. Please add an ${lockedSource} resource.`,
+      );
+      clearFields();
+      return;
+    }
 
     const found = validate(values, department, resources, initial?.requiredDate, refs!.teams, refs!.projects);
     setErrors(found);
@@ -310,7 +473,6 @@ export default function RequestForm({
       return;
     }
 
-    let payload: RequestPayload;
     try {
       const teamId = numericId(values.teamId, "Team");
       const projectId = numericId(values.projectId, "Project");
@@ -339,6 +501,9 @@ export default function RequestForm({
       return;
     }
 
+    const selectedTeam = requestRefs.teams.find((team) => team.id === requestInfo.teamId);
+    const selectedProject = selectedTeam?.projects.find((project) => project.id === requestInfo.projectId)
+      ?? requestRefs.projects.find((project) => project.id === requestInfo.projectId);
     const input: RequestInput = {
       itemDescription: values.resourceName.trim(),
       description: values.description.trim(),
@@ -358,7 +523,7 @@ export default function RequestForm({
       fulfilmentPreference: (res.type === "EXTERNAL" ? "External request" : "Internal request") as FulfilmentPreference,
       requiredDate: values.requiredDate,
       unitPrice: values.resourceSource === "external" ? Number(values.unitPrice) : undefined,
-      category: values.resourceSource === "external" ? values.category.trim() : undefined,
+      category: values.resourceSource === "external" ? values.category.trim().toUpperCase() : undefined,
       batchNumber: values.resourceSource === "external" ? values.batchNumber.trim() || null : undefined,
       unitOfMeasure: values.resourceSource === "external" ? values.unitOfMeasure.trim() : undefined,
     };
@@ -378,7 +543,7 @@ export default function RequestForm({
       <div className="rounded-2xl border border-white bg-white p-4 shadow-sm sm:p-5">
         <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
           <Field
-            label="Name"
+            label="Resource"
             htmlFor="resourceName"
             error={errors.resourceName}
             hint={selected ? (selected.type === "INTERNAL" ? `${selected.available} available in stock` : "External catalogue resource") : "Search the resource catalogue."}
@@ -429,7 +594,13 @@ export default function RequestForm({
               </Field>
 
               <Field label="Unit price" htmlFor="unitPrice" error={errors.unitPrice}>
-                <input type="number" min="0" step="0.01" placeholder="e.g. 850000" {...fieldProps("unitPrice")} />
+                <input
+                  type="text"
+                  inputMode="decimal"
+                  placeholder="e.g. 850000"
+                  {...fieldProps("unitPrice")}
+                  onWheel={(event) => event.currentTarget.blur()}
+                />
               </Field>
 
               <Field label="Category" htmlFor="category" error={errors.category}>
@@ -505,6 +676,92 @@ export default function RequestForm({
               {...fieldProps("description")}
             />
           </Field>
+        </div>
+
+        <div className="mt-6 space-y-4">
+          {draftStorageKey && (
+            <Link
+              href="/inventory/team-lead"
+              className="inline-flex rounded-lg border border-teal-950 px-5 py-2.5 text-sm font-semibold text-teal-950 hover:bg-teal-50"
+            >
+              Choose more resources from Inventory
+            </Link>
+          )}
+          {queuedResources.some(
+            (resource) => !requestResources.some((item) => item.inventoryResourceId === resource.id),
+          ) && (
+            <section aria-label="Selected inventory resources" className="rounded-xl border border-stone-200 p-4">
+              <h2 className="font-semibold text-stone-900">Selected inventory resources</h2>
+              <ul className="mt-2 flex flex-wrap gap-2">
+                {queuedResources
+                  .filter((resource) =>
+                    !requestResources.some((item) => item.inventoryResourceId === resource.id)
+                  )
+                  .map((resource) => (
+                    <li key={resource.id}>
+                      <button
+                        type="button"
+                        onClick={() => loadQueuedResource(resource)}
+                        className="rounded-lg border border-stone-300 px-3 py-2 text-sm text-stone-800 hover:bg-stone-50"
+                      >
+                        Use {resource.name}
+                      </button>
+                    </li>
+                  ))}
+              </ul>
+            </section>
+          )}
+          <button
+            type="button"
+            onClick={addResource}
+            className="rounded-lg border border-teal-950 px-5 py-2.5 text-sm font-semibold text-teal-950 hover:bg-teal-50"
+          >
+            Add resource to request
+          </button>
+
+          {requestResources.length > 0 && (
+            <section aria-label="Resources in this request" className="rounded-xl border border-stone-200 p-4">
+              <h2 className="font-semibold text-stone-900">
+                Resources in this request ({requestResources.length})
+              </h2>
+              <p className="mt-1 text-sm text-stone-600">
+                All resources must be {requestResources[0].source} resources.
+              </p>
+              <ul className="mt-3 divide-y divide-stone-200">
+                {requestResources.map((resource) => (
+                  <li key={resource.id} className="flex items-center justify-between gap-4 py-3">
+                    <div className="text-sm text-stone-800">
+                      <p>
+                        {resource.name} · Qty {resource.details.quantity}
+                      </p>
+                      {resource.source === "external" && (
+                        <p className="mt-1 text-xs text-stone-600">
+                          {[
+                            resource.details.manufacturer,
+                            resource.details.category,
+                            resource.details.unitPrice != null
+                              ? `Unit price ${resource.details.unitPrice}`
+                              : undefined,
+                            resource.details.unitOfMeasure,
+                          ]
+                            .filter(Boolean)
+                            .join(" · ")}
+                        </p>
+                      )}
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => removeResource(resource.id)}
+                      className="text-sm font-medium text-red-700 hover:underline"
+                      aria-label={`Remove ${resource.name} from request`}
+                    >
+                      Remove
+                    </button>
+                  </li>
+                ))}
+              </ul>
+            </section>
+          )}
         </div>
 
         {formError && (
