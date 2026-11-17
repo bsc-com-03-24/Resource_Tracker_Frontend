@@ -11,6 +11,7 @@ import FilterBar, { type Change } from './FilterBar';
 import ResourceTable from './ResourceTable';
 import { useSelectedResources } from './useSelectedResources';
 import { getAllDepartments, type DepartmentRecord } from '../../app/api/departmentsApi';
+import PageSkeleton from '@/components/ui/PageSkeleton';
 
 const PAGE_SIZE = 8;
 
@@ -96,7 +97,7 @@ export default function InventoryView({ expectedRole }: { expectedRole?: Invento
   );
 
   if (userLoading || !user || (expectedRole && actualRole !== expectedRole)) {
-    return <p className="p-8 text-[#5f6b66]">Loading...</p>;
+    return <PageSkeleton />;
   }
   if (user.role === 'admin') {
     return <main className="mx-auto max-w-3xl p-6"><h1 className="text-2xl font-semibold">Access restricted</h1><p className="mt-2 text-sm">Your role cannot access inventory.</p></main>;
@@ -230,7 +231,7 @@ export default function InventoryView({ expectedRole }: { expectedRole?: Invento
         )}
 
         {loading && !data && !result?.error && (
-          <p className="py-10 text-center text-[#5f6b66]">Loading resources...</p>
+          <PageSkeleton contentOnly />
         )}
 
         {data && data.content.length === 0 && (

@@ -336,6 +336,21 @@ body {
   padding: 24px var(--page-x) 40px;
 }
 
+.content__inner > * {
+  min-width: 0;
+}
+
+.content__inner input,
+.content__inner select,
+.content__inner textarea,
+.content__inner button {
+  max-width: 100%;
+}
+
+.content__inner table {
+  max-width: 100%;
+}
+
 .content__inner > main,
 .content__inner > div {
   width: 100%;
@@ -407,6 +422,41 @@ body {
 
   .content__inner {
     padding-top: 20px;
+  }
+}
+
+@media (max-width: 600px) {
+  :root {
+    --gutter: 12px;
+    --page-x: 12px;
+  }
+
+  .topbar {
+    gap: 8px;
+  }
+
+  .topbar__logo {
+    font-size: 0.95rem;
+  }
+
+  .topbar__actions {
+    gap: 4px;
+  }
+
+  .content__inner {
+    padding-bottom: 24px;
+  }
+
+  .content__inner table {
+    display: block;
+    width: 100%;
+    overflow-x: auto;
+  }
+}
+
+@media (min-width: 801px) {
+  .topbar__menu {
+    display: none;
   }
 }
 

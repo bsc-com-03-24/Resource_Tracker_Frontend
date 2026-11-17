@@ -46,6 +46,7 @@ export default function TeamsPage() {
   const [members, setMembers] = useState<TeamMember[]>([]);
   const [memberPages, setMemberPages] = useState(0);
   const [memberPage, setMemberPage] = useState(0);
+  const [memberSearch, setMemberSearch] = useState("");
   const [memberActive, setMemberActive] = useState("");
   const [departments, setDepartments] = useState<DepartmentRecord[]>([]);
   const [managers, setManagers] = useState<ManagedUser[]>([]);
@@ -146,8 +147,16 @@ export default function TeamsPage() {
     };
   }, [user]);
   async function loadMembers(id: number, p = 0) {
-    const result = await getTeamMembers(id, { page: p, size: 20, search: memberSearch || undefined, active: memberActive === '' ? undefined : memberActive === 'true', sort: 'username', direction: 'asc' });
-    setMembers(result.content); setMemberPages(result.totalPages); setMemberPage(result.page);
+    const result = await getTeamMembers(id);
+    const normalized = result.filter((member) => {
+      const haystack = `${member.fullName} ${member.username} ${member.email}`.toLowerCase();
+      const matchesSearch = !memberSearch || haystack.includes(memberSearch.trim().toLowerCase());
+      const matchesStatus = memberActive === '' || String(member.active) === memberActive;
+      return matchesSearch && matchesStatus;
+    });
+    setMembers(normalized.slice(p * 20, p * 20 + 20));
+    setMemberPages(Math.max(1, Math.ceil(normalized.length / 20)));
+    setMemberPage(p);
   }
   async function openTeam(id: number) {
     setError("");
@@ -191,7 +200,7 @@ export default function TeamsPage() {
   }
   async function saveTeam(e: FormEvent) {
     e.preventDefault(); if (!selected || savingTeam) return; setError(''); setNotice(''); setSavingTeam(true);
-    try { await updateTeam(selected.id, { name: editName.trim(), departmentId: Number(editDepartment), managerId: Number(editManager), projectIds: editProjects, active: editActive }); await openTeam(selected.id); await load(); setNotice('Team updated.'); }
+    try { await updateTeam(selected.id, { name: editName.trim(), departmentId: Number(editDepartment), managerId: Number(editManager), projectIds: editProjects, isActive: editActive }); await openTeam(selected.id); await load(); setNotice('Team updated.'); }
     catch (e) { setError(e instanceof Error ? e.message : 'Unable to update team.'); }
     finally { setSavingTeam(false); }
   }
@@ -672,6 +681,16 @@ export default function TeamsPage() {
                 }}
                 className="flex flex-wrap gap-2"
               >
+                <label className="grid gap-1 text-xs">
+                  Search members
+                  <input
+                    aria-label="Search team members"
+                    value={memberSearch}
+                    onChange={(e) => setMemberSearch(e.target.value)}
+                    placeholder="Name or username"
+                    className="rounded border p-2 text-sm"
+                  />
+                </label>
                 <select
                   aria-label="Member status"
                   value={memberActive}
@@ -718,7 +737,7 @@ export default function TeamsPage() {
                                   )
                                 )
                                   void perform(
-                                    () => removeTeamMember(selected.id, m.id),
+                                    () => removeTeamMember(selected.id, m.username),
                                     "Member removed from team.",
                                   );
                               }}
@@ -733,7 +752,7 @@ export default function TeamsPage() {
                                     () =>
                                       transferTeamMember(
                                         selected.id,
-                                        m.id,
+                                        m.username,
                                         Number(toTeamId),
                                       ),
                                     "Member transferred.",

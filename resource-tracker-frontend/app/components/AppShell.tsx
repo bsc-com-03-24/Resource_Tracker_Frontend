@@ -105,21 +105,6 @@ if (user?.role === 'admin' && !items.some((item) => item.href === '/departments'
         id="sidebar"
         className={`fixed inset-y-0 left-0 z-40 flex w-64 flex-col bg-[#1f3d36] px-3 py-5 text-white transition-transform lg:sticky lg:top-0 lg:h-screen lg:translate-x-0 ${open ? 'translate-x-0' : '-translate-x-full'}`}
       >
-        <div className="flex items-center gap-2 px-3 text-lg font-bold">
-          <Icon name="box" />
-          Resource Tracker
-        </div>
-
-        <div className="mt-5 flex items-center gap-3 rounded-xl bg-white/10 px-3 py-3">
-          <span className="flex size-10 shrink-0 items-center justify-center rounded-full bg-[#b5593a] text-sm font-bold">
-            {user ? initials(user.name) : ''}
-          </span>
-          <div className="min-w-0">
-            <p className="truncate text-sm font-semibold">{user?.name ?? 'Loading...'}</p>
-            <p className="truncate text-xs text-white/70">{user ? ROLE_LABELS[user.role] : ''}</p>
-          </div>
-        </div>
-
         <nav aria-label="Main" className="mt-5 flex-1 overflow-y-auto">
           <ul className="space-y-1">
             {items.map((item) => {
@@ -141,14 +126,6 @@ if (user?.role === 'admin' && !items.some((item) => item.href === '/departments'
           </ul>
         </nav>
 
-        <button
-          type="button"
-          onClick={logout}
-          className="mt-2 flex items-center gap-3 rounded-xl px-3 py-2.5 text-sm font-medium text-white/90 hover:bg-white/10"
-        >
-          <Icon name="logout" />
-          Logout
-        </button>
       </aside>
 
       <div className="min-w-0 flex-1">
@@ -170,15 +147,15 @@ if (user?.role === 'admin' && !items.some((item) => item.href === '/departments'
           </div>
 
           <div className="flex items-center gap-4">
-            <Link href="/notifications" aria-label="Notifications" className="text-[#5f6b66] hover:text-[#1f3d36]">
+            <Link href="/Notifications" aria-label="Notifications" className="relative text-[#5f6b66] hover:text-[#1f3d36]">
               <Icon name="bell" />
             </Link>
-            <div className="flex items-center gap-2">
+            <Link href="/profile" className="flex items-center gap-2 text-[#5f6b66] hover:text-[#1f3d36]">
               <span className="flex size-9 items-center justify-center rounded-full bg-[#dbe5df] text-sm font-bold">
                 {user ? initials(user.name) : ''}
               </span>
-              <span className="hidden text-sm font-medium text-[#5f6b66] sm:inline">{user?.name}</span>
-            </div>
+              <span className="hidden text-sm font-medium sm:inline">{user?.name}</span>
+            </Link>
           </div>
         </header>
 

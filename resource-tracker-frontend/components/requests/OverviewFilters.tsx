@@ -28,9 +28,21 @@ export const defaultOverviewFilters: OverviewFilterState = {
 const control =
   "rounded-md border border-gray-800 bg-white px-3 py-2 text-sm text-black focus:outline-none focus:ring-2 focus:ring-teal-950";
 
-function Field({ label, children }: { label: string; children: ReactNode }) {
+function Field({
+  label,
+  children,
+  rowLayout = false,
+}: {
+  label: string;
+  children: ReactNode;
+  rowLayout?: boolean;
+}) {
   return (
-    <label className="flex flex-col gap-1 text-xs text-gray-600">
+    <label
+      className={`flex flex-col gap-1 text-xs text-gray-600 ${
+        rowLayout ? "min-w-[9rem] flex-1" : ""
+      }`}
+    >
       {label}
       {children}
     </label>
@@ -42,25 +54,33 @@ interface Props {
   onChange: (filters: OverviewFilterState) => void;
   teams: string[];
   showDepartment: boolean;
+  layout?: "grid" | "row";
 }
 
-export default function OverviewFilters({ filters, onChange, teams, showDepartment }: Props) {
+export default function OverviewFilters({
+  filters,
+  onChange,
+  teams,
+  showDepartment,
+  layout = "grid",
+}: Props) {
   const set = (patch: Partial<OverviewFilterState>) => onChange({ ...filters, ...patch });
   const changed = JSON.stringify(filters) !== JSON.stringify(defaultOverviewFilters);
+  const rowLayout = layout === "row";
 
   return (
-    <div className="space-y-3">
+    <div className={rowLayout ? "flex flex-wrap items-end gap-2" : "space-y-3"}>
       <input
         type="search"
         value={filters.search}
         onChange={(e) => set({ search: e.target.value })}
         placeholder="Search by ID, item, vendor, department, project..."
         aria-label="Search requests"
-        className={`${control} w-full`}
+        className={`${control} ${rowLayout ? "w-full sm:min-w-56 sm:flex-[2]" : "w-full"}`}
       />
 
-      <div className="grid grid-cols-2 gap-2 md:grid-cols-4">
-        <Field label="Status">
+      <div className={rowLayout ? "contents" : "grid grid-cols-2 gap-2 md:grid-cols-4"}>
+        <Field label="Status" rowLayout={rowLayout}>
           <select value={filters.status} onChange={(e) => set({ status: e.target.value })} className={control}>
             <option value="all">All statuses</option>
             {(Object.keys(STATUS_LABELS) as RequestStatus[]).map((s) => (
@@ -71,7 +91,7 @@ export default function OverviewFilters({ filters, onChange, teams, showDepartme
           </select>
         </Field>
 
-        <Field label="Priority">
+        <Field label="Priority" rowLayout={rowLayout}>
           <select value={filters.priority} onChange={(e) => set({ priority: e.target.value })} className={control}>
             <option value="all">All priorities</option>
             {PRIORITIES.map((p) => (
@@ -83,7 +103,7 @@ export default function OverviewFilters({ filters, onChange, teams, showDepartme
           </select>
         </Field>
 
-        <Field label="Team">
+        <Field label="Team" rowLayout={rowLayout}>
           <select value={filters.team} onChange={(e) => set({ team: e.target.value })} className={control}>
             <option value="all">All teams</option>
             {teams.map((t) => (
@@ -95,7 +115,7 @@ export default function OverviewFilters({ filters, onChange, teams, showDepartme
         </Field>
 
         {showDepartment && (
-          <Field label="Department">
+          <Field label="Department" rowLayout={rowLayout}>
             <select
               value={filters.department}
               onChange={(e) => set({ department: e.target.value })}
@@ -111,17 +131,17 @@ export default function OverviewFilters({ filters, onChange, teams, showDepartme
           </Field>
         )}
 
-        <Field label="From date">
+        <Field label="From date" rowLayout={rowLayout}>
           <input type="date" value={filters.from} max={filters.to || undefined}
             onChange={(e) => set({ from: e.target.value })} className={control} />
         </Field>
 
-        <Field label="To date">
+        <Field label="To date" rowLayout={rowLayout}>
           <input type="date" value={filters.to} min={filters.from || undefined}
             onChange={(e) => set({ to: e.target.value })} className={control} />
         </Field>
 
-        <Field label="Sort">
+        <Field label="Sort" rowLayout={rowLayout}>
           <select
             value={filters.sort}
             onChange={(e) => set({ sort: e.target.value as OverviewFilterState["sort"] })}

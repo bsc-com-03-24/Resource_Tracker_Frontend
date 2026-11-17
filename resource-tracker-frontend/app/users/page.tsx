@@ -18,6 +18,7 @@ import {
   UserApiError,
 } from '../../lib/usersApi';
 import type { UsersFilters } from '../../types/users';
+import PageSkeleton from '@/components/ui/PageSkeleton';
 
 const ROLE_OPTIONS: Array<{ value: ManagedRole; label: string }> = [
   { value: 'TEAM_LEAD', label: 'Team Lead' },
@@ -314,7 +315,7 @@ export default function UsersPage() {
   }
 
   if (userLoading) {
-    return <main className="p-6 text-sm text-muted-foreground">Loading account…</main>;
+    return <PageSkeleton />;
   }
   if (!admin) {
     return (
@@ -492,11 +493,6 @@ export default function UsersPage() {
               </label>
             ))}
             <div className="md:col-span-2">
-              {teamsError && (
-                <p role="alert" className="mb-3 text-sm text-danger">
-                   {teamsError}
-                </p>
-              )}
               <button
                 type="submit"
                 disabled={saving}
@@ -583,7 +579,7 @@ export default function UsersPage() {
           </form>
         </div>
         {loading ? (
-          <p className="p-5 text-sm text-muted-foreground">Loading users…</p>
+          <PageSkeleton contentOnly />
         ) : usersLoadError ? (
           <p role="alert" className="p-5 text-sm text-danger">
             Could not load users: {usersLoadError}

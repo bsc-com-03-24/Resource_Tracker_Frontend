@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from 'react';
 import { usePathname, useRouter } from 'next/navigation';
-import { isRole, type User } from './auth';
+import { getStoredAccessToken, isRole, type User } from './auth';
 import { normalizeTeamIds } from './teamMembership';
 
 // The logged-in user, as reported by the backend. `department` is needed for
@@ -28,9 +28,11 @@ export type SessionUser = User & {
 // somewhere else (a context, for example), change this function only.
 async function getCurrentUser(): Promise<SessionUser | null> {
   try {
+    const accessToken = getStoredAccessToken();
     const res = await fetch('/api/auth/me', {
     credentials: 'include',
     cache: 'no-store',
+    headers: accessToken ? { Authorization: `Bearer ${accessToken}` } : undefined,
     });
     if (!res.ok) return null;
     const data: unknown = await res.json();
@@ -128,6 +130,7 @@ export function useCurrentUser(): { user: SessionUser | null; loading: boolean }
   useEffect(() => {
     if (
       missing &&
+      pathname !== '/' &&
       pathname !== '/login' &&
       pathname !== '/password-setup'
     ) {

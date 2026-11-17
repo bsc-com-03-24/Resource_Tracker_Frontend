@@ -28,6 +28,16 @@ function mapRequest(value: unknown): ResourceRequest {
     : []);
   const first = items[0] ?? {};
   const external = first.type === 'EXTERNAL';
+  const requestTeam = obj(request.team);
+  const teamId = typeof request.teamId === 'number'
+    ? String(request.teamId)
+    : typeof requestTeam.id === 'number'
+      ? String(requestTeam.id)
+      : '';
+  const teamName = text(
+    request.teamName,
+    typeof request.team === 'string' ? request.team : text(requestTeam.name),
+  );
   return {
     id: String(request.requestId),
     itemDescription: text(request.requestNumber),
@@ -39,7 +49,7 @@ function mapRequest(value: unknown): ResourceRequest {
     manufacturer: text(first.manufacturer),
     vendorId: text(first.vendorId),
     vendor: '',
-    projectId: '', project: '', teamId: '', team: '', department: '',
+    projectId: '', project: '', teamId, team: teamName, department: '',
     fulfilmentPreference: external ? 'External request' : 'Internal request',
     requiredDate: '', date: '',
     status,

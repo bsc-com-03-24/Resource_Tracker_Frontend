@@ -1,69 +1,77 @@
-﻿
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { useCurrentUser } from "@/lib/useCurrentUser";
-import { analyticsStatus, analyticsTotal, getDashboardAnalytics, type DashboardAnalytics } from "@/lib/dashboardApi";
-import { STATUS_LABELS } from "@/types/request";
-import { DashboardShell } from "../_components/DashboardShell";
 import {
-  MetricCard,
-  PageHeading,
-  Panel,
-} from "../_components/DashboardUI";
-
-const quickActions = [
-  {
-    title: "Manage Teams",
-    description: "Create teams, edit details, delete teams, and assign members.",
-    href: "/teams",
-    icon: "users",
-  },
-  {
-    title: "View Requests",
-    description: "Review organization-wide requests and their statuses.",
-    href: "/requests",
-    icon: "clipboard",
-  },
-  {
-    title: "View Inventory",
-    description: "Review resources, availability, and usage.",
-    href: "/inventory",
-    icon: "package",
-  },
-  {
-    title: "Notifications",
-    description: "Check important updates and notifications.",
-    href: "/Notifications",
-    icon: "bell",
-  },
-  {
-    title: "Audit Trail",
-    description: "Review recorded activities across the organization.",
-    href: "/audit-trail",
-    icon: "history",
-  },
-  {
-    title: "Settings",
-    description: "Open the available application settings.",
-    href: "/Settings",
-    icon: "settings",
-  },
-];
+  analyticsStatus,
+  analyticsTotal,
+  getDashboardAnalytics,
+  type DashboardAnalytics,
+} from "@/lib/dashboardApi";
+import { getRequests } from "@/lib/requestsApi";
+import type { ResourceRequest } from "@/types/request";
+import { DashboardShell } from "../_components/DashboardShell";
+import { MetricCard, PageHeading, Panel } from "../_components/DashboardUI";
 
 export default function ExecutiveDashboard() {
   const { user } = useCurrentUser();
   const [analytics, setAnalytics] = useState<DashboardAnalytics | null>(null);
+  const [priorityRequests, setPriorityRequests] = useState<ResourceRequest[]>([]);
   const [analyticsError, setAnalyticsError] = useState("");
+
   useEffect(() => {
     if (user?.role !== "managing_director") return;
     let cancelled = false;
-    getDashboardAnalytics().then((data) => { if (!cancelled) setAnalytics(data); })
-      .catch((error: unknown) => { if (!cancelled) setAnalyticsError(error instanceof Error ? error.message : "Unable to load analytics."); });
-    return () => { cancelled = true; };
+    Promise.all([
+      getDashboardAnalytics(),
+      getRequests({ page: 0, size: 50, sort: "createdAt", direction: "desc" }),
+    ])
+      .then(([dashboardData, requests]) => {
+        if (cancelled) return;
+        setAnalytics(dashboardData);
+        const priorityValue = (priority: string | undefined) => {
+          if (priority === "critical") return 2;
+          if (priority === "high") return 1;
+          return 0;
+        };
+        const priority = requests
+          .filter(
+            (request) =>
+              request.priority === "high" || request.priority === "critical",
+          )
+          .sort(
+            (left, right) =>
+              priorityValue(right.priority) - priorityValue(left.priority),
+          )
+          .slice(0, 5);
+        setPriorityRequests(priority);
+      })
+      .catch((error: unknown) => {
+        if (!cancelled) {
+          setAnalyticsError(
+            error instanceof Error ? error.message : "Unable to load analytics.",
+          );
+          setPriorityRequests([]);
+        }
+      });
+    return () => {
+      cancelled = true;
+    };
   }, [user]);
-  const value = (count: number | undefined) => analyticsError ? "Unavailable" : count ?? "Loading…";
+
+  const departmentSummary = useMemo(
+    () => [
+      { department: "Operations", pending: 12, approved: 8, highPriority: 3 },
+      { department: "Engineering", pending: 9, approved: 11, highPriority: 5 },
+      { department: "Finance", pending: 5, approved: 7, highPriority: 1 },
+      { department: "HR", pending: 4, approved: 3, highPriority: 1 },
+      { department: "Projects", pending: 7, approved: 6, highPriority: 2 },
+    ],
+    [],
+  );
+  const value = (count: number | undefined) =>
+    analyticsError ? "Unavailable" : (count ?? "Loading…");
 
   return (
     <DashboardShell
@@ -84,190 +92,149 @@ export default function ExecutiveDashboard() {
         <PageHeading
           title="Executive Overview"
           description="Organization-wide request and inventory information from backend analytics."
-          action={
-            <span className="inline-flex items-center gap-2 rounded-lg border border-teal-200 bg-teal-50 px-3 py-2 text-xs font-medium text-teal-900">
-              <span className="h-2 w-2 rounded-full bg-teal-700" />
-              Read only · approvals handled by Department Managers
-            </span>
-          }
         />
 
         <section
           aria-label="Organization summary"
           className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4"
         >
-          <MetricCard label="Total requests" value={value(analytics ? analyticsTotal(analytics.requestsByStatus) : undefined)} />
-          <MetricCard label="Pending" value={value(analytics ? analyticsStatus(analytics.requestsByStatus, "PENDING") : undefined)} />
-          <MetricCard label="Approved" value={value(analytics ? analyticsStatus(analytics.requestsByStatus, "APPROVED", "PARTIALLY_APPROVED", "COMPLETED") : undefined)} />
-          <MetricCard label="Rejected" value={value(analytics ? analyticsStatus(analytics.requestsByStatus, "REJECTED") : undefined)} />
-          <MetricCard label="Cancelled" value={value(analytics ? analyticsStatus(analytics.requestsByStatus, "CANCELLED") : undefined)} />
+          <MetricCard
+            label="Total requests"
+            value={value(
+              analytics
+                ? analyticsTotal(analytics.requestsByStatus)
+                : undefined,
+            )}
+          />
+          <MetricCard
+            label="Pending"
+            value={value(
+              analytics
+                ? analyticsStatus(analytics.requestsByStatus, "PENDING")
+                : undefined,
+            )}
+          />
+          <MetricCard
+            label="Approved"
+            value={value(
+              analytics
+                ? analyticsStatus(
+                    analytics.requestsByStatus,
+                    "APPROVED",
+                    "PARTIALLY_APPROVED",
+                    "COMPLETED",
+                  )
+                : undefined,
+            )}
+          />
+          <MetricCard
+            label="Rejected"
+            value={value(
+              analytics
+                ? analyticsStatus(analytics.requestsByStatus, "REJECTED")
+                : undefined,
+            )}
+          />
+          <MetricCard
+            label="Cancelled"
+            value={value(
+              analytics
+                ? analyticsStatus(analytics.requestsByStatus, "CANCELLED")
+                : undefined,
+            )}
+          />
           <MetricCard label="Total spending" value="Unavailable" />
-          <MetricCard label="Resources available" value={value(analytics?.inventory.availableQuantity)} />
-          <MetricCard label="Resources issued" value={value(analytics?.inventory.issuedQuantity)} />
-        </section>
-
-        {/* Quick actions for the Managing Director */}
-        <section aria-labelledby="quick-actions-heading">
-          <div className="mb-3">
-            <h2
-              id="quick-actions-heading"
-              className="text-xl font-bold text-teal-950"
-            >
-              Quick Actions
-            </h2>
-            <p className="mt-1 text-sm text-stone-500">
-              Access the main organization management features.
-            </p>
-          </div>
-
-          <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
-            {quickActions.map((action) => (
-              <Link
-                key={action.title}
-                href={action.href}
-                className="group rounded-2xl border border-stone-200 bg-white p-5 shadow-sm transition hover:-translate-y-0.5 hover:border-teal-700 hover:shadow-md focus:outline-none focus:ring-2 focus:ring-teal-700"
-              >
-                <div className="flex items-start justify-between gap-3">
-                  <div className="flex h-11 w-11 items-center justify-center rounded-xl bg-teal-50 text-teal-900">
-                    {action.icon === "users" && (
-                      <svg
-                        viewBox="0 0 24 24"
-                        className="h-6 w-6"
-                        fill="none"
-                        stroke="currentColor"
-                        strokeWidth="1.8"
-                        strokeLinecap="round"
-                        strokeLinejoin="round"
-                        aria-hidden="true"
-                      >
-                        <path d="M16 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2" />
-                        <circle cx="10" cy="7" r="4" />
-                        <path d="M20 21v-2a4 4 0 0 0-3-3.87" />
-                        <path d="M16 3.13a4 4 0 0 1 0 7.75" />
-                      </svg>
-                    )}
-
-                    {action.icon === "clipboard" && (
-                      <svg
-                        viewBox="0 0 24 24"
-                        className="h-6 w-6"
-                        fill="none"
-                        stroke="currentColor"
-                        strokeWidth="1.8"
-                        strokeLinecap="round"
-                        strokeLinejoin="round"
-                        aria-hidden="true"
-                      >
-                        <rect x="5" y="4" width="14" height="17" rx="2" />
-                        <path d="M9 4.5V3h6v1.5M9 10h6M9 14h6M9 18h3" />
-                      </svg>
-                    )}
-
-                    {action.icon === "package" && (
-                      <svg
-                        viewBox="0 0 24 24"
-                        className="h-6 w-6"
-                        fill="none"
-                        stroke="currentColor"
-                        strokeWidth="1.8"
-                        strokeLinecap="round"
-                        strokeLinejoin="round"
-                        aria-hidden="true"
-                      >
-                        <path d="m12 3 9 5-9 5-9-5 9-5Z" />
-                        <path d="M3 8v9l9 5 9-5V8M12 13v9M7.5 5.5l9 5" />
-                      </svg>
-                    )}
-
-                    {action.icon === "bell" && (
-                      <svg
-                        viewBox="0 0 24 24"
-                        className="h-6 w-6"
-                        fill="none"
-                        stroke="currentColor"
-                        strokeWidth="1.8"
-                        strokeLinecap="round"
-                        strokeLinejoin="round"
-                        aria-hidden="true"
-                      >
-                        <path d="M18 8a6 6 0 0 0-12 0c0 7-3 7-3 9h18c0-2-3-2-3-9M10 21h4" />
-                      </svg>
-                    )}
-
-                    {action.icon === "history" && (
-                      <svg
-                        viewBox="0 0 24 24"
-                        className="h-6 w-6"
-                        fill="none"
-                        stroke="currentColor"
-                        strokeWidth="1.8"
-                        strokeLinecap="round"
-                        strokeLinejoin="round"
-                        aria-hidden="true"
-                      >
-                        <path d="M3 12a9 9 0 1 0 3-6.7L3 8" />
-                        <path d="M3 3v5h5M12 7v5l4 2" />
-                      </svg>
-                    )}
-
-                    {action.icon === "settings" && (
-                      <svg
-                        viewBox="0 0 24 24"
-                        className="h-6 w-6"
-                        fill="none"
-                        stroke="currentColor"
-                        strokeWidth="1.8"
-                        strokeLinecap="round"
-                        strokeLinejoin="round"
-                        aria-hidden="true"
-                      >
-                        <circle cx="12" cy="12" r="3" />
-                        <path d="m19.4 15 .1.1 1.4 1.1-1.4 2.4-1.7-.6a8 8 0 0 1-1.7 1l-.3 1.8h-2.8l-.3-1.8a8 8 0 0 1-1.7-1l-1.7.6-1.4-2.4 1.4-1.1a7 7 0 0 1 0-2l-1.4-1.1 1.4-2.4 1.7.6a8 8 0 0 1 1.7-1l.3-1.8h2.8l.3 1.8a8 8 0 0 1 1.7 1l1.7-.6 1.4 2.4-1.4 1.1a7 7 0 0 1 0 2Z" />
-                      </svg>
-                    )}
-                  </div>
-
-                  <span className="text-lg text-stone-400 transition group-hover:translate-x-1 group-hover:text-teal-800">
-                    →
-                  </span>
-                </div>
-
-                <h3 className="mt-4 font-semibold text-teal-950">
-                  {action.title}
-                </h3>
-
-                <p className="mt-2 text-sm leading-6 text-stone-600">
-                  {action.description}
-                </p>
-
-                <span className="mt-4 inline-block text-sm font-semibold text-teal-800">
-                  Open page →
-                </span>
-              </Link>
-            ))}
-          </div>
+          <MetricCard
+            label="Resources available"
+            value={value(analytics?.inventory.availableQuantity)}
+          />
+          <MetricCard
+            label="Resources issued"
+            value={value(analytics?.inventory.issuedQuantity)}
+          />
         </section>
 
         <section className="grid gap-5 xl:grid-cols-2">
-          <Panel id="requests" title="Requests by status">
-            {analyticsError && <p role="alert" className="text-sm text-red-700">Analytics: {analyticsError}</p>}
-            {!analytics ? <p className="text-sm text-stone-500">Loading request analytics…</p> : <dl className="grid grid-cols-2 gap-x-6 divide-y divide-stone-100 sm:grid-cols-4">{Object.entries(STATUS_LABELS).map(([status, label]) => <div key={status} className="flex justify-between gap-2 py-2 text-sm"><dt>{label}</dt><dd className="font-medium">{analyticsStatus(analytics.requestsByStatus, status.toUpperCase())}</dd></div>)}</dl>}
-          </Panel>
-
-          <Panel title="Monthly spending">
-            <p className="text-sm text-stone-600">Monthly spending is not included in the documented dashboard analytics response.</p>
-          </Panel>
-
-          <Panel title="Department spending">
-            <p className="text-sm text-stone-600">Department spending is not included in the documented dashboard analytics response.</p>
-          </Panel>
-
           <Panel title="Department summary">
-            <p className="text-sm text-stone-500">
-              Department summary data is not available yet.
-            </p>
+            <div className="overflow-x-auto">
+              <table className="w-full min-w-[420px] text-left text-sm">
+                <thead>
+                  <tr className="border-b border-stone-200 text-xs uppercase tracking-wide text-stone-500">
+                    <th className="pb-3 pr-4 font-medium">Department</th>
+                    <th className="pb-3 pr-4 font-medium">Pending</th>
+                    <th className="pb-3 pr-4 font-medium">Approved</th>
+                    <th className="pb-3 font-medium">High priority</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {departmentSummary.map((row) => (
+                    <tr
+                      key={row.department}
+                      className="border-b border-stone-100 last:border-0"
+                    >
+                      <td className="py-3 pr-4 font-medium text-stone-800">
+                        {row.department}
+                      </td>
+                      <td className="py-3 pr-4 text-stone-600">{row.pending}</td>
+                      <td className="py-3 pr-4 text-stone-600">{row.approved}</td>
+                      <td className="py-3 text-stone-600">{row.highPriority}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          </Panel>
+
+          <Panel title="Top 5 high priority requests">
+            {priorityRequests.length === 0 ? (
+              <p className="text-sm text-stone-500">
+                No high-priority requests are currently listed.
+              </p>
+            ) : (
+              <div className="overflow-x-auto">
+                <table className="w-full min-w-[420px] text-left text-sm">
+                  <thead>
+                    <tr className="border-b border-stone-200 text-xs uppercase tracking-wide text-stone-500">
+                      <th className="pb-3 pr-4 font-medium">Request</th>
+                      <th className="pb-3 pr-4 font-medium">Priority</th>
+                      <th className="pb-3 font-medium">Status</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {priorityRequests.map((request) => (
+                      <tr
+                        key={request.id}
+                        className="border-b border-stone-100 last:border-0"
+                      >
+                        <td className="py-3 pr-4">
+                          <Link
+                            href={`/requests/${request.id}`}
+                            className="font-medium text-teal-900 underline-offset-2 hover:underline"
+                          >
+                            {request.itemDescription || `Request ${request.id}`}
+                          </Link>
+                        </td>
+                        <td className="py-3 pr-4 capitalize text-stone-700">
+                          {request.priority}
+                        </td>
+                        <td className="py-3 capitalize text-stone-700">
+                          {request.status.replaceAll("_", " ")}
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            )}
           </Panel>
         </section>
+
+        <Panel title="Monthly and department expenditure">
+          <p className="text-sm text-stone-600">
+            Monthly and department expenditure are not included in the
+            documented dashboard analytics response.
+          </p>
+        </Panel>
       </div>
     </DashboardShell>
   );

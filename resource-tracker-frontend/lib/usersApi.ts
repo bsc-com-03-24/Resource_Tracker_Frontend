@@ -1,4 +1,10 @@
-import type { UsersFilters, UsersPageResponse } from '@/types/users';
+import type {
+  ManagedUser,
+  UsersFilters,
+  UsersPageResponse,
+} from '@/types/users';
+
+export type { ManagedUser } from '@/types/users';
 
 export type ManagedRole =
   | 'TEAM_LEAD'
@@ -14,26 +20,6 @@ const USER_ROLES: readonly UserRole[] = [
   'DEPARTMENT_MANAGER',
   'MANAGING_DIRECTOR',
 ];
-
-export type ManagedUser = {
-  id: number;
-  username: string;
-  fullName: string;
-  firstName: string;
-  middleName: string | null;
-  lastName: string;
-  position: string | null;
-  phone: string | null;
-  address: string | null;
-  title: string | null;
-  email: string;
-  role: UserRole;
-  department: { id: number; name: string } | null;
-  teamIds: number[];
-  teamNames: string[];
-  active: boolean | null;
-  passwordSet: boolean | null;
-};
 
 export type UserDirectoryEntry = {
   id: number;
@@ -443,6 +429,10 @@ export async function requestPasswordCode(email: string): Promise<{ message: str
   });
   if (!isRecord(result) || typeof result.message !== 'string') throw new Error('The API returned an invalid password reset response.');
   return { message: result.message };
+}
+
+export async function resendPasswordCode(email: string): Promise<{ message: string }> {
+  return requestPasswordCode(email);
 }
 
 export async function setPassword(

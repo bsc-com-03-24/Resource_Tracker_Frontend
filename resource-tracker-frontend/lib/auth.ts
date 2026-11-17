@@ -1,4 +1,9 @@
 
+export const AUTH_STORAGE_KEYS = {
+  access: 'resource_tracker_access',
+  refresh: 'resource_tracker_refresh',
+} as const;
+
 export type Role =
   | 'admin'
   | 'team_lead'
@@ -24,6 +29,31 @@ const roles: Role[] = [
 
 export function isRole(value: string): value is Role {
   return roles.includes(value as Role);
+}
+
+export function getStoredAccessToken(): string | null {
+  if (typeof window === 'undefined') return null;
+  return window.localStorage.getItem(AUTH_STORAGE_KEYS.access) || null;
+}
+
+export function getStoredRefreshToken(): string | null {
+  if (typeof window === 'undefined') return null;
+  return window.localStorage.getItem(AUTH_STORAGE_KEYS.refresh) || null;
+}
+
+export function setStoredAuthTokens(tokens: {
+  accessToken: string;
+  refreshToken: string;
+}): void {
+  if (typeof window === 'undefined') return;
+  window.localStorage.setItem(AUTH_STORAGE_KEYS.access, tokens.accessToken);
+  window.localStorage.setItem(AUTH_STORAGE_KEYS.refresh, tokens.refreshToken);
+}
+
+export function clearStoredAuthTokens(): void {
+  if (typeof window === 'undefined') return;
+  window.localStorage.removeItem(AUTH_STORAGE_KEYS.access);
+  window.localStorage.removeItem(AUTH_STORAGE_KEYS.refresh);
 }
 
 function responseErrorMessage(data: unknown, status: number): string {
@@ -80,6 +110,18 @@ export async function login(
       'user' in data &&
       isUser(data.user)
     ) {
+      const tokens =
+        typeof data === 'object' && data !== null && 'tokens' in data &&
+        data.tokens && typeof data.tokens === 'object' &&
+        'accessToken' in data.tokens && typeof data.tokens.accessToken === 'string' &&
+        'refreshToken' in data.tokens && typeof data.tokens.refreshToken === 'string'
+          ? { accessToken: data.tokens.accessToken, refreshToken: data.tokens.refreshToken }
+          : null;
+
+      if (tokens) {
+        setStoredAuthTokens(tokens);
+      }
+
       return { ok: true, user: data.user };
     }
 

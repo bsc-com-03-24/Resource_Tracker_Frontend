@@ -19,8 +19,6 @@ export const NAV: Record<Role, NavItem[]> = {
     { label: 'Dashboard', href: DASHBOARD_ROUTES.admin, end: true },
     { label: 'Users', href: '/users' },
     { label: 'Audit Trail', href: '/audit-trail' },
-    { label: 'Settings', href: '/settings' },
-    { label: 'teams', href: '/teams' },
   ],
 
   team_lead: [
@@ -29,7 +27,6 @@ export const NAV: Record<Role, NavItem[]> = {
     { label: 'Requests', href: '/requests' },
     { label: 'Inventory', href: '/inventory' },
     { label: 'Notifications', href: '/Notifications' },
-    { label: 'Settings', href: '/settings' },
     { label: 'projects', href: '/projects' },
     { label: 'teams', href: '/teams' },
   ],
@@ -43,7 +40,6 @@ export const NAV: Record<Role, NavItem[]> = {
     { label: 'Settings', href: '/settings' },
     { label: 'projects', href: '/projects' },
     { label: 'teams', href: '/teams' },
-    { label: 'departments', href: '/departments' },
   ],
 
   managing_director: [

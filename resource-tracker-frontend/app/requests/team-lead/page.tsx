@@ -127,6 +127,7 @@ function TeamLeadRequestContent({ user }: { user: Parameters<React.ComponentProp
           description="Every request you have made and where it stands. Open one for the full details."
           basePath="/requests"
           filters="basic"
+          showSummary={false}
           action={
             <div className="flex flex-wrap gap-3">
               <Link

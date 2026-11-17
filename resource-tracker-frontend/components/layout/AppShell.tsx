@@ -7,6 +7,7 @@ import { DASHBOARD_ROUTES } from '@/lib/nav';
 import { usePathname, useRouter } from 'next/navigation';
 import { Sidebar } from './Sidebar';
 import { Topbar } from './TopBar';
+import PageSkeleton from '@/components/ui/PageSkeleton';
 import './shell.css';
 
 interface Props {
@@ -90,9 +91,7 @@ export default function AppShell({
   if (loading) {
     return (
       <div className="shell">
-        <p className="p-6 text-sm text-stone-600">
-          Loading your account...
-        </p>
+        <PageSkeleton />
       </div>
     );
   }
