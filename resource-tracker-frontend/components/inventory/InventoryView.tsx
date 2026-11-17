@@ -10,6 +10,8 @@ import { useCurrentUser } from '../../lib/useCurrentUser';
 import FilterBar, { type Change } from './FilterBar';
 import ResourceTable from './ResourceTable';
 import { useSelectedResources } from './useSelectedResources';
+import { getAllDepartments, type DepartmentRecord } from '../../app/api/departmentsApi';
+import PageSkeleton from '@/components/ui/PageSkeleton';
 
 const PAGE_SIZE = 8;
 
@@ -19,8 +21,8 @@ function parseFilters(sp: Pick<URLSearchParams, 'get'>): ListParams {
     category: sp.get('category') ?? '',
     department: sp.get('department') ?? '',
     lowStock: sp.get('lowStock') === 'true',
-    page: Math.max(1, Number(sp.get('page')) || 1),
-    pageSize: PAGE_SIZE,
+    page: Math.max(0, Math.floor(Number(sp.get('page')) || 0)),
+    size: PAGE_SIZE,
   };
 }
 
@@ -35,6 +37,8 @@ export default function InventoryView({ expectedRole }: { expectedRole?: Invento
   const [reload, setReload] = useState(0);
   const [notice, setNotice] = useState<{ text: string; id: string } | null>(null);
   const [result, setResult] = useState<Result | null>(null);
+  const [departments, setDepartments] = useState<DepartmentRecord[]>([]);
+  const [departmentError, setDepartmentError] = useState('');
 
   const paramsString = params.toString();
   const filters = parseFilters(params);
@@ -49,7 +53,7 @@ export default function InventoryView({ expectedRole }: { expectedRole?: Invento
   }, [actualRole, expectedRole, router, user]);
 
   useEffect(() => {
-    if (!user) return;
+    if (!user || user.role === 'admin') return;
     let cancelled = false;
     fetchResources(parseFilters(new URLSearchParams(paramsString)), user).then(
       (data) => {
@@ -65,6 +69,17 @@ export default function InventoryView({ expectedRole }: { expectedRole?: Invento
       cancelled = true;
     };
   }, [key, paramsString, user]);
+
+  useEffect(() => {
+    if (!user || user.role === 'admin') return;
+    let cancelled = false;
+    getAllDepartments().then(value => {
+      if (!cancelled) setDepartments(value);
+    }).catch(error => {
+      if (!cancelled) setDepartmentError(error instanceof Error ? error.message : 'Unable to load department options.');
+    });
+    return () => { cancelled = true; };
+  }, [user]);
 
   // The URL is the single source of truth for search, filters and page.
   const update = useCallback(
@@ -82,19 +97,22 @@ export default function InventoryView({ expectedRole }: { expectedRole?: Invento
   );
 
   if (userLoading || !user || (expectedRole && actualRole !== expectedRole)) {
-    return <p className="p-8 text-[#5f6b66]">Loading...</p>;
+    return <PageSkeleton />;
+  }
+  if (user.role === 'admin') {
+    return <main className="mx-auto max-w-3xl p-6"><h1 className="text-2xl font-semibold">Access restricted</h1><p className="mt-2 text-sm">Your role cannot access inventory.</p></main>;
   }
 
-  const rule = PERMISSIONS[inventoryRole(user.role)];
+  const rule = PERMISSIONS[user.role];
   const isTeamLead = inventoryRole(user.role) === 'team_lead';
   const data = result?.data;
   const loading = !result || result.key !== key;
-  const totalPages = data ? Math.max(1, Math.ceil(data.total / data.pageSize)) : 1;
+  const totalPages = data ? Math.max(1, data.totalPages) : 1;
   const hasFilters = filters.q || filters.category || filters.department || filters.lowStock;
 
   const stats: { label: string; value: number | string; tone?: 'warn' }[] = data
     ? [
-      { label: 'Resources', value: data.summary.resources ?? data.total },
+      { label: 'Resources', value: data.summary.resources ?? data.totalElements },
       { label: 'Low in stock', value: data.lowStockCount ?? '—', tone: 'warn' },
       { label: 'Requested', value: data.summary.requested ?? '—' },
       { label: 'Allocated', value: data.summary.allocated ?? '—' },
@@ -193,10 +211,11 @@ export default function InventoryView({ expectedRole }: { expectedRole?: Invento
           </dl>
         )}
 
+        {departmentError && <p role="alert" className="rounded-lg border border-[#9a4a2f] bg-[#f6e3db] px-4 py-3 text-sm text-[#7a3a24]">Could not load department filter options: {departmentError}</p>}
         <div className="mt-5">
           <FilterBar
             filters={filters}
-            facets={data?.facets ?? { categories: [], departments: [] }}
+            departments={departments}
             showDepartment={rule.resourceScope === 'all'}
             onChange={update}
           />
@@ -212,10 +231,10 @@ export default function InventoryView({ expectedRole }: { expectedRole?: Invento
         )}
 
         {loading && !data && !result?.error && (
-          <p className="py-10 text-center text-[#5f6b66]">Loading resources...</p>
+          <PageSkeleton contentOnly />
         )}
 
-        {data && data.items.length === 0 && (
+        {data && data.content.length === 0 && (
           <div className="rounded-xl border border-[#e3e0d8] bg-[#fdfcf8] py-10 text-center text-[#5f6b66]">
             No resources match your filters.{' '}
             {hasFilters && (
@@ -230,10 +249,10 @@ export default function InventoryView({ expectedRole }: { expectedRole?: Invento
           </div>
         )}
 
-        {data && data.items.length > 0 && (
+        {data && data.content.length > 0 && (
           <>
             <ResourceTable
-              items={data.items}
+              items={data.content}
               highlightId={notice?.id}
               dimmed={loading}
               selectedIds={isTeamLead ? new Set(selection.selected.map((resource) => resource.id)) : undefined}
@@ -241,24 +260,24 @@ export default function InventoryView({ expectedRole }: { expectedRole?: Invento
             />
             <div className="mt-3 flex items-center justify-between text-sm text-[#5f6b66]">
               <span>
-                Showing {(data.page - 1) * data.pageSize + 1} to{' '}
-                {(data.page - 1) * data.pageSize + data.items.length} of {data.total} resources
+                Showing {data.page * data.size + 1} to{' '}
+                {data.page * data.size + data.content.length} of {data.totalElements} resources
               </span>
               <span className="flex items-center gap-2">
                 <button
                   type="button"
-                  disabled={data.page <= 1}
-                  onClick={() => update({ page: data.page - 1 > 1 ? String(data.page - 1) : null })}
+                  disabled={data.page <= 0}
+                  onClick={() => update({ page: data.page > 1 ? String(data.page - 1) : null })}
                   className="rounded-lg border border-[#1f3d36] bg-white px-3 py-1.5 text-[#1f3d36] disabled:opacity-40"
                 >
                   Previous
                 </button>
                 <span>
-                  Page {data.page} of {totalPages}
+                  Page {data.page + 1} of {totalPages}
                 </span>
                 <button
                   type="button"
-                  disabled={data.page >= totalPages}
+                  disabled={data.page >= totalPages - 1}
                   onClick={() => update({ page: String(data.page + 1) })}
                   className="rounded-lg border border-[#1f3d36] bg-white px-3 py-1.5 text-[#1f3d36] disabled:opacity-40"
                 >

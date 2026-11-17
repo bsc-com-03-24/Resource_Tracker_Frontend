@@ -1,6 +1,7 @@
 export type TeamRecord = {
   id: number;
   name: string;
+  description: string;
   department: { id: number; name: string } | null;
   manager: { id: number; name: string } | null;
   projects: Array<{ id: number; name: string; code: string | null }>;
@@ -72,6 +73,7 @@ function parseTeam(v: unknown): TeamRecord {
   return {
     id: v.id,
     name: v.name,
+    description: typeof v.description === "string" ? v.description : "",
     department: relation(v.department),
     manager: relation(v.manager),
     projects: Array.isArray(v.projects)
@@ -239,9 +241,11 @@ export async function getTeam(id: number): Promise<TeamRecord> {
 }
 export async function createTeam(input: {
   name: string;
+  description?: string;
   departmentId: number;
   managerId: number;
   projectIds: number[];
+  memberUsernames?: string[];
 }): Promise<TeamRecord> {
   return parseTeam(
     await request("/teams", { method: "POST", body: JSON.stringify(input) }),
@@ -251,10 +255,12 @@ export async function updateTeam(
   id: number,
   input: {
     name?: string | null;
+    description?: string | null;
     departmentId?: number | null;
     managerId?: number | null;
     projectIds?: number[] | null;
-    active?: boolean | null;
+    memberUsernames?: string[] | null;
+    isActive?: boolean | null;
   },
 ): Promise<TeamRecord> {
   return parseTeam(
@@ -266,13 +272,10 @@ export async function updateTeam(
 }
 export async function getTeamMembers(
   id: number,
-  filters: MemberFilters = {},
-): Promise<Paged<TeamMember>> {
-  const query = pageQuery(filters as Record<string, unknown>, {
-    sort: filters.sort ?? "username",
-    direction: filters.direction ?? "asc",
-  });
-  return parsePage(await request(`/teams/${id}/members?${query}`), parseMember);
+): Promise<TeamMember[]> {
+  const value = await request(`/teams/${id}/members`);
+  if (!Array.isArray(value)) throw new Error("The API returned an invalid team member list.");
+  return value.map(parseMember);
 }
 export async function addTeamMembers(
   id: number,
@@ -285,16 +288,16 @@ export async function addTeamMembers(
 }
 export async function removeTeamMember(
   id: number,
-  userId: number,
+  username: string,
 ): Promise<unknown> {
-  return request(`/teams/${id}/members/${userId}`, { method: "DELETE" });
+  return request(`/teams/${id}/members/${encodeURIComponent(username)}`, { method: "DELETE" });
 }
 export async function transferTeamMember(
   id: number,
-  userId: number,
+  username: string,
   toTeamId: number,
 ): Promise<unknown> {
-  return request(`/teams/${id}/members/${userId}`, {
+  return request(`/teams/${id}/members/${encodeURIComponent(username)}`, {
     method: "PUT",
     body: JSON.stringify({ toTeamId }),
   });

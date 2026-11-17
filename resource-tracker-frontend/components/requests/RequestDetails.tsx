@@ -143,11 +143,11 @@ export default function RequestDetails({
         <p className="mt-1 text-sm">{r.description}</p>
       </div>
 
-      <dl className="grid grid-cols-2 gap-3 text-sm">
+      <dl className="grid grid-cols-1 gap-3 text-sm">
         {items.map(([label, value]) => (
-          <div key={label}>
+          <div key={label} className="rounded-lg border border-stone-200 bg-stone-50 px-3 py-2">
             <dt className="text-gray-500">{label}</dt>
-            <dd className={label === "Priority" && r.priority ? "capitalize" : ""}>{value}</dd>
+            <dd className={label === "Priority" && r.priority ? "mt-1 capitalize text-stone-900" : "mt-1 text-stone-900"}>{value}</dd>
           </div>
         ))}
       </dl>

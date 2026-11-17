@@ -1,7 +1,7 @@
 export type TeamRecord = {
-  id: number; name: string; department: { id: number; name: string } | null;
+  id: number; name: string; description: string; department: { id: number; name: string } | null;
   manager: { id: number; name: string } | null;
-  projects: Array<{ id: string; name: string; code: string | null }>;
+  projects: Array<{ id: number; name: string; code: string | null }>;
   active: boolean;
 };
 export type TeamFilters = {
@@ -22,8 +22,8 @@ function relation(v: unknown): { id: number; name: string } | null {
 }
 function parseTeam(v: unknown): TeamRecord {
   if (!isRecord(v) || typeof v.id !== 'number' || typeof v.name !== 'string') throw new Error('The API returned an invalid team record.');
-  return { id: v.id, name: v.name, department: relation(v.department), manager: relation(v.manager),
-    projects: Array.isArray(v.projects) ? v.projects.flatMap((p) => isRecord(p) && (typeof p.id === 'number' || typeof p.id === 'string') && typeof p.name === 'string' ? [{ id: String(p.id), name: p.name, code: typeof p.code === 'string' ? p.code : null }] : []) : [],
+  return { id: v.id, name: v.name, description: typeof v.description === 'string' ? v.description : '', department: relation(v.department), manager: relation(v.manager),
+    projects: Array.isArray(v.projects) ? v.projects.flatMap((p) => isRecord(p) && typeof p.id === 'number' && typeof p.name === 'string' ? [{ id: p.id, name: p.name, code: typeof p.code === 'string' ? p.code : null }] : []) : [],
     active: typeof v.active === 'boolean' ? v.active : v.isActive === true };
 }
 function parseMember(v: unknown): TeamMember {
@@ -59,8 +59,8 @@ function parsePage<T>(v: unknown, parse: (item: unknown) => T): Paged<T> {
   return { content: v.content.map(parse), page: v.page, size: v.size, totalElements: v.totalElements, totalPages: v.totalPages };
 }
 function parseTeamsPage(v: unknown): TeamPage {
-  if (!isRecord(v) || !Array.isArray(v.content) || typeof v.number !== 'number' || typeof v.size !== 'number' || typeof v.totalElements !== 'number' || typeof v.totalPages !== 'number') throw new Error('The API returned an invalid paginated response.');
-  return { content: v.content.map(parseTeam), page: v.number, size: v.size, totalElements: v.totalElements, totalPages: v.totalPages };
+  if (!isRecord(v) || !Array.isArray(v.content) || typeof v.page !== 'number' || typeof v.size !== 'number' || typeof v.totalElements !== 'number' || typeof v.totalPages !== 'number') throw new Error('The API returned an invalid paginated response.');
+  return { content: v.content.map(parseTeam), page: v.page, size: v.size, totalElements: v.totalElements, totalPages: v.totalPages };
 }
 export async function getTeams(filters: TeamFilters = {}): Promise<TeamPage> {
   const query = pageQuery(filters as Record<string, unknown>, { sort: filters.sort ?? 'name', direction: filters.direction ?? 'asc' });
@@ -69,19 +69,20 @@ export async function getTeams(filters: TeamFilters = {}): Promise<TeamPage> {
   catch (error) { if (error instanceof Error && !error.message.startsWith(endpoint)) throw new Error(`${endpoint}: ${error.message}`); throw error; }
 }
 export async function getTeam(id: number): Promise<TeamRecord> { return parseTeam(await request(`/teams/${id}`)); }
-export async function createTeam(input: { name: string; departmentId: number; managerId: number; projectIds: number[] }): Promise<TeamRecord> {
+export async function createTeam(input: { name: string; description?: string; departmentId: number; managerId: number; projectIds?: number[]; memberUsernames?: string[] }): Promise<TeamRecord> {
   return parseTeam(await request('/teams', { method: 'POST', body: JSON.stringify(input) }));
 }
-export async function updateTeam(id: number, input: { name?: string | null; departmentId?: number | null; managerId?: number | null; projectIds?: number[] | null; active?: boolean | null }): Promise<TeamRecord> {
+export async function updateTeam(id: number, input: { name?: string | null; description?: string | null; departmentId?: number | null; managerId?: number | null; projectIds?: number[] | null; memberUsernames?: string[] | null; isActive?: boolean | null }): Promise<TeamRecord> {
   return parseTeam(await request(`/teams/${id}`, { method: 'PUT', body: JSON.stringify(input) }));
 }
-export async function getTeamMembers(id: number, filters: MemberFilters = {}): Promise<Paged<TeamMember>> {
-  const query = pageQuery(filters as Record<string, unknown>, { sort: filters.sort ?? 'username', direction: filters.direction ?? 'asc' });
-  return parsePage(await request(`/teams/${id}/members?${query}`), parseMember);
+export async function getTeamMembers(id: number): Promise<TeamMember[]> {
+  const value = await request(`/teams/${id}/members`);
+  if (!Array.isArray(value)) throw new Error('The API returned an invalid team member list.');
+  return value.map(parseMember);
 }
 export async function addTeamMembers(id: number, usernames: string[]): Promise<unknown> { return request(`/teams/${id}/members`, { method: 'POST', body: JSON.stringify({ usernames }) }); }
-export async function deactivateTeamMember(id: number, username: string): Promise<unknown> { return request(`/teams/${id}/members/${encodeURIComponent(username)}/deactivate`, { method: 'PATCH' }); }
-export async function transferTeamMember(id: number, username: string, toTeamId: number): Promise<unknown> { return request(`/teams/${id}/members/${encodeURIComponent(username)}/transfer`, { method: 'PUT', body: JSON.stringify({ toTeamId }) }); }
+export async function removeTeamMember(id: number, username: string): Promise<unknown> { return request(`/teams/${id}/members/${encodeURIComponent(username)}`, { method: 'DELETE' }); }
+export async function transferTeamMember(id: number, username: string, toTeamId: number): Promise<unknown> { return request(`/teams/${id}/members/${encodeURIComponent(username)}`, { method: 'PUT', body: JSON.stringify({ toTeamId }) }); }
 export async function getTeamMemberHistory(id: number): Promise<unknown> {
   const value = await request(`/teams/${id}/members/history`);
   const forbidden = /password|credential|auth|token|secret|security|account/i;

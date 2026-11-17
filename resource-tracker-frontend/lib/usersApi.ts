@@ -1,4 +1,10 @@
-import type { UsersFilters, UsersPageResponse } from '@/types/users';
+import type {
+  ManagedUser,
+  UsersFilters,
+  UsersPageResponse,
+} from '@/types/users';
+
+export type { ManagedUser } from '@/types/users';
 
 export type ManagedRole =
   | 'TEAM_LEAD'
@@ -14,19 +20,6 @@ const USER_ROLES: readonly UserRole[] = [
   'DEPARTMENT_MANAGER',
   'MANAGING_DIRECTOR',
 ];
-
-export type ManagedUser = {
-  id: number;
-  username: string;
-  fullName: string;
-  email: string;
-  role: UserRole;
-  department: { id: number; name: string } | null;
-  teamIds: number[];
-  teamNames: string[];
-  active: boolean | null;
-  passwordSet: boolean | null;
-};
 
 export type UserDirectoryEntry = {
   id: number;
@@ -93,22 +86,45 @@ function parseUser(value: unknown): ManagedUser {
   if (value.passwordSet !== undefined && value.passwordSet !== null && typeof value.passwordSet !== 'boolean') problems.push('passwordSet');
   if (problems.length) throw new Error(`The API returned an invalid user record (${problems.join(', ')}).`);
 
-  const department = value.department == null
-    ? null
-    : {
-        id: (value.department as { id: number }).id,
-        name: (value.department as { name: string }).name,
-      };
+  const department = isRecord(value.department) &&
+      typeof value.department.id === 'number' &&
+      typeof value.department.name === 'string'
+    ? { id: value.department.id, name: value.department.name }
+    : null;
+  const teams = Array.isArray(value.teams)
+    ? value.teams.filter(
+        (team): team is Record<string, unknown> =>
+          isRecord(team) && typeof team.id === 'number' && typeof team.name === 'string'
+      )
+    : [];
+  const teamIds = Array.isArray(value.teamIds)
+    ? value.teamIds.filter((id): id is number => typeof id === 'number')
+    : teams.map((team) => team.id as number);
+  const teamNames = Array.isArray(value.teamNames)
+    ? value.teamNames.filter((name): name is string => typeof name === 'string')
+    : teams.map((team) => team.name as string);
+  const firstName = typeof value.firstName === 'string' ? value.firstName : '';
+  const lastName = typeof value.lastName === 'string' ? value.lastName : '';
 
   return {
     id: value.id as number,
     username: value.username as string,
-    fullName: typeof value.fullName === 'string' && value.fullName.trim() ? value.fullName : value.username as string,
+    fullName: typeof value.fullName === 'string' && value.fullName.trim()
+      ? value.fullName
+      : [firstName, typeof value.middleName === 'string' ? value.middleName : '', lastName]
+          .filter(Boolean).join(' ') || value.username as string,
+    firstName,
+    middleName: typeof value.middleName === 'string' ? value.middleName : null,
+    lastName,
+    position: typeof value.position === 'string' ? value.position : null,
+    phone: typeof value.phone === 'string' ? value.phone : null,
+    address: typeof value.address === 'string' ? value.address : null,
+    title: typeof value.title === 'string' ? value.title : null,
     email: value.email as string,
     role: normalizedRole as UserRole,
     department,
-    teamIds: Array.isArray(value.teamIds) ? value.teamIds as number[] : [],
-    teamNames: Array.isArray(value.teamNames) ? value.teamNames as string[] : [],
+    teamIds,
+    teamNames,
     active: typeof value.active === 'boolean' ? value.active : null,
     passwordSet: typeof value.passwordSet === 'boolean' ? value.passwordSet : null,
   };
@@ -242,11 +258,7 @@ export async function getUsers(
   if (filters.search?.trim()) query.set('search', filters.search.trim());
 
   const result = await apiRequest(`/users?${query}`);
-  const page = isRecord(result)
-    ? typeof result.page === 'number'
-      ? result.page
-      : result.number
-    : undefined;
+  const page = isRecord(result) ? result.page : undefined;
   if (
     !isRecord(result) ||
     !Array.isArray(result.content) ||
@@ -315,6 +327,13 @@ export async function getUserDirectory(): Promise<UserDirectoryEntry[]> {
 export type CreateUserInput = {
   username: string;
   email: string;
+  firstName: string;
+  middleName?: string;
+  lastName: string;
+  position?: string;
+  phone?: string;
+  address?: string;
+  title?: string;
   role: ManagedRole;
   departmentId?: number;
   teamIds: number[];
@@ -324,18 +343,31 @@ export async function createUser(input: CreateUserInput): Promise<ManagedUser> {
   const body: {
     username: string;
     email: string;
+    firstName: string;
+    middleName?: string;
+    lastName: string;
+    position?: string;
+    phone?: string;
+    address?: string;
+    title?: string;
     role: ManagedRole;
     departmentId?: number;
     teamIds?: number[];
   } = {
     username: input.username.trim(),
     email: input.email.trim(),
+    firstName: input.firstName.trim(),
+    lastName: input.lastName.trim(),
     role: input.role,
   };
-  if (input.role === 'TEAM_LEAD' && input.departmentId !== undefined) {
+  for (const key of ['middleName', 'position', 'phone', 'address', 'title'] as const) {
+    const value = input[key]?.trim();
+    if (value) body[key] = value;
+  }
+  if (input.departmentId !== undefined) {
     body.departmentId = input.departmentId;
   }
-  if (input.role === 'TEAM_LEAD' && input.teamIds.length > 0) {
+  if (input.teamIds.length > 0) {
     body.teamIds = input.teamIds;
   }
 
@@ -346,28 +378,42 @@ export async function createUser(input: CreateUserInput): Promise<ManagedUser> {
   return parseUser(result);
 }
 
-export async function updateUserRole(
+export type UpdateUserInput = {
+  firstName?: string;
+  middleName?: string;
+  lastName?: string;
+  position?: string;
+  phone?: string;
+  address?: string;
+  title?: string;
+  active?: boolean;
+  role?: ManagedRole;
+};
+
+export async function updateUser(
   id: number,
-  role: ManagedRole
+  input: UpdateUserInput
 ): Promise<ManagedUser> {
   return parseUser(
     await apiRequest(`/users/${id}`, {
       method: 'PUT',
-      body: JSON.stringify({ role }),
+      body: JSON.stringify(input),
     })
   );
+}
+
+export async function updateUserRole(
+  id: number,
+  role: ManagedRole
+): Promise<ManagedUser> {
+  return updateUser(id, { role });
 }
 
 export async function setUserActive(
   id: number,
   active: boolean
 ): Promise<ManagedUser> {
-  return parseUser(
-    await apiRequest(`/users/${id}`, {
-      method: 'PUT',
-      body: JSON.stringify({ active }),
-    })
-  );
+  return updateUser(id, { active });
 }
 
 export async function resendUserSetup(id: number): Promise<ManagedUser> {
@@ -383,6 +429,10 @@ export async function requestPasswordCode(email: string): Promise<{ message: str
   });
   if (!isRecord(result) || typeof result.message !== 'string') throw new Error('The API returned an invalid password reset response.');
   return { message: result.message };
+}
+
+export async function resendPasswordCode(email: string): Promise<{ message: string }> {
+  return requestPasswordCode(email);
 }
 
 export async function setPassword(

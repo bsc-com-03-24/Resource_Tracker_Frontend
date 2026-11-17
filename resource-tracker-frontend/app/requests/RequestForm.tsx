@@ -32,7 +32,6 @@ type FormState = {
   projectId: string;
   teamId: string;
   justification: string;
-  fulfilmentPreference: string;
   description: string;
   unitPrice: string;
   category: string;
@@ -40,32 +39,7 @@ type FormState = {
   unitOfMeasure: string;
 };
 
-type RequestResource = {
-  id: string;
-  inventoryResourceId: string | null;
-  name: string;
-  source: ResourceSource;
-  vendorId: string;
-  details: RequestPayload["lineItems"][number];
-};
-
-type RequestDetailsState = {
-  teamId: string;
-  projectId: string;
-  justification: string;
-  fulfilmentPreference: string;
-  description: string;
-  requiredDate: string;
-};
-
-type PersistedRequestDraft = {
-  values: FormState;
-  requestResources: RequestResource[];
-  requestDetails: RequestDetailsState | null;
-  activeQueuedResourceId?: string | null;
-};
-
-type FieldName = keyof FormState | "department";
+type FieldName = keyof FormState;
 type Errors = Partial<Record<FieldName, string>>;
 type AnyChange = ChangeEvent<HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement>;
 type Refs = { resources: Resource[]; projects: ProjectOption[]; allProjects: ProjectOption[]; vendors: VendorOption[]; teams: Array<{ id: number; name: string }> };
@@ -130,7 +104,7 @@ function Field({
   children: ReactNode;
 }) {
   return (
-    <div className={wide ? "sm:col-span-2" : undefined}>
+    <div className={wide ? "sm:col-span-2 lg:col-span-3" : undefined}>
       <label htmlFor={htmlFor} className="mb-1.5 block text-sm font-semibold text-stone-900">
         {label} <span className="text-red-700">*</span>
       </label>
@@ -148,7 +122,6 @@ function Field({
 
 const base =
   "w-full rounded-lg border px-4 py-3 text-base text-stone-900 placeholder:text-stone-400 focus:outline-none focus:ring-2 focus:ring-teal-950";
-const readOnlyClass = `${base} cursor-not-allowed border-stone-300 bg-stone-200 text-stone-600`;
 
 interface Props {
   user: SessionUser;
@@ -192,7 +165,6 @@ export default function RequestForm({
     projectId: initial?.projectId ?? "",
     teamId: initial?.teamId ?? String(user.teamIds?.[0] ?? ""),
     justification: initial?.justification ?? "",
-    fulfilmentPreference: initial?.fulfilmentPreference ?? "",
     description: initial?.description ?? "",
     unitPrice: initial?.unitPrice != null ? String(initial.unitPrice) : "",
     category: initial?.category ?? "",
@@ -260,7 +232,7 @@ export default function RequestForm({
   useEffect(() => {
     let cancelled = false;
     Promise.allSettled([
-      fetchResources({ q: "", category: "", department: "", lowStock: false, page: 1, pageSize: 100 }, user),
+      fetchResources({ q: "", category: "", department: "", lowStock: false, page: 0, size: 100 }, user),
       fetchTeams({ page: 0, size: 100 }),
     ])
       .then(async ([resourcesResult, teamsResult]) => {
@@ -281,10 +253,10 @@ export default function RequestForm({
         const allProjects = projectsForTeams(memberTeams, department || undefined);
         const projects = allProjects.filter(project => teamId === undefined || project.teamId === teamId);
         const vendors = await getVendors();
-        let resources = list.items;
+        let resources = list.content;
         if (initialResourceId) {
           const latest = await fetchResourceRecord(initialResourceId);
-          resources = [...list.items.filter(resource => resource.id !== latest.id), latest];
+          resources = [...list.content.filter(resource => resource.id !== latest.id), latest];
           setValues(current => ({
             ...current,
             resourceName: latest.name,
@@ -355,6 +327,7 @@ export default function RequestForm({
   if (!refs) return <p className="text-sm text-gray-500">Loading form...</p>;
 
   const resources = refs.resources;
+  const vendors = refs.vendors;
   const selected = resources.find((r) => r.id === values.resourceId);
   const displaySource = selected ? sourceFor(selected.type) : values.resourceSource;
   const maxQuantity = selected?.type === "INTERNAL" ? Math.min(selected.available, MAX_QUANTITY_CHOICES) : 0;
@@ -392,8 +365,8 @@ export default function RequestForm({
       requestedDurationDays: "",
     }));
     setErrors((prev) => ({ ...prev, resourceName: undefined, manufacturer: undefined, quantity: undefined, requestedDurationDays: undefined }));
-    if (name.trim()) fetchResources({ q: name.trim(), category: "", department: "", lowStock: false, page: 1, pageSize: 100 }, user)
-      .then(list => setRefs(prev => prev ? { ...prev, resources: Array.from(new Map([...prev.resources, ...list.items].map(r => [r.id, r])).values()) } : prev))
+    if (name.trim()) fetchResources({ q: name.trim(), category: "", department: "", lowStock: false, page: 0, size: 100 }, user)
+      .then(list => setRefs(prev => prev ? { ...prev, resources: Array.from(new Map([...prev.resources, ...list.content].map(r => [r.id, r])).values()) } : prev))
       .catch(() => setLoadError("Could not search the resource catalogue. Please try again."));
   }
 
@@ -501,9 +474,9 @@ export default function RequestForm({
     }
 
     try {
-      const teamId = numericId(values.teamId, "Team ID");
-      const projectId = numericId(values.projectId, "Project ID");
-      const vendorId = values.vendorId.trim() ? numericId(values.vendorId, "Vendor ID") : null;
+      const teamId = numericId(values.teamId, "Team");
+      const projectId = numericId(values.projectId, "Project");
+      const vendorId = values.vendorId.trim() ? numericId(values.vendorId, "Vendor") : null;
 
       payload = {
         teamId, projectId, justification: `${values.justification}: ${values.description.trim()}`, requiredDate: values.requiredDate,
@@ -524,7 +497,7 @@ export default function RequestForm({
         }],
       };
     } catch (error) {
-      setFormError(error instanceof Error ? error.message : "Enter valid numeric IDs.");
+      setFormError(error instanceof Error ? error.message : "Check the selected team, project, and vendor.");
       return;
     }
 
@@ -539,18 +512,16 @@ export default function RequestForm({
       resourceId: res?.id ?? "",
       resourceSource: sourceFor(res.type) as ResourceSource,
       payload,
-      manufacturer: firstResource.details.manufacturer ?? "",
-      vendorId: firstResource.vendorId.trim(),
-      vendor:
-        requestRefs.vendors.find((vendor) => vendor.id === firstResource.vendorId)?.name ??
-        firstResource.vendorId.trim(),
-      projectId: requestInfo.projectId.trim(),
-      project: selectedProject?.name ?? requestInfo.projectId.trim(),
-      teamId: requestInfo.teamId.trim(),
-      team: selectedTeam?.name ?? requestInfo.teamId.trim(),
+      manufacturer: values.manufacturer.trim(),
+      vendorId: values.vendorId.trim(),
+      vendor: vendors.find((vendor) => vendor.id === values.vendorId)?.name ?? "",
+      projectId: values.projectId.trim(),
+      project: values.projectId.trim(),
+      teamId: values.teamId.trim(),
+      team: values.teamId.trim(),
       department,
-      fulfilmentPreference: requestInfo.fulfilmentPreference as FulfilmentPreference,
-      requiredDate: requestInfo.requiredDate,
+      fulfilmentPreference: (res.type === "EXTERNAL" ? "External request" : "Internal request") as FulfilmentPreference,
+      requiredDate: values.requiredDate,
       unitPrice: values.resourceSource === "external" ? Number(values.unitPrice) : undefined,
       category: values.resourceSource === "external" ? values.category.trim().toUpperCase() : undefined,
       batchNumber: values.resourceSource === "external" ? values.batchNumber.trim() || null : undefined,
@@ -570,7 +541,7 @@ export default function RequestForm({
   return (
     <form noValidate onSubmit={handleSubmit}>
       <div className="rounded-2xl border border-white bg-white p-4 shadow-sm sm:p-5">
-        <div className="grid gap-x-10 gap-y-8 sm:grid-cols-2">
+        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
           <Field
             label="Resource"
             htmlFor="resourceName"
@@ -599,7 +570,7 @@ export default function RequestForm({
                         onClick={() => pickResource(resource)}
                         className="flex w-full items-center justify-between px-4 py-2 text-left text-sm hover:bg-teal-50"
                       >
-                        <span>{resource.name} <span className="text-xs text-stone-500">({resource.type} · ID {resource.id})</span></span>
+                        <span>{resource.name} <span className="text-xs text-stone-500">({resource.type})</span></span>
                         <span className="ml-4 text-xs text-stone-500">{resource.type === "INTERNAL" ? `${resource.available} available` : "External catalogue"}</span>
                       </button>
                     </li>
@@ -609,39 +580,17 @@ export default function RequestForm({
             </div>
           </Field>
 
-          <Field label="Resource type" htmlFor="resourceSource" hint="Type is supplied by the backend catalogue.">
-            <input
-              id="resourceSource"
-              type="text"
-              readOnly
-              value={displaySource ? displaySource[0].toUpperCase() + displaySource.slice(1) : ""}
-              placeholder="Enter a resource first"
-              className={readOnlyClass}
-            />
-          </Field>
-
-          <Field label="Resource ID" htmlFor="resourceIdDisplay" hint="Filled from the selected catalogue resource.">
-            <input id="resourceIdDisplay" type="text" readOnly value={values.resourceId} className={readOnlyClass} />
-          </Field>
-
-          <Field label="Manufacturer" htmlFor="manufacturer" error={errors.manufacturer} hint="Filled from the resource.">
-            <select {...fieldProps("manufacturer")} disabled={!selected}>
-              <option value="" disabled hidden>Select a resource first</option>
-              {selected && <option value={selected.manufacturer}>{selected.manufacturer}</option>}
-            </select>
-          </Field>
-
-          <Field label="Vendor ID" htmlFor="vendorId" error={errors.vendorId} hint="Required for external procurement. Use the ID from the vendor catalogue.">
-            <input id="vendorId" name="vendorId" type="number" min="1" readOnly={displaySource !== "external"} value={values.vendorId} onChange={e => change("vendorId", e.target.value)} className={displaySource === "external" ? base : readOnlyClass} />
-          </Field>
-
           {displaySource === "external" && (
             <>
-              <Field label="Manufacturer" htmlFor="manufacturer">
-                <input
-                  {...fieldProps("manufacturer")}
-                  placeholder="Enter manufacturer"
-                />
+              <Field label="Vendor" htmlFor="vendorId" error={errors.vendorId}>
+                <select {...fieldProps("vendorId")}>
+                  <option value="">Select a vendor</option>
+                  {vendors.map((vendor) => (
+                    <option key={vendor.id} value={vendor.id}>
+                      {vendor.name}
+                    </option>
+                  ))}
+                </select>
               </Field>
 
               <Field label="Unit price" htmlFor="unitPrice" error={errors.unitPrice}>
@@ -655,11 +604,14 @@ export default function RequestForm({
               </Field>
 
               <Field label="Category" htmlFor="category" error={errors.category}>
-                <input type="text" placeholder="e.g. OTHER" {...fieldProps("category")} />
-              </Field>
-
-              <Field label="Batch number" htmlFor="batchNumber" hint="Optional.">
-                <input type="text" placeholder="Optional batch number" {...fieldProps("batchNumber")} />
+                <select {...fieldProps("category")}>
+                  <option value="">Select a category</option>
+                  {["CONSUMABLE", "EQUIPMENT", "SOFTWARE", "OTHER"].map((category) => (
+                    <option key={category} value={category}>
+                      {category.charAt(0) + category.slice(1).toLowerCase()}
+                    </option>
+                  ))}
+                </select>
               </Field>
 
               <Field label="Unit of measure" htmlFor="unitOfMeasure" error={errors.unitOfMeasure}>
@@ -698,11 +650,11 @@ export default function RequestForm({
             <input type="date" min={today()} {...fieldProps("requiredDate")} />
           </Field>
 
-          <Field label="Project ID" htmlFor="projectId" error={errors.projectId}>
+          <Field label="Project" htmlFor="projectId" error={errors.projectId}>
             <select {...fieldProps("projectId")}><option value="">{refs.projects.length ? "Select a project" : "No projects available for your team"}</option>{refs.projects.map(p => <option key={p.id} value={p.id}>{p.name}</option>)}</select>
           </Field>
 
-          <Field label="Team ID" htmlFor="teamId" error={errors.teamId}>
+          <Field label="Team" htmlFor="teamId" error={errors.teamId}>
             <select {...fieldProps("teamId")} disabled={refs.teams.length <= 1}><option value="">{refs.teams.length ? "Select a team" : "No team membership found"}</option>{refs.teams.map(t => <option key={t.id} value={t.id}>{t.name}</option>)}</select>
           </Field>
 
@@ -715,23 +667,6 @@ export default function RequestForm({
                 </option>
               ))}
             </select>
-          </Field>
-
-          {displaySource !== "external" && (
-            <Field label="Fulfilment Preference" htmlFor="fulfilmentPreference" error={errors.fulfilmentPreference}>
-              <select {...fieldProps("fulfilmentPreference")}>
-                <option value="">Select a preference</option>
-                {FULFILMENT_PREFERENCES.map((f) => (
-                  <option key={f} value={f}>
-                    {f}
-                  </option>
-                ))}
-              </select>
-            </Field>
-          )}
-
-          <Field label="Department" htmlFor="departmentDisplay" error={errors.department} hint="Filled from your profile.">
-            <input id="departmentDisplay" type="text" readOnly value={department} className={readOnlyClass} />
           </Field>
 
           <Field label="Description" htmlFor="description" error={errors.description} wide>

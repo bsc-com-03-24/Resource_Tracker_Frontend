@@ -1,13 +1,13 @@
 'use client';
 
 import { useEffect, useState } from 'react';
-import type { ListParams } from '../../lib/inventory/types';
+import { RESOURCE_CATEGORIES, type ListParams } from '../../lib/inventory/types';
 
 export type Change = Record<string, string | null>;
 
 type Props = {
     filters: ListParams;
-    facets: { categories: string[]; departments: string[] };
+    departments: Array<{ id: number; name: string }>;
     showDepartment: boolean;
     onChange: (changes: Change, mode?: 'push' | 'replace') => void;
 };
@@ -16,7 +16,7 @@ const field =
     'mt-1 block rounded-lg border border-[#b9b5aa] bg-white px-3 py-2 text-sm text-[#1f3d36] focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-[#1f3d36]';
 const label = 'text-sm text-[#5f6b66]';
 
-export default function FilterBar({ filters, facets, showDepartment, onChange }: Props) {
+export default function FilterBar({ filters, departments, showDepartment, onChange }: Props) {
     const [text, setText] = useState(filters.q);
 
     // Wait for the user to stop typing, then write the search into the URL.
@@ -61,7 +61,7 @@ export default function FilterBar({ filters, facets, showDepartment, onChange }:
                     className={field}
                 >
                     <option value="">All categories</option>
-                    {facets.categories.map((c) => (
+                    {RESOURCE_CATEGORIES.map((c) => (
                         <option key={c} value={c}>
                             {c}
                         </option>
@@ -81,9 +81,9 @@ export default function FilterBar({ filters, facets, showDepartment, onChange }:
                         className={field}
                     >
                         <option value="">All departments</option>
-                        {facets.departments.map((d) => (
-                            <option key={d} value={d}>
-                                {d}
+                        {departments.map((department) => (
+                            <option key={department.id} value={department.id}>
+                                {department.name}
                             </option>
                         ))}
                     </select>

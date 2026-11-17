@@ -116,7 +116,8 @@ export async function POST(request: NextRequest) {
       );
     }
 
-    // Step 3: Create the frontend session.
+    // Keep the proxy session authenticated and retain the token response for
+    // clients that send an explicit bearer token.
     const response = NextResponse.json({
       user: {
         id: profile.id,
@@ -124,10 +125,10 @@ export async function POST(request: NextRequest) {
         role,
         department: profile.department ?? undefined,
       },
+      tokens,
     });
 
     applyAuthCookies(response, tokens);
-
     return response;
   } catch {
     return NextResponse.json(

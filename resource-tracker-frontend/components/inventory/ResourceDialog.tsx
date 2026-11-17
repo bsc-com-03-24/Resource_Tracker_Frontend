@@ -1,72 +1,42 @@
 'use client';
 
 import { FormEvent, useEffect, useRef, useState } from 'react';
-import type { Resource } from '../../lib/inventory/types';
+import { getAllDepartments, type DepartmentRecord } from '../../app/api/departmentsApi';
+import { getVendors, type VendorOption } from '../../lib/requestReference';
+import {
+  RESOURCE_CATEGORIES,
+  RESOURCE_CATEGORY_UNITS,
+  RESOURCE_TYPES,
+  type Resource,
+} from '../../lib/inventory/types';
 
-export type DialogMode = 'edit' | 'return';
+export type DialogMode = 'edit' | 'correction';
 export type DialogValues = Record<string, string>;
 
-type Field = {
-  name: string;
-  label: string;
-  type: 'text' | 'number';
-  min?: number;
-  hint?: string;
-  error?: string;
-  required?: boolean;
-};
-
-const RESOURCE_FIELDS: Field[] = [
-  { name: 'name', label: 'Resource name', type: 'text' },
-  { name: 'category', label: 'Category', type: 'text' },
-  { name: 'manufacturer', label: 'Manufacturer', type: 'text' },
-  { name: 'batchNumber', label: 'Batch number', type: 'text' },
-  { name: 'department', label: 'Department', type: 'text' },
-  {
-    name: 'total',
-    label: 'Total quantity',
-    type: 'number',
-    min: 0,
-    hint: 'How many units the organization owns in total, including ones given to teams.',
-    error: 'Enter the total quantity as a whole number, 0 or more.',
-  },
-  {
-    name: 'reorderLevel',
-    label: 'Low stock alert at',
-    type: 'number',
-    min: 0,
-    hint: 'Shows a "Low stock" label when the available quantity reaches this number or fewer.',
-    error: 'Enter a whole number for the low stock alert, 0 or more.',
-  },
-];
-
-const FIELDS: Record<DialogMode, Field[]> = {
-  edit: [...RESOURCE_FIELDS, { name: 'correctionReason', label: 'Reason for stock correction', type: 'text', error: 'Enter a reason for changing the stock quantity.' }],
-  return: [
-    { name: 'quantity', label: 'Quantity returned', type: 'number', min: 1 },
-    { name: 'party', label: 'Returned by (team)', type: 'text', error: 'Enter the team that returned the resources.' },
-  ],
-};
-
+const fieldClass = 'mt-1 block w-full rounded-lg border border-[#b9b5aa] bg-white px-3 py-2 text-sm';
 const TITLES: Record<DialogMode, string> = {
-  edit: 'Edit resource details',
-  return: 'Record returned resources',
+  edit: 'Edit resource',
+  correction: 'Correct stock quantity',
 };
 
 function initialValues(mode: DialogMode, resource?: Resource): DialogValues {
-  if (mode === 'edit' && resource) {
-    return {
-      name: resource.name,
-      category: resource.category,
-      manufacturer: resource.manufacturer,
-      batchNumber: resource.batchNumber,
-      correctionReason: '',
-      department: resource.department,
-      total: String(resource.total),
-      reorderLevel: String(resource.reorderLevel),
-    };
+  if (!resource) return {};
+  if (mode === 'correction') {
+    return { newQuantity: String(resource.total), reason: '' };
   }
-  return {};
+  return {
+    name: resource.name,
+    type: resource.type,
+    category: resource.category,
+    unitOfMeasure: resource.unitOfMeasure,
+    description: resource.description,
+    quantity: String(resource.total),
+    location: resource.location,
+    reorderLevel: String(resource.reorderLevel),
+    departmentId: resource.departmentId == null ? '' : String(resource.departmentId),
+    preferredVendorId: resource.preferredVendorId == null ? '' : String(resource.preferredVendorId),
+    active: String(resource.active),
+  };
 }
 
 type Props = {
@@ -79,122 +49,103 @@ type Props = {
 export default function ResourceDialog({ mode, resource, onClose, onSubmit }: Props) {
   const ref = useRef<HTMLDialogElement>(null);
   const [values, setValues] = useState<DialogValues>(() => initialValues(mode, resource));
-  const [errors, setErrors] = useState<Record<string, string>>({});
+  const [departments, setDepartments] = useState<DepartmentRecord[]>([]);
+  const [vendors, setVendors] = useState<VendorOption[]>([]);
+  const [optionsError, setOptionsError] = useState('');
+  const [optionsLoading, setOptionsLoading] = useState(mode === 'edit');
   const [formError, setFormError] = useState('');
   const [submitting, setSubmitting] = useState(false);
+  const unitOptions = RESOURCE_CATEGORIES.includes(values.category as typeof RESOURCE_CATEGORIES[number])
+    ? RESOURCE_CATEGORY_UNITS[values.category as keyof typeof RESOURCE_CATEGORY_UNITS]
+    : [];
 
   useEffect(() => {
-    const d = ref.current;
-    if (d && !d.open) d.showModal();
+    const dialog = ref.current;
+    if (dialog && !dialog.open) dialog.showModal();
   }, []);
 
-  async function handleSubmit(e: FormEvent<HTMLFormElement>) {
-    e.preventDefault();
-    setFormError('');
+  useEffect(() => {
+    if (mode !== 'edit') return;
+    let active = true;
+    Promise.all([
+      getAllDepartments(),
+      getVendors(),
+    ]).then(([departmentPage, vendorOptions]) => {
+      if (active) {
+        setDepartments(departmentPage);
+        setVendors(vendorOptions);
+      }
+    }).catch(error => {
+      if (active) setOptionsError(error instanceof Error ? error.message : 'Unable to load resource options.');
+    }).finally(() => {
+      if (active) setOptionsLoading(false);
+    });
+    return () => { active = false; };
+  }, [mode]);
 
-    const found: Record<string, string> = {};
-    for (const f of FIELDS[mode]) {
-      if (f.name === 'correctionReason' && Number(values.total) === resource?.total) continue;
-      const v = (values[f.name] ?? '').trim();
-      if (!v) {
-        if (f.required !== false) {
-          found[f.name] = f.error ?? `Enter ${f.label.toLowerCase()}`;
-        }
-      } else if (f.type === 'number') {
-        const n = Number(v);
-        if (!Number.isInteger(n) || n < (f.min ?? 0)) {
-          found[f.name] = f.error ?? `Enter a whole number of ${f.min ?? 0} or more`;
-        }
+  async function handleSubmit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    setFormError('');
+    if (mode === 'correction' && !values.reason.trim()) {
+      setFormError('Enter a reason for correcting stock.');
+      return;
+    }
+    for (const key of mode === 'edit' ? ['name', 'type', 'category', 'unitOfMeasure', 'quantity', 'reorderLevel'] : ['newQuantity']) {
+      const value = values[key]?.trim();
+      if (!value) {
+        setFormError(`Enter ${key === 'newQuantity' ? 'a new quantity' : key}.`);
+        return;
+      }
+      if (['quantity', 'reorderLevel', 'newQuantity'].includes(key) && (!Number.isInteger(Number(value)) || Number(value) < 0)) {
+        setFormError(`${key === 'newQuantity' ? 'New quantity' : key} must be a whole number of 0 or more.`);
+        return;
       }
     }
-    setErrors(found);
-    if (Object.keys(found).length > 0) return;
-
+    if (mode === 'edit' && (!RESOURCE_TYPES.includes(values.type as typeof RESOURCE_TYPES[number]) || !RESOURCE_CATEGORIES.includes(values.category as typeof RESOURCE_CATEGORIES[number]) || !unitOptions.some(unit => unit === values.unitOfMeasure))) {
+      setFormError('Choose a valid resource type, category, and unit of measure.');
+      return;
+    }
     setSubmitting(true);
     try {
       await onSubmit(values);
-    } catch (err) {
-      setFormError(err instanceof Error ? err.message : 'Something went wrong. Try again.');
+    } catch (error) {
+      setFormError(error instanceof Error ? error.message : 'Unable to save the resource.');
       setSubmitting(false);
     }
   }
 
-  const hint =
-    resource && mode === 'return'
-      ? `${resource.available} of ${resource.total} currently available`
-      : '';
+  function field(name: string, label: string, value: string, update: (value: string) => void, type = 'text') {
+    return <label key={name} className="block text-sm font-medium">{label}<input type={type} min={type === 'number' ? 0 : undefined} step={type === 'number' ? 1 : undefined} required={['name', 'quantity', 'reorderLevel', 'newQuantity'].includes(name)} value={value} onChange={event => update(event.target.value)} className={fieldClass} /></label>;
+  }
 
   return (
-    <dialog
-      ref={ref}
-      onClose={onClose}
-      aria-labelledby="dialog-title"
-      className="m-auto w-full max-w-md rounded-xl border border-[#e3e0d8] bg-[#fdfcf8] p-6 text-[#1f3d36] backdrop:bg-black/40"
-    >
-      <form onSubmit={handleSubmit} noValidate>
-        <h2 id="dialog-title" className="text-lg font-semibold">
-          {TITLES[mode]}
-        </h2>
-        {resource && mode !== 'edit' && (
-          <p className="mt-1 text-sm text-[#5f6b66]">
-            {resource.name}
-            {hint && `. ${hint}.`}
-          </p>
-        )}
-
-        {formError && (
-          <p role="alert" className="mt-4 rounded-lg border border-[#9a4a2f] bg-[#f6e3db] px-3 py-2 text-sm text-[#7a3a24]">
-            {formError}
-          </p>
-        )}
-
-        <div className="mt-4 space-y-3">
-          {FIELDS[mode].map((f) => (
-            <div key={f.name}>
-              <label htmlFor={`f-${f.name}`} className="text-sm font-medium">
-                {f.label}
-              </label>
-              <input
-                id={`f-${f.name}`}
-                type={f.type}
-                min={f.min}
-                value={values[f.name] ?? ''}
-                onChange={(e) => setValues((v) => ({ ...v, [f.name]: e.target.value }))}
-                aria-invalid={!!errors[f.name]}
-                aria-describedby={
-                  [f.hint ? `h-${f.name}` : '', errors[f.name] ? `e-${f.name}` : ''].filter(Boolean).join(' ') || undefined
-                }
-                className={`mt-1 block w-full rounded-lg border bg-white px-3 py-2 text-sm focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-[#1f3d36] ${errors[f.name] ? 'border-[#9a4a2f]' : 'border-[#b9b5aa]'}`}
-              />
-              {f.hint && (
-                <p id={`h-${f.name}`} className="mt-1 text-xs text-[#5f6b66]">
-                  {f.hint}
-                </p>
-              )}
-              {errors[f.name] && (
-                <p id={`e-${f.name}`} className="mt-1 text-sm text-[#9a4a2f]">
-                  {errors[f.name]}
-                </p>
-              )}
-            </div>
-          ))}
+    <dialog ref={ref} onClose={onClose} aria-labelledby="dialog-title" className="m-auto w-full max-w-xl rounded-xl border border-[#e3e0d8] bg-[#fdfcf8] p-6 text-[#1f3d36] backdrop:bg-black/40">
+      <form onSubmit={handleSubmit}>
+        <h2 id="dialog-title" className="text-lg font-semibold">{TITLES[mode]}</h2>
+        {resource && <p className="mt-1 text-sm text-[#5f6b66]">{resource.name}</p>}
+        {formError && <p role="alert" className="mt-4 rounded-lg border border-[#9a4a2f] bg-[#f6e3db] px-3 py-2 text-sm text-[#7a3a24]">{formError}</p>}
+        {optionsError && <p role="alert" className="mt-4 rounded-lg border border-[#9a4a2f] bg-[#f6e3db] px-3 py-2 text-sm text-[#7a3a24]">Could not load departments and vendors: {optionsError}</p>}
+        <div className="mt-4 grid gap-3 sm:grid-cols-2">
+          {mode === 'edit' ? <>
+            {field('name', 'Resource name', values.name ?? '', value => setValues(current => ({ ...current, name: value })))}
+            <label className="block text-sm font-medium">Type<select value={values.type} onChange={event => setValues(current => ({ ...current, type: event.target.value }))} className={fieldClass}>{RESOURCE_TYPES.map(option => <option key={option} value={option}>{option}</option>)}</select></label>
+            <label className="block text-sm font-medium">Category<select value={values.category} onChange={event => setValues(current => ({ ...current, category: event.target.value, unitOfMeasure: '' }))} className={fieldClass}>{RESOURCE_CATEGORIES.map(option => <option key={option} value={option}>{option}</option>)}</select></label>
+            <label className="block text-sm font-medium">Unit of measure<select value={values.unitOfMeasure} onChange={event => setValues(current => ({ ...current, unitOfMeasure: event.target.value }))} className={fieldClass}>{unitOptions.map(option => <option key={option} value={option}>{option}</option>)}</select></label>
+            {field('quantity', 'Quantity', values.quantity ?? '', value => setValues(current => ({ ...current, quantity: value })), 'number')}
+            {field('reorderLevel', 'Reorder level', values.reorderLevel ?? '', value => setValues(current => ({ ...current, reorderLevel: value })), 'number')}
+            {field('location', 'Location', values.location ?? '', value => setValues(current => ({ ...current, location: value })))}
+            <label className="block text-sm font-medium">Department<select value={values.departmentId ?? ''} onChange={event => setValues(current => ({ ...current, departmentId: event.target.value }))} className={fieldClass}><option value="">No department</option>{departments.map(department => <option key={department.id} value={department.id}>{department.name}</option>)}</select></label>
+            <label className="block text-sm font-medium">Preferred vendor<select value={values.preferredVendorId ?? ''} onChange={event => setValues(current => ({ ...current, preferredVendorId: event.target.value }))} className={fieldClass}><option value="">No preferred vendor</option>{vendors.map(vendor => <option key={vendor.id} value={vendor.id}>{vendor.name}</option>)}</select></label>
+            <label className="block text-sm font-medium sm:col-span-2">Description<textarea rows={3} value={values.description ?? ''} onChange={event => setValues(current => ({ ...current, description: event.target.value }))} className={fieldClass} /></label>
+            <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={values.active === 'true'} onChange={event => setValues(current => ({ ...current, active: String(event.target.checked) }))} />Active</label>
+          </> : <>
+            {field('newQuantity', 'New quantity', values.newQuantity ?? '', value => setValues(current => ({ ...current, newQuantity: value })), 'number')}
+            {field('reason', 'Reason', values.reason ?? '', value => setValues(current => ({ ...current, reason: value })))}
+          </>}
         </div>
-
         <div className="mt-6 flex justify-end gap-2">
-          <button
-            type="button"
-            onClick={onClose}
-            className="rounded-lg border border-[#1f3d36] bg-white px-4 py-2 text-sm text-[#1f3d36]"
-          >
-            Cancel
-          </button>
-          <button
-            type="submit"
-            disabled={submitting}
-            className="rounded-lg bg-[#1f3d36] px-4 py-2 text-sm font-medium text-white disabled:opacity-60"
-          >
-            {submitting ? 'Saving...' : 'Save'}
-          </button>
+          <button type="button" onClick={onClose} className="rounded-lg border border-[#1f3d36] bg-white px-4 py-2 text-sm text-[#1f3d36]">Cancel</button>
+          <button type="submit" disabled={submitting || optionsLoading || Boolean(optionsError)} className="rounded-lg bg-[#1f3d36] px-4 py-2 text-sm font-medium text-white disabled:opacity-60">{submitting ? 'Saving…' : optionsLoading ? 'Loading options…' : 'Save'}</button>
         </div>
       </form>
     </dialog>

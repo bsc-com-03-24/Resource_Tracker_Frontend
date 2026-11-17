@@ -14,6 +14,7 @@ export default function ManagingDirectorRequestsPage() {
           basePath="/requests"
           showPriority
           showSummary={false}
+          filterLayout="row"
         />
       )}
     </RoleGate>

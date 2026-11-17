@@ -8,6 +8,7 @@ import StatsCards from "./StatsCards";
 import RequestFilters from "./RequestFilters";
 import OverviewFilters, { OverviewFilterState, defaultOverviewFilters } from "./OverviewFilters";
 import RequestList from "./RequestList";
+import PageSkeleton from "@/components/ui/PageSkeleton";
 
 const REQUESTS_PER_PAGE = 20;
 
@@ -25,6 +26,7 @@ interface Props {
   compact?: boolean;
   showPriority?: boolean;
   showSummary?: boolean;
+  filterLayout?: "grid" | "row";
   action?: ReactNode;
 }
 
@@ -38,6 +40,7 @@ export default function RequestHistory({
   compact = false,
   showPriority = false,
   showSummary = true,
+  filterLayout = "grid",
   action,
 }: Props) {
   const [requests, setRequests] = useState<ResourceRequest[]>([]);
@@ -145,7 +148,7 @@ export default function RequestHistory({
         {action}
       </header>
 
-      {loading && <p className="text-sm text-gray-500">Loading requests...</p>}
+      {loading && <PageSkeleton contentOnly />}
 
       {loadError && (
         <div className="flex items-center justify-between rounded-md bg-red-50 p-4 text-sm text-red-700">
@@ -199,6 +202,7 @@ export default function RequestHistory({
                     }}
                     teams={teams}
                     showDepartment={!department}
+                    layout={filterLayout}
                   />
                 )}
               </div>

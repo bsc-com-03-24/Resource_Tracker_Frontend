@@ -23,9 +23,7 @@ import { getUsers, type ManagedUser } from "@/lib/usersApi";
 
 type Option = { id: number; name: string };
 type ProjectOption = Option & { departmentId?: number };
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === "object" && value !== null;
-}
+function isRecord(value: unknown): value is Record<string, unknown> { return typeof value === 'object' && value !== null; }
 
 export default function TeamsPage() {
   const { user, loading: authLoading } = useCurrentUser();
@@ -48,6 +46,7 @@ export default function TeamsPage() {
   const [members, setMembers] = useState<TeamMember[]>([]);
   const [memberPages, setMemberPages] = useState(0);
   const [memberPage, setMemberPage] = useState(0);
+  const [memberSearch, setMemberSearch] = useState("");
   const [memberActive, setMemberActive] = useState("");
   const [departments, setDepartments] = useState<DepartmentRecord[]>([]);
   const [managers, setManagers] = useState<ManagedUser[]>([]);
@@ -135,90 +134,36 @@ export default function TeamsPage() {
     let cancelled = false;
     (async () => {
       try {
-        const tasks: Promise<unknown>[] = [
-          getDepartments({ page: 0, size: 100 }),
-          getUsers({ page: 0, size: 100 }),
-        ];
-        const [departmentPage, userPage, projectResult] = await Promise.all([
-          ...tasks,
-          fetch("/api/v1/projects?page=0&size=100&sort=name&direction=asc", {
-            credentials: "same-origin",
-            cache: "no-store",
-          }).then(async (r) => {
-            if (!r.ok)
-              throw new Error(`Unable to load projects (${r.status}).`);
-            return r.json();
-          }),
-        ]);
-        const dept = departmentPage as { content: DepartmentRecord[] };
-        const userData = userPage as { content: ManagedUser[] };
-        const projectData =
-          isRecord(projectResult) && Array.isArray(projectResult.content)
-            ? projectResult.content
-            : [];
-        const projectOptions = projectData.flatMap((v): ProjectOption[] =>
-          isRecord(v) && typeof v.id === "number" && typeof v.name === "string"
-            ? [
-                {
-                  id: v.id,
-                  name: v.name,
-                  departmentId:
-                    isRecord(v.department) &&
-                    typeof v.department.id === "number"
-                      ? v.department.id
-                      : undefined,
-                },
-              ]
-            : [],
-        );
-        if (!cancelled) {
-          setDepartments(dept.content);
-          setUsers(userData.content.filter((u) => u.active !== false));
-          setManagers(
-            userData.content.filter(
-              (u) => u.active !== false && u.role === "DEPARTMENT_MANAGER",
-            ),
-          );
-          setProjects(projectOptions);
-        }
-      } catch (e) {
-        if (!cancelled)
-          setError(
-            e instanceof Error ? e.message : "Unable to load team options.",
-          );
-      }
+        const tasks: Promise<unknown>[] = [getDepartments({ page: 0, size: 100 }), getUsers({ page: 0, size: 100 })];
+        const [departmentPage, userPage, projectResult] = await Promise.all([...tasks, fetch('/api/v1/projects?page=0&size=100&sort=name&direction=asc', { credentials: 'same-origin', cache: 'no-store' }).then(async r => { if (!r.ok) throw new Error(`Unable to load projects (${r.status}).`); return r.json(); })]);
+        const dept = departmentPage as { content: DepartmentRecord[] }; const userData = userPage as { content: ManagedUser[] };
+        const projectData = isRecord(projectResult) && Array.isArray(projectResult.content) ? projectResult.content : [];
+        const projectOptions = projectData.flatMap((v): ProjectOption[] => isRecord(v) && typeof v.id === 'number' && typeof v.name === 'string' ? [{ id: v.id, name: v.name, departmentId: isRecord(v.department) && typeof v.department.id === 'number' ? v.department.id : undefined }] : []);
+        if (!cancelled) { setDepartments(dept.content); setUsers(userData.content.filter(u => u.active !== false)); setManagers(userData.content.filter(u => u.active !== false && u.role === 'DEPARTMENT_MANAGER')); setProjects(projectOptions); }
+      } catch (e) { if (!cancelled) setError(e instanceof Error ? e.message : 'Unable to load team options.'); }
     })();
     return () => {
       cancelled = true;
     };
   }, [user]);
   async function loadMembers(id: number, p = 0) {
-    const result = await getTeamMembers(id, {
-      page: p,
-      size: 20,
-      active: memberActive === "" ? undefined : memberActive === "true",
-      sort: "username",
-      direction: "asc",
+    const result = await getTeamMembers(id);
+    const normalized = result.filter((member) => {
+      const haystack = `${member.fullName} ${member.username} ${member.email}`.toLowerCase();
+      const matchesSearch = !memberSearch || haystack.includes(memberSearch.trim().toLowerCase());
+      const matchesStatus = memberActive === '' || String(member.active) === memberActive;
+      return matchesSearch && matchesStatus;
     });
-    setMembers(result.content);
-    setMemberPages(result.totalPages);
-    setMemberPage(result.page);
+    setMembers(normalized.slice(p * 20, p * 20 + 20));
+    setMemberPages(Math.max(1, Math.ceil(normalized.length / 20)));
+    setMemberPage(p);
   }
   async function openTeam(id: number) {
     setError("");
     try {
-      const team = await getTeam(id);
-      setSelected(team);
-      setEditName(team.name);
-      setEditDepartment(String(team.department?.id ?? ""));
-      setEditManager(String(team.manager?.id ?? ""));
-      setEditProjects(team.projects.map((p) => p.id));
-      setEditActive(team.active);
-      if (canSeeMembers) await loadMembers(id, 0);
-      else setMembers([]);
-    } catch (e) {
-      setError(e instanceof Error ? e.message : "Unable to load team.");
-    }
+      const team = await getTeam(id); setSelected(team); setEditName(team.name); setEditDepartment(String(team.department?.id ?? '')); setEditManager(String(team.manager?.id ?? '')); setEditProjects(team.projects.map(p => p.id)); setEditActive(team.active);
+      if (canSeeMembers) await loadMembers(id, 0); else setMembers([]);
+    } catch (e) { setError(e instanceof Error ? e.message : 'Unable to load team.'); }
   }
   async function create(e: FormEvent) {
     e.preventDefault();
@@ -254,38 +199,14 @@ export default function TeamsPage() {
     }
   }
   async function saveTeam(e: FormEvent) {
-    e.preventDefault();
-    if (!selected || savingTeam) return;
-    setError("");
-    setNotice("");
-    setSavingTeam(true);
-    try {
-      await updateTeam(selected.id, {
-        name: editName.trim(),
-        departmentId: Number(editDepartment),
-        managerId: Number(editManager),
-        projectIds: editProjects,
-        active: editActive,
-      });
-      await openTeam(selected.id);
-      await load();
-      setNotice("Team updated.");
-    } catch (e) {
-      setError(e instanceof Error ? e.message : "Unable to update team.");
-    } finally {
-      setSavingTeam(false);
-    }
+    e.preventDefault(); if (!selected || savingTeam) return; setError(''); setNotice(''); setSavingTeam(true);
+    try { await updateTeam(selected.id, { name: editName.trim(), departmentId: Number(editDepartment), managerId: Number(editManager), projectIds: editProjects, isActive: editActive }); await openTeam(selected.id); await load(); setNotice('Team updated.'); }
+    catch (e) { setError(e instanceof Error ? e.message : 'Unable to update team.'); }
+    finally { setSavingTeam(false); }
   }
   async function perform(action: () => Promise<unknown>, success: string) {
-    setError("");
-    setNotice("");
-    try {
-      await action();
-      setNotice(success);
-      if (selected) await loadMembers(selected.id, memberPage);
-    } catch (e) {
-      setError(e instanceof Error ? e.message : "Team action failed.");
-    }
+    setError(''); setNotice(''); try { await action(); setNotice(success); if (selected) await loadMembers(selected.id, memberPage); }
+    catch (e) { setError(e instanceof Error ? e.message : 'Team action failed.'); }
   }
   if (authLoading) return <main className="p-6">Checking access…</main>;
   return (
@@ -760,6 +681,16 @@ export default function TeamsPage() {
                 }}
                 className="flex flex-wrap gap-2"
               >
+                <label className="grid gap-1 text-xs">
+                  Search members
+                  <input
+                    aria-label="Search team members"
+                    value={memberSearch}
+                    onChange={(e) => setMemberSearch(e.target.value)}
+                    placeholder="Name or username"
+                    className="rounded border p-2 text-sm"
+                  />
+                </label>
                 <select
                   aria-label="Member status"
                   value={memberActive}
@@ -806,7 +737,7 @@ export default function TeamsPage() {
                                   )
                                 )
                                   void perform(
-                                    () => removeTeamMember(selected.id, m.id),
+                                    () => removeTeamMember(selected.id, m.username),
                                     "Member removed from team.",
                                   );
                               }}
@@ -821,7 +752,7 @@ export default function TeamsPage() {
                                     () =>
                                       transferTeamMember(
                                         selected.id,
-                                        m.id,
+                                        m.username,
                                         Number(toTeamId),
                                       ),
                                     "Member transferred.",

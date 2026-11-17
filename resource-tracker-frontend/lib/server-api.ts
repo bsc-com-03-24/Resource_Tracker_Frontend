@@ -96,7 +96,8 @@ export async function proxyApiRequest(
   pathSegments: string[]
 ): Promise<NextResponse> {
   const cookieStore = await cookies();
-  const accessToken = cookieStore.get(ACCESS_TOKEN_COOKIE)?.value;
+  const authHeader = request.headers.get('authorization');
+  const accessToken = authHeader?.replace(/^Bearer\s+/i, '') ?? cookieStore.get(ACCESS_TOKEN_COOKIE)?.value;
   const refreshToken = cookieStore.get(REFRESH_TOKEN_COOKIE)?.value;
   const url = new URL(request.url);
   const path = pathSegments.map(encodeURIComponent).join('/');

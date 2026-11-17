@@ -65,10 +65,36 @@ export async function getDepartments(filters: DepartmentFilters = {}): Promise<D
   return { content: result.content.map(parseDepartment), page: result.page, size: result.size, totalElements: result.totalElements, totalPages: result.totalPages };
 }
 
+export async function getAllDepartments(): Promise<DepartmentRecord[]> {
+  const first = await getDepartments({ page: 0, size: 100, sort: 'name', direction: 'asc' });
+  if (first.totalPages <= 1) return first.content;
+  const remaining = await Promise.all(
+    Array.from({ length: first.totalPages - 1 }, (_, index) =>
+      getDepartments({ page: index + 1, size: 100, sort: 'name', direction: 'asc' })
+    )
+  );
+  return [...first.content, ...remaining.flatMap(page => page.content)];
+}
+
 export async function getDepartment(id: number): Promise<DepartmentRecord> {
   return parseDepartment(await request(`/departments/${id}`));
 }
 
 export async function createDepartment(input: { name: string; description: string }): Promise<DepartmentRecord> {
   return parseDepartment(await request('/departments', { method: 'POST', body: JSON.stringify({ name: input.name.trim(), description: input.description.trim() }) }));
+}
+
+export async function updateDepartment(
+  id: number,
+  input: { name?: string; description?: string; active?: boolean; managerId?: number | null },
+): Promise<DepartmentRecord> {
+  const body: Record<string, unknown> = {};
+  if (input.name !== undefined) body.name = input.name.trim();
+  if (input.description !== undefined) body.description = input.description.trim();
+  if (input.active !== undefined) body.active = input.active;
+  if (input.managerId !== undefined) body.managerId = input.managerId;
+  return parseDepartment(await request(`/departments/${id}`, {
+    method: 'PUT',
+    body: JSON.stringify(body),
+  }));
 }

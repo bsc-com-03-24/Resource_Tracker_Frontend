@@ -53,22 +53,6 @@ export function Sidebar({
         className={`sidebar ${open ? 'is-open' : ''}`}
         aria-label="Main navigation"
       >
-        <div className="sidebar__brand">
-          <span className="sidebar__brand-icon">◇</span>
-          <span>Resource Tracker</span>
-        </div>
-
-        <div className="sidebar__user">
-          <span className="sidebar__avatar">
-            {getInitials(user.name)}
-          </span>
-
-          <div className="sidebar__user-info">
-            <strong>{user.name}</strong>
-            <span>{user.role.replaceAll('_', ' ')}</span>
-          </div>
-        </div>
-
         <nav className="sidebar__nav">
           <ul>
             {items.map((item) => {
@@ -98,7 +82,6 @@ export function Sidebar({
           className="sidebar__logout"
           onClick={onSignOut}
         >
-          <span aria-hidden="true">⇥</span>
           Logout
         </button>
       </aside>
