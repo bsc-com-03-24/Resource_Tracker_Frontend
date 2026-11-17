@@ -447,7 +447,7 @@ export default function RequestForm({
     setActiveQueuedResourceId(null);
   }
 
-  function addResource() {
+  async function addResource() {
     setFormError(null);
     const source = values.resourceSource;
     const lockedSource = requestResources[0]?.source;
