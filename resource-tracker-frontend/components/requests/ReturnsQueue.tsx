@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import { getTeams as fetchTeams } from "@/app/api/teamsApi";
 import { getRequests, getRequestIssues, verifyStockReturn, type StockIssue, type StockReturnReview } from "@/lib/requestsApi";
 
 type QueueEntry = { issue: StockIssue; returned: StockReturnReview };
@@ -17,12 +18,24 @@ export default function ReturnsQueue({ department }: { department?: string }) {
 
   useEffect(() => {
     let cancelled = false;
-    getRequests().then(async (requests) => ({ requests, issueLists: await Promise.all(requests.map((request) => getRequestIssues(request.id))) }))
-      .then(({ requests, issueLists }) => {
+    Promise.all([
+      getRequests(),
+      department ? fetchTeams({ page: 0, size: 100 }) : Promise.resolve(null),
+    ])
+      .then(async ([requests, teamPage]) => ({
+        requests,
+        departmentTeamIds: department && teamPage
+          ? new Set(teamPage.content.filter((team) => team.department?.name === department).map((team) => team.id))
+          : null,
+        issueLists: await Promise.all(requests.map((request) => getRequestIssues(request.id))),
+      }))
+      .then(({ requests, departmentTeamIds, issueLists }) => {
         if (cancelled) return;
         const allIssues = issueLists.flat();
-        const visible = new Set(requests.map((request) => Number(request.id)));
-        setEntries(allIssues.filter((issue) => visible.has(issue.requestId)).flatMap((issue) => issue.returns.map((returned) => ({ issue, returned }))));
+        const visibleIssues = departmentTeamIds
+          ? allIssues.filter((issue) => departmentTeamIds.has(issue.teamId))
+          : allIssues;
+        setEntries(visibleIssues.flatMap((issue) => issue.returns.map((returned) => ({ issue, returned }))));
       })
       .catch((error: unknown) => { if (!cancelled) setLoadError(error instanceof Error ? error.message : "Failed to load issue returns."); })
       .finally(() => { if (!cancelled) setLoading(false); });
@@ -46,45 +59,42 @@ export default function ReturnsQueue({ department }: { department?: string }) {
     }
   }
 
-  const departmentRequests = department
-    ? requests.filter((request) => request.department === department)
-    : requests;
-  const waiting = departmentRequests.filter(
-    (r) => r.resourceReturn && !r.resourceReturn.confirmedAt
-  );
-  const confirmed = departmentRequests.filter((r) => r.resourceReturn?.confirmedAt);
+  const pending = entries.filter(({ returned }) => returned.status === "PENDING");
+  const reviewed = entries.filter(({ returned }) => returned.status !== "PENDING");
 
-  function Card({ r, action }: { r: ResourceRequest; action: boolean }) {
-    const ret = r.resourceReturn!;
+  function ReturnCard({ entry, canVerify }: { entry: QueueEntry; canVerify: boolean }) {
+    const { issue, returned } = entry;
     return (
       <li className="space-y-3 rounded-xl border border-white bg-white p-4 shadow-sm">
-        <div className="flex items-start justify-between gap-3">
+        <div className="flex flex-wrap items-start justify-between gap-3">
           <div>
-            <p className="font-medium">{r.itemDescription}</p>
-            <p className="text-sm text-gray-500">
-              {r.id} · {r.department} · {r.team}
-            </p>
+            <p className="font-medium">Request {issue.requestNumber || issue.requestId}</p>
+            <p className="text-sm text-gray-500">{issue.teamName} · Issue {issue.issueId}</p>
           </div>
-          {action && (
-            <button
-              onClick={() => confirm(r.id)}
-              disabled={busyId === r.id}
-              className="shrink-0 rounded-md bg-teal-950 px-4 py-2 text-sm text-white hover:bg-teal-900 disabled:opacity-50"
-            >
-              {busyId === r.id ? "Confirming..." : "Confirm receipt"}
-            </button>
-          )}
+          <span className="text-sm text-gray-600">{returned.status}</span>
         </div>
-        <p className="text-sm">
-          {ret.quantityReturned} of {r.quantity} returned · condition:{" "}
-          <span className="capitalize">{ret.condition}</span>
-        </p>
-        {ret.remarks && <p className="text-sm text-gray-600">{ret.remarks}</p>}
-        <p className="text-xs text-gray-500">
-          Returned by {ret.returnedBy} on {new Date(ret.returnedAt).toLocaleString()}
-          {ret.confirmedAt &&
-            ` · Confirmed by ${ret.confirmedBy} on ${new Date(ret.confirmedAt).toLocaleString()}`}
-        </p>
+        <p className="text-sm">{returned.quantity} returned from an issue of {issue.quantity}</p>
+        {canVerify && (
+          <div className="flex flex-wrap items-center gap-3">
+            <label className="text-sm" htmlFor={`condition-${returned.returnId}`}>Condition</label>
+            <select
+              id={`condition-${returned.returnId}`}
+              value={condition}
+              onChange={(event) => setCondition(event.target.value as (typeof CONDITIONS)[number])}
+              className="rounded-md border border-gray-300 bg-white px-3 py-2 text-sm"
+            >
+              {CONDITIONS.map((value) => <option key={value} value={value}>{value}</option>)}
+            </select>
+            <button
+              type="button"
+              onClick={() => void verify(entry)}
+              disabled={busyId === returned.returnId}
+              className="rounded-md bg-teal-950 px-4 py-2 text-sm text-white hover:bg-teal-900 disabled:opacity-50"
+            >
+              {busyId === returned.returnId ? "Verifying..." : "Verify return"}
+            </button>
+          </div>
+        )}
       </li>
     );
   }
@@ -96,8 +106,8 @@ export default function ReturnsQueue({ department }: { department?: string }) {
     {loadError && <div role="alert" className="flex items-center justify-between rounded-md bg-red-50 p-3 text-sm text-red-700"><span>{loadError}</span><button onClick={() => { setLoading(true); setLoadError(null); setReloadKey((key) => key + 1); }} className="underline">Retry</button></div>}
     {actionError && <p role="alert" className="rounded-md bg-red-50 p-3 text-sm text-red-700">{actionError}</p>}
     {!loading && !loadError && <>
-      <section className="space-y-3"><h2 className="text-lg font-medium">Waiting for confirmation ({pending.length})</h2>{pending.length ? <ul className="space-y-3">{pending.map((entry) => <Card key={entry.returned.returnId} entry={entry} canVerify />)}</ul> : <p className="text-sm text-gray-500">No returns are waiting.</p>}</section>
-      <section className="space-y-3"><h2 className="text-lg font-medium">Reviewed ({completed.length})</h2>{completed.length ? <ul className="space-y-3">{completed.map((entry) => <Card key={entry.returned.returnId} entry={entry} canVerify={false} />)}</ul> : <p className="text-sm text-gray-500">Nothing reviewed yet.</p>}</section>
+      <section className="space-y-3"><h2 className="text-lg font-medium">Waiting for verification ({pending.length})</h2>{pending.length ? <ul className="space-y-3">{pending.map((entry) => <ReturnCard key={entry.returned.returnId} entry={entry} canVerify />)}</ul> : <p className="text-sm text-gray-500">No returns are waiting.</p>}</section>
+      <section className="space-y-3"><h2 className="text-lg font-medium">Reviewed ({reviewed.length})</h2>{reviewed.length ? <ul className="space-y-3">{reviewed.map((entry) => <ReturnCard key={entry.returned.returnId} entry={entry} canVerify={false} />)}</ul> : <p className="text-sm text-gray-500">Nothing reviewed yet.</p>}</section>
     </>}
   </div>;
 }

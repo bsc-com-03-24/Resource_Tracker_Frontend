@@ -14,6 +14,8 @@ import {
   useSelectedResources,
 } from "@/components/inventory/useSelectedResources";
 import { createRequest } from "@/lib/requestsApi";
+import { reconcileAddedRequestResourceIds } from "@/lib/requestHandoff";
+import { createRequestReviewSnapshot, requestReviewSnapshotKey } from "@/lib/requestReviewSnapshot";
 import type { RequestInput } from "@/types/request";
 import RequestForm from "../RequestForm";
 
@@ -26,23 +28,16 @@ function TeamLeadRequestContent({ user }: { user: Parameters<React.ComponentProp
   const [handoffQueue, setHandoffQueue] = useState<Resource[]>([]);
   const [addedHandoffIds, setAddedHandoffIds] = useState<Set<string>>(() => {
     if (typeof window === "undefined") return new Set();
-    const saved = window.sessionStorage.getItem(getAddedRequestResourcesKey(user.id));
-    if (!saved) return new Set();
-    try {
-      const ids: unknown = JSON.parse(saved);
-      return Array.isArray(ids) && ids.every((id) => typeof id === "string")
-        ? new Set(ids)
-        : new Set();
-    } catch {
-      window.sessionStorage.removeItem(getAddedRequestResourcesKey(user.id));
-      return new Set();
-    }
+    return reconcileAddedRequestResourceIds(
+      window.sessionStorage.getItem(getAddedRequestResourcesKey(user.id)),
+      window.sessionStorage.getItem(draftStorageKey),
+    );
   });
   const displayedResources =
     handoffQueue.length > 0
       ? handoffQueue.filter((resource) => !addedHandoffIds.has(resource.id))
       : selection.selected;
-  const activeResource = handoffQueue[0];
+  const activeResource = displayedResources[0];
 
   useEffect(() => {
     if (handedOff.length === 0) return;
@@ -78,11 +73,14 @@ function TeamLeadRequestContent({ user }: { user: Parameters<React.ComponentProp
 
   async function handleCreate(input: RequestInput) {
     const created = await createRequest(input);
-    if (handoffQueue.length > 0) {
-      const remaining = handoffQueue.slice(1);
-      setHandoffQueue(remaining);
-      if (remaining.length > 0) return;
-    }
+    window.localStorage.setItem(
+      requestReviewSnapshotKey(created.id),
+      JSON.stringify(createRequestReviewSnapshot(input, created)),
+    );
+    setHandoffQueue([]);
+    saveRequestHandoff(user.id, []);
+    setAddedHandoffIds(new Set());
+    window.sessionStorage.removeItem(getAddedRequestResourcesKey(user.id));
     router.push(`/dashboard/team-lead?requestSubmitted=${encodeURIComponent(created.id)}`);
   }
 
@@ -91,7 +89,7 @@ function TeamLeadRequestContent({ user }: { user: Parameters<React.ComponentProp
       {displayedResources.length > 0 && (
         <section className="rounded-xl border-2 border-teal-900 bg-teal-50 p-4" aria-labelledby="inventory-handoff">
           <h1 id="inventory-handoff" className="text-xl font-semibold text-teal-950">
-            Resources ready for your request
+            Selected inventory resources
           </h1>
           <p className="mt-1 text-sm text-teal-900">
             The first resource is loaded in the form below. After adding each resource, the next selected inventory resource will be loaded automatically.
@@ -101,17 +99,15 @@ function TeamLeadRequestContent({ user }: { user: Parameters<React.ComponentProp
               <li key={resource.id} className="relative rounded-md border border-teal-200 bg-white px-3 py-2 pr-9 text-sm text-stone-800">
                 <span className="font-semibold">{resource.name}</span>
                 <span className="ml-2 text-stone-500">{resource.available} available</span>
-                {handoffQueue.length > 0 && (
-                  <button
-                    type="button"
-                    onClick={() => removeResource(resource.id)}
-                    aria-label={`Remove ${resource.name} from the request queue`}
-                    title={`Remove ${resource.name}`}
-                    className="absolute right-2 top-1.5 flex size-5 items-center justify-center rounded-full text-base leading-none text-stone-500 hover:bg-red-100 hover:text-red-700"
-                  >
-                    ×
-                  </button>
-                )}
+                <button
+                  type="button"
+                  onClick={() => removeResource(resource.id)}
+                  aria-label={`Remove ${resource.name} from the request queue`}
+                  title={`Remove ${resource.name}`}
+                  className="absolute right-2 top-1.5 flex size-5 items-center justify-center rounded-full text-base leading-none text-stone-500 hover:bg-red-100 hover:text-red-700"
+                >
+                  ×
+                </button>
               </li>
             ))}
           </ul>
@@ -138,9 +134,13 @@ function TeamLeadRequestContent({ user }: { user: Parameters<React.ComponentProp
           <h1 className="text-2xl font-semibold">New Request</h1>
           <RequestForm
             user={user}
-            queuedResources={handoffQueue}
+            queuedResources={displayedResources}
             draftStorageKey={draftStorageKey}
             onQueuedResourceAdded={(resourceId) => {
+              if (handoffQueue.length === 0) {
+                selection.deselect(resourceId);
+                return;
+              }
               setAddedHandoffIds((added) => {
                 const next = new Set(added).add(resourceId);
                 window.sessionStorage.setItem(

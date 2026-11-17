@@ -3,13 +3,11 @@
 import Link from "next/link";
 import { useEffect, useState } from "react";
 import RequestForm from "@/app/requests/RequestForm";
+import { getTeam as getTeamById } from "@/app/api/teamsApi";
+import { getProject } from "@/lib/projectsApi";
+import { applyRequestReviewSnapshot, parseRequestReviewSnapshot, requestReviewSnapshotKey } from "@/lib/requestReviewSnapshot";
 import type { SessionUser } from "@/lib/useCurrentUser";
 import type { Priority, RequestInput, ResourceRequest, ReturnInput } from "@/types/request";
-import { getTeams as getTeamReferences } from "@/lib/requestReference";
-import {
-  getDepartments,
-  getTeams as getManagedTeams,
-} from "@/lib/usersApi";
 import {
   approveRequest,
   cancelRequest,
@@ -60,6 +58,10 @@ export default function RequestDetailPage({ id, user }: Props) {
           setRequest(null);
           return;
         }
+        const savedSnapshot = parseRequestReviewSnapshot(
+          window.localStorage.getItem(requestReviewSnapshotKey(r.id)),
+        );
+        if (savedSnapshot) Object.assign(r, applyRequestReviewSnapshot(r, savedSnapshot));
         const existingDepartment = r.department.trim();
         const fallbackNames: ExternalRequestNames = {
           team: r.team && !/^\d+$/.test(r.team) ? r.team : "Team name unavailable",
@@ -70,37 +72,27 @@ export default function RequestDetailPage({ id, user }: Props) {
         };
         setRequest(!department || fallbackNames.department === department ? r : null);
 
-        const [teamResult, managedTeamResult, departmentResult] =
-          await Promise.allSettled([
-            getTeamReferences(),
-            getManagedTeams(),
-            getDepartments(),
-          ]);
+        const [teamResult, projectResult] = await Promise.allSettled([
+          /^\d+$/.test(r.teamId) ? getTeamById(Number(r.teamId)) : Promise.resolve(null),
+          /^\d+$/.test(r.projectId) ? getProject(Number(r.projectId)) : Promise.resolve(null),
+        ]);
         if (cancelled) return;
 
-        const teamReferences = teamResult.status === "fulfilled" ? teamResult.value : [];
-        const managedTeams = managedTeamResult.status === "fulfilled" ? managedTeamResult.value : [];
-        const departmentOptions = departmentResult.status === "fulfilled" ? departmentResult.value : [];
-        [teamResult, managedTeamResult, departmentResult].forEach(
+        const team = teamResult.status === "fulfilled" ? teamResult.value : null;
+        const project = projectResult.status === "fulfilled" ? projectResult.value : null;
+        [teamResult, projectResult].forEach(
           (result) => {
             if (result.status === "rejected") {
-              console.error(`Could not resolve a name for external request ${r.id}.`, result.reason);
+              console.error(`Could not resolve a team or project name for request ${r.id}.`, result.reason);
             }
           }
         );
 
-        const team = teamReferences.find((item) => item.id === r.teamId);
-        const managedTeam = managedTeams.find((item) => String(item.id) === r.teamId);
-        const project = team?.projects.find((item) => item.id === r.projectId)
-          ?? teamReferences.flatMap((item) => item.projects).find((item) => item.id === r.projectId);
-        const departmentName = departmentOptions.find(
-          (item) => item.id === managedTeam?.departmentId
-        )?.name;
+        const departmentName = team?.department?.name;
         const names: ExternalRequestNames = {
           ...fallbackNames,
           team:
             (fallbackNames.team !== "Team name unavailable" && fallbackNames.team) ||
-            managedTeam?.name ||
             team?.name ||
             fallbackNames.team,
           project:
@@ -249,7 +241,7 @@ export default function RequestDetailPage({ id, user }: Props) {
     <div className="space-y-8">
       {back}
       <h1 className="text-2xl font-semibold">
-        {r.resourceSource === "external" ? "Request details" : `Request ${r.id}`}
+        {r.requestNumber || `Request ${r.id}`}
       </h1>
       {actionError && <p className="rounded-md bg-red-50 p-4 text-sm text-red-700">{actionError}</p>}
       <RequestDetails

@@ -62,6 +62,9 @@ export default function RequestDetails({
   const canCancel = !!onCancelRequest && CANCELLABLE_STATUSES.includes(r.status);
   const canReply = !!onRespond && r.status === "queried";
   const isExternal = r.resourceSource === "external";
+  const requestedLineItems = r.requestedLineItems?.length
+    ? r.requestedLineItems
+    : [{ lineItemId: null, resourceId: r.resourceId, name: r.itemDescription, quantity: r.quantity }];
 
   // Who made the final decision, and when
   const decision = [...r.history]
@@ -86,38 +89,13 @@ export default function RequestDetails({
     }
   }
 
-  const items: [string, string][] = [];
-  if (!isExternal) items.push(["Request ID", r.id]);
-  items.push(
-    [
-      "Resource",
-      isExternal ? r.itemDescription : `${r.itemDescription}${r.resourceId ? ` (${r.resourceId})` : ""}`,
-    ],
-    ["Resource type", r.resourceSource === "external" ? "External" : "Internal"],
-    ["Manufacturer", r.manufacturer],
-    ["Quantity", String(r.quantity)],
-    ["Required by", r.requiredDate],
-    ["Project", externalNames?.project ?? r.project],
-    ["Requesting team", externalNames?.team ?? r.team],
-    ["Department", externalNames?.department ?? r.department],
-    ["Justification", r.justification],
-    ["Fulfilment preference", r.fulfilmentPreference || (isExternal ? "External" : "")],
-  );
-  if (!isExternal) {
-    items.push(
-      ["Requester", r.requester],
-      ["Priority", r.priority ?? "Not set yet"],
-    );
-  }
-  items.push(
-    ["Request date", r.date],
-    ["Submitted", new Date(r.createdAt).toLocaleString()],
-  );
+  const requestDate = r.date && !Number.isNaN(new Date(r.date).getTime())
+    ? new Date(r.date).toLocaleDateString()
+    : "Not available";
 
   return (
     <div className="space-y-6 rounded-xl border bg-white p-4 shadow-sm border-white sm:p-5">
       <div className="flex items-start justify-between gap-2">
-        <h2 className="text-lg font-semibold">{r.itemDescription}</h2>
         <StatusBadge status={r.status} />
       </div>
 
@@ -140,16 +118,42 @@ export default function RequestDetails({
 
       <div>
         <p className="text-sm text-gray-500">Description</p>
-        <p className="mt-1 text-sm">{r.description}</p>
+        <p className="mt-1 whitespace-pre-wrap text-sm">{r.description || "—"}</p>
       </div>
 
+      <section aria-labelledby="requested-resources-heading">
+        <h3 id="requested-resources-heading" className="text-sm font-semibold text-gray-700">Requested resources</h3>
+        <ul className="mt-2 divide-y divide-gray-100 rounded-md border border-gray-100 px-3">
+          {requestedLineItems.map((item, index) => (
+            <li key={item.lineItemId ?? `${item.resourceId}-${index}`} className="flex items-center justify-between gap-4 py-2 text-sm">
+              <span>{item.name || (item.resourceId ? `Resource ${item.resourceId}` : "Resource")}</span>
+              <span className="shrink-0 font-medium">Quantity: {item.quantity}</span>
+            </li>
+          ))}
+        </ul>
+      </section>
+
       <dl className="grid grid-cols-2 gap-3 text-sm">
-        {items.map(([label, value]) => (
-          <div key={label}>
-            <dt className="text-gray-500">{label}</dt>
-            <dd className={label === "Priority" && r.priority ? "capitalize" : ""}>{value}</dd>
-          </div>
-        ))}
+        <div>
+          <dt className="text-gray-500">Project</dt>
+          <dd>{externalNames?.project || r.project || "Not available"}</dd>
+        </div>
+        <div>
+          <dt className="text-gray-500">Requesting team</dt>
+          <dd>{externalNames?.team || r.team || "Not available"}</dd>
+        </div>
+        <div>
+          <dt className="text-gray-500">Justification</dt>
+          <dd>{r.justification || "Not available"}</dd>
+        </div>
+        <div>
+          <dt className="text-gray-500">Priority</dt>
+          <dd className="capitalize">{r.priority ?? "Not set yet"}</dd>
+        </div>
+        <div>
+          <dt className="text-gray-500">Request date</dt>
+          <dd>{requestDate}</dd>
+        </div>
       </dl>
 
       {r.assignment && (
