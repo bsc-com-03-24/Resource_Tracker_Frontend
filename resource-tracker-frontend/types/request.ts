@@ -52,7 +52,8 @@ export interface RequestPayload {
   lineItems: Array<{
     resourceId: number | null;
     quantity: number;
-    vendorId?: number | null;
+    fulfillmentPreference?: "INTERNAL" | "EXTERNAL";
+    vendorId?: number;
     requestedDurationDays?: number;
     description?: string;
     manufacturer?: string | null;
@@ -60,28 +61,6 @@ export interface RequestPayload {
     category?: string;
     batchNumber?: string | null;
     unitOfMeasure?: string;
-    fulfillmentPreference?: string;
-  }>;
-}
-
-export type ResourceSource = "internal" | "external";
-
-export interface RequestPayload {
-  teamId: number;
-  projectId: number;
-  vendorId: number | null;
-  justification: string;
-  requiredDate: string;
-  lineItems: Array<{
-    resourceId: number | null;
-    description?: string;
-    manufacturer?: string;
-    unitPrice?: number;
-    quantity: number;
-    category?: string;
-    batchNumber?: string | null;
-    unitOfMeasure?: string;
-    fulfillmentPreference: "INTERNAL" | "EXTERNAL";
   }>;
 }
 
@@ -131,6 +110,7 @@ export interface ReturnInput {
 // An internal request: for stock that already exists in Inventory
 export interface ResourceRequest {
   id: string; // e.g. REQ-001
+  requestNumber?: string;
   itemDescription: string; // the resource name, shown as the request title
   description: string; // free text written by the Team Lead
   justification: Justification;
@@ -165,6 +145,13 @@ export interface ResourceRequest {
   createdAt: string;
   approvalQuantities?: Array<{ lineItemId: number; quantity: number }>;
   approvedLineItems?: Array<{ lineItemId: number | null; name: string; quantity: number }>;
+  requestedLineItems?: Array<{
+    lineItemId: number | null;
+    resourceId: string;
+    name: string;
+    quantity: number;
+    requestedDurationDays?: number;
+  }>;
 }
 
 // Fields the Team Lead fills in on the form
@@ -191,4 +178,6 @@ export type RequestInput = Pick<
   | "department"
   | "fulfilmentPreference"
   | "requiredDate"
->;
+> & {
+  requestedLineItems?: ResourceRequest["requestedLineItems"];
+};

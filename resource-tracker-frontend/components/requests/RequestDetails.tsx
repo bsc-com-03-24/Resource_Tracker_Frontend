@@ -62,6 +62,9 @@ export default function RequestDetails({
   const canCancel = !!onCancelRequest && CANCELLABLE_STATUSES.includes(r.status);
   const canReply = !!onRespond && r.status === "queried";
   const isExternal = r.resourceSource === "external";
+  const requestedLineItems = r.requestedLineItems?.length
+    ? r.requestedLineItems
+    : [{ lineItemId: null, resourceId: r.resourceId, name: r.itemDescription, quantity: r.quantity }];
 
   // Who made the final decision, and when
   const decision = [...r.history]
@@ -86,38 +89,13 @@ export default function RequestDetails({
     }
   }
 
-  const items: [string, string][] = [];
-  if (!isExternal) items.push(["Request ID", r.id]);
-  items.push(
-    [
-      "Resource",
-      isExternal ? r.itemDescription : `${r.itemDescription}${r.resourceId ? ` (${r.resourceId})` : ""}`,
-    ],
-    ["Resource type", r.resourceSource === "external" ? "External" : "Internal"],
-    ["Manufacturer", r.manufacturer],
-    ["Quantity", String(r.quantity)],
-    ["Required by", r.requiredDate],
-    ["Project", externalNames?.project ?? r.project],
-    ["Requesting team", externalNames?.team ?? r.team],
-    ["Department", externalNames?.department ?? r.department],
-    ["Justification", r.justification],
-    ["Fulfilment preference", r.fulfilmentPreference || (isExternal ? "External" : "")],
-  );
-  if (!isExternal) {
-    items.push(
-      ["Requester", r.requester],
-      ["Priority", r.priority ?? "Not set yet"],
-    );
-  }
-  items.push(
-    ["Request date", r.date],
-    ["Submitted", new Date(r.createdAt).toLocaleString()],
-  );
+  const requestDate = r.date && !Number.isNaN(new Date(r.date).getTime())
+    ? new Date(r.date).toLocaleDateString()
+    : "Not available";
 
   return (
     <div className="space-y-6 rounded-xl border bg-white p-4 shadow-sm border-white sm:p-5">
       <div className="flex items-start justify-between gap-2">
-        <h2 className="text-lg font-semibold">{r.itemDescription}</h2>
         <StatusBadge status={r.status} />
       </div>
 
@@ -140,7 +118,7 @@ export default function RequestDetails({
 
       <div>
         <p className="text-sm text-gray-500">Description</p>
-        <p className="mt-1 text-sm">{r.description}</p>
+        <p className="mt-1 whitespace-pre-wrap text-sm">{r.description || "—"}</p>
       </div>
 
       <dl className="grid grid-cols-1 gap-3 text-sm">

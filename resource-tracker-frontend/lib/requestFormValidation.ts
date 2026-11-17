@@ -20,8 +20,11 @@ export function requestFormValidation(v: RequestFormValues, _department: string,
   const errors: RequestFieldError = {};
   const resource = resources.find((item) => item.id === v.resourceId);
   const source = resource ? resource.type === "INTERNAL" ? "internal" : resource.type === "EXTERNAL" ? "external" : "" : v.resourceSource;
+  const matchingCatalogueName = resources.some((item) => item.name.trim().toLocaleLowerCase() === v.resourceName.trim().toLocaleLowerCase());
   if (!v.resourceName.trim()) errors.resourceName = "Enter a resource.";
-  if (!source || (v.resourceName.trim() && !resource)) errors.resourceName = "Choose a resource from the catalogue.";
+  if (!source || (!resource && source !== "external") || (v.resourceName.trim() && !resource && matchingCatalogueName)) {
+    errors.resourceName = matchingCatalogueName ? "Choose this resource from the catalogue." : "Enter a resource name or choose one from the catalogue.";
+  }
   const team = teams.find((item) => String(item.id) === v.teamId);
   if (!v.teamId.trim()) errors.teamId = "Your profile has no team membership.";
   else if (!team || !Number.isSafeInteger(Number(v.teamId)) || Number(v.teamId) <= 0) errors.teamId = "Choose a team from your profile membership.";

@@ -3,6 +3,7 @@ import type { Priority, RequestInput, RequestStatus, ResourceRequest, ReturnInpu
 type R = Record<string, unknown>;
 const obj = (v: unknown): R => v && typeof v === 'object' ? v as R : {};
 const text = (v: unknown, fallback = '') => typeof v === 'string' || typeof v === 'number' ? String(v) : fallback;
+const firstText = (...values: unknown[]) => values.map((value) => text(value)).find((value) => value.trim()) ?? '';
 const num = (v: unknown, fallback = 0) => typeof v === 'number' ? v : fallback;
 const statuses: Record<string, RequestStatus> = { PENDING: 'pending', APPROVED: 'approved', PARTIALLY_APPROVED: 'partially_approved', COMPLETED: 'completed', REJECTED: 'rejected', QUERIED: 'queried', WAITLISTED: 'waitlisted', CANCELLED: 'cancelled' };
 const statusCode: Record<string, string> = { pending: 'PENDING', approved: 'APPROVED', partially_approved: 'PARTIALLY_APPROVED', completed: 'COMPLETED', rejected: 'REJECTED', queried: 'QUERIED', waitlisted: 'WAITLISTED', cancelled: 'CANCELLED' };
@@ -19,7 +20,9 @@ function mapRequest(value: unknown): ResourceRequest {
   if (typeof request.requestId !== 'number' || typeof request.status !== 'string' || !Array.isArray(request.lineItems)) {
     throw new Error('The backend returned an invalid resource request response.');
   }
-  const items = request.lineItems.map(obj);
+  const requestPayload = obj(request.payload);
+  const payloadLineItems = Array.isArray(requestPayload.lineItems) ? requestPayload.lineItems.map(obj) : [];
+  const items = request.lineItems.map((item, index) => ({ ...payloadLineItems[index], ...obj(item) }));
   const status = statuses[request.status.toUpperCase()];
   if (!status) throw new Error(`Unsupported request status: ${request.status}`);
   const priority = typeof request.priority === 'string' ? request.priority.toLowerCase() : '';
@@ -40,29 +43,37 @@ function mapRequest(value: unknown): ResourceRequest {
   );
   return {
     id: String(request.requestId),
-    itemDescription: text(request.requestNumber),
-    description: '',
-    justification: '' as ResourceRequest['justification'],
+    requestNumber,
+    itemDescription: requestedLineItems[0]?.name ?? requestNumber,
+    description,
+    justification: justification as ResourceRequest['justification'],
     quantity: items.reduce((sum, item) => sum + num(item.quantity), 0),
-    resourceId: '',
+    resourceId: firstResourceId,
     resourceSource: external ? 'external' : 'internal',
     manufacturer: text(first.manufacturer),
     vendorId: text(first.vendorId),
     vendor: '',
     projectId: '', project: '', teamId, team: teamName, department: '',
     fulfilmentPreference: external ? 'External request' : 'Internal request',
-    requiredDate: '', date: '',
+    requiredDate,
+    date: createdAt ? createdAt.slice(0, 10) : '',
     status,
-    requester: '', assignedApprover: '',
-    comments: [], history: [], createdAt: '',
+    requester: text(request.requesterName, text(requestedRequesterName(requesterObject), text(request.requester))),
+    assignedApprover: '',
+    comments: [], history: [], createdAt,
     priority: ['low', 'medium', 'high', 'critical'].includes(priority) ? priority as Priority : undefined,
     approvalQuantities: lineIds.length ? lineIds : undefined,
-    approvedLineItems: items.map((item) => ({
-      lineItemId: typeof item.lineItemId === 'number' ? item.lineItemId : null,
-      name: text(item.resourceName, text(item.name, text(item.description, text(item.manufacturer, 'Resource')))),
-      quantity: num(item.approvedQuantity, num(item.quantity)),
+    requestedLineItems,
+    approvedLineItems: requestedLineItems.map(({ lineItemId, name, quantity }, index) => ({
+      lineItemId,
+      name,
+      quantity: num(items[index]?.approvedQuantity, quantity),
     })),
   };
+}
+
+function requestedRequesterName(value: R): string {
+  return text(value.name, text(value.fullName, text(value.email)));
 }
 
 function mapHistory(value: unknown): ResourceRequest['history'] {
@@ -130,9 +141,37 @@ export async function getRequest(id: string): Promise<ResourceRequest | null> {
   try {
     const raw = await api<unknown>(`/requests/${encodeURIComponent(id)}`);
     const request = mapRequest(raw);
+    const requestedLineItems = await Promise.all((request.requestedLineItems ?? []).map(async (item) => {
+      if (!item.resourceId || !/^Resource(?: \d+)?$/.test(item.name)) return item;
+      try {
+        const response = obj(await api<unknown>(`/resources/${encodeURIComponent(item.resourceId)}`));
+        const resource = obj(response.resource);
+        const name = firstText(response.name, resource.name);
+        return name ? { ...item, name } : item;
+      } catch {
+        return item;
+      }
+    }));
+    request.requestedLineItems = requestedLineItems;
+    request.itemDescription = requestedLineItems[0]?.name || request.itemDescription;
+    request.resourceId = requestedLineItems[0]?.resourceId || request.resourceId;
+    request.approvedLineItems = requestedLineItems.map((item, index) => ({
+      lineItemId: item.lineItemId,
+      name: item.name,
+      quantity: request.approvedLineItems?.[index]?.quantity ?? item.quantity,
+    }));
+
     const historyResponse = await api<unknown>(`/requests/${encodeURIComponent(id)}/history`);
     request.history = mapHistory(historyResponse);
     request.comments = mapComments(historyResponse);
+    const oldestHistoryAt = request.history
+      .map((entry) => entry.at)
+      .filter((date) => date && !Number.isNaN(new Date(date).getTime()))
+      .sort((left, right) => new Date(left).getTime() - new Date(right).getTime())[0];
+    if ((!request.date || Number.isNaN(new Date(request.date).getTime())) && oldestHistoryAt) {
+      request.date = new Date(oldestHistoryAt).toISOString().slice(0, 10);
+    }
+    if (!request.createdAt && oldestHistoryAt) request.createdAt = oldestHistoryAt;
     return request;
   }
   catch (e) { if (e instanceof Error && /\(404\)/.test(e.message)) return null; throw e; }
