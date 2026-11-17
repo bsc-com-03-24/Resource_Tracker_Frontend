@@ -30,121 +30,17 @@ function mapRequest(value: unknown): ResourceRequest {
     ? [{ lineItemId: item.lineItemId, quantity: num(item.approvedQuantity, num(item.quantity)) }]
     : []);
   const first = items[0] ?? {};
-  const firstResource = obj(first.resource);
-  const firstInventoryResource = obj(first.inventoryResource);
-  const firstResourceDetails = obj(first.resourceDetails);
-  const firstResourceId = firstText(
-    first.resourceId,
-    first.resourceID,
-    first.resource_id,
-    first.inventoryResourceId,
-    first.inventory_resource_id,
-    first.itemId,
-    first.item_id,
-    firstResource.resourceId,
-    firstResource.resourceID,
-    firstResource.resource_id,
-    firstResource.id,
-    firstInventoryResource.id,
-    firstResourceDetails.id,
-    typeof first.resource === 'number' || (typeof first.resource === 'string' && /^\d+$/.test(first.resource)) ? first.resource : '',
+  const external = first.type === 'EXTERNAL';
+  const requestTeam = obj(request.team);
+  const teamId = typeof request.teamId === 'number'
+    ? String(request.teamId)
+    : typeof requestTeam.id === 'number'
+      ? String(requestTeam.id)
+      : '';
+  const teamName = text(
+    request.teamName,
+    typeof request.team === 'string' ? request.team : text(requestTeam.name),
   );
-  const external = first.type === 'EXTERNAL' || (!firstResourceId && first.resourceId === null);
-  const requestNumber = firstText(request.requestNumber, request.requestCode);
-  const rawJustification = firstText(request.justification, requestPayload.justification);
-  const explicitDescription = firstText(request.description, requestPayload.description);
-  const descriptionSeparator = rawJustification.indexOf(': ');
-  const justification = descriptionSeparator >= 0 ? rawJustification.slice(0, descriptionSeparator) : rawJustification;
-  const description = explicitDescription || (descriptionSeparator >= 0 ? rawJustification.slice(descriptionSeparator + 2) : '');
-  const teamObject = obj(request.team);
-  const requestingTeamObject = obj(request.requestingTeam);
-  const projectObject = obj(request.project);
-  const teamId = firstText(
-    request.teamId,
-    request.teamID,
-    request.team_id,
-    request.requestingTeamId,
-    request.requesting_team_id,
-    request.requestingTeamID,
-    requestPayload.teamId,
-    teamObject.teamId,
-    teamObject.team_id,
-    teamObject.id,
-    requestingTeamObject.teamId,
-    requestingTeamObject.team_id,
-    requestingTeamObject.id,
-    /^\d+$/.test(text(request.team)) ? request.team : '',
-  );
-  const projectId = firstText(
-    request.projectId,
-    request.projectID,
-    request.project_id,
-    requestPayload.projectId,
-    projectObject.projectId,
-    projectObject.project_id,
-    projectObject.id,
-    /^\d+$/.test(text(request.project)) ? request.project : '',
-  );
-  const team = firstText(request.teamName, request.team_name, request.requestingTeamName, request.requesting_team_name, teamObject.name, requestingTeamObject.name, request.team, request.requestingTeam);
-  const project = firstText(request.projectName, request.project_name, projectObject.name, request.project);
-  const requestedLineItems = items.map((item) => {
-    const resource = obj(item.resource);
-    const inventoryResource = obj(item.inventoryResource);
-    const resourceDetails = obj(item.resourceDetails);
-    const resourceId = firstText(
-      item.resourceId,
-      item.resourceID,
-      item.resource_id,
-      item.inventoryResourceId,
-      item.inventory_resource_id,
-      item.itemId,
-      item.item_id,
-      resource.resourceId,
-      resource.resourceID,
-      resource.resource_id,
-      resource.id,
-      inventoryResource.id,
-      resourceDetails.id,
-      typeof item.resource === 'number' || (typeof item.resource === 'string' && /^\d+$/.test(item.resource)) ? item.resource : '',
-    );
-    const resourceName = typeof item.resource === 'string' && !/^\d+$/.test(item.resource) ? item.resource : '';
-    const name = firstText(
-      item.resourceName,
-      item.resource_name,
-      item.itemName,
-      item.item_name,
-      resource.resourceName,
-      resource.resource_name,
-      resource.name,
-      inventoryResource.name,
-      resourceDetails.resourceName,
-      resourceDetails.name,
-      item.name,
-      item.description,
-      resourceName,
-    );
-    return {
-      lineItemId: typeof item.lineItemId === 'number' ? item.lineItemId : null,
-      resourceId,
-      name: name || (resourceId ? `Resource ${resourceId}` : 'Resource'),
-      quantity: num(item.quantity),
-      requestedDurationDays: typeof item.requestedDurationDays === 'number' ? item.requestedDurationDays : undefined,
-    };
-  });
-  const createdAt = firstText(
-    request.createdAt,
-    request.created_at,
-    request.submittedAt,
-    request.submitted_at,
-    request.submittedDate,
-    request.requestDate,
-    request.requestedAt,
-    request.createdDate,
-    request.createdOn,
-    request.date,
-  );
-  const requesterObject = obj(request.requester);
-  const requiredDate = firstText(request.requiredDate, requestPayload.requiredDate);
   return {
     id: String(request.requestId),
     requestNumber,
@@ -157,8 +53,7 @@ function mapRequest(value: unknown): ResourceRequest {
     manufacturer: text(first.manufacturer),
     vendorId: text(first.vendorId),
     vendor: '',
-    projectId, project, teamId, team,
-    department: text(request.departmentName, text(obj(request.department).name, text(request.department))),
+    projectId: '', project: '', teamId, team: teamName, department: '',
     fulfilmentPreference: external ? 'External request' : 'Internal request',
     requiredDate,
     date: createdAt ? createdAt.slice(0, 10) : '',

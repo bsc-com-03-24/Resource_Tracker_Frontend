@@ -2,7 +2,7 @@
 
 import Link from 'next/link';
 import { useState, type FormEvent } from 'react';
-import { setPassword } from '@/lib/usersApi';
+import { requestPasswordCode, setPassword } from '@/lib/usersApi';
 
 function isStrongPassword(password: string): boolean {
   return (
@@ -23,9 +23,11 @@ export function PasswordSetupForm({
 }) {
   const [complete, setComplete] = useState(false);
   const [code, setCode] = useState(initialCode);
+  const [email, setEmail] = useState(initialEmail);
   const [password, setNewPassword] = useState('');
   const [confirm, setConfirm] = useState('');
   const [busy, setBusy] = useState(false);
+  const [resending, setResending] = useState(false);
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
 
@@ -64,6 +66,31 @@ export function PasswordSetupForm({
     }
   }
 
+  async function handleResendCode() {
+    const trimmedEmail = email.trim();
+    if (!trimmedEmail) {
+      setError('Add your email address before requesting a new code.');
+      return;
+    }
+
+    setError('');
+    setNotice('');
+    setResending(true);
+
+    try {
+      const result = await requestPasswordCode(trimmedEmail);
+      setNotice(result.message || 'A new password code has been sent.');
+    } catch (resendError) {
+      setError(
+        resendError instanceof Error
+          ? resendError.message
+          : 'Unable to resend the code.'
+      );
+    } finally {
+      setResending(false);
+    }
+  }
+
   return (
     <div className="flex flex-col gap-4">
       {error && (
@@ -91,19 +118,40 @@ export function PasswordSetupForm({
             )}
           </p>
           <label className="flex flex-col gap-1.5 text-sm font-medium">
-            Eight-digit setup or reset code
+            Email address
             <input
               required
-              inputMode="numeric"
-              minLength={8}
-              maxLength={8}
-              pattern="[0-9]{8}"
-              autoComplete="one-time-code"
-              value={code}
-              onChange={(event) => setCode(event.target.value)}
+              type="email"
+              autoComplete="email"
+              value={email}
+              onChange={(event) => setEmail(event.target.value)}
               className="w-full rounded-lg border border-border bg-surface px-3 py-2.5 text-sm"
             />
           </label>
+          <div className="flex items-center gap-2">
+            <label className="flex-1 flex flex-col gap-1.5 text-sm font-medium">
+              Eight-digit setup or reset code
+              <input
+                required
+                inputMode="numeric"
+                minLength={8}
+                maxLength={8}
+                pattern="[0-9]{8}"
+                autoComplete="one-time-code"
+                value={code}
+                onChange={(event) => setCode(event.target.value)}
+                className="w-full rounded-lg border border-border bg-surface px-3 py-2.5 text-sm"
+              />
+            </label>
+            <button
+              type="button"
+              onClick={handleResendCode}
+              disabled={resending || !email.trim()}
+              className="mt-6 rounded-lg border border-[#cdd9d4] bg-white px-3 py-2.5 text-xs font-semibold text-[#1f3d36] disabled:cursor-not-allowed disabled:opacity-50"
+            >
+              {resending ? 'Sending…' : 'Resend code'}
+            </button>
+          </div>
           <label className="flex flex-col gap-1.5 text-sm font-medium">
             New password
             <input

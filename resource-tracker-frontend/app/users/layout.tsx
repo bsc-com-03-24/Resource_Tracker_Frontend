@@ -2,12 +2,13 @@
 
 import type { ReactNode } from 'react';
 import { useCurrentUser } from '@/lib/useCurrentUser';
+import PageSkeleton from '@/components/ui/PageSkeleton';
 
 export default function UsersLayout({ children }: { children: ReactNode }) {
   const { user, loading } = useCurrentUser();
 
   if (loading) {
-    return <main className="p-6 text-sm text-muted-foreground">Checking access…</main>;
+    return <PageSkeleton />;
   }
 
   if (!user) return null;

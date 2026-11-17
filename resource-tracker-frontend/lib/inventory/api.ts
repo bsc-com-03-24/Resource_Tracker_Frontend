@@ -27,26 +27,28 @@ function mapResource(value: unknown): Resource {
   const quantity = number(r.quantity);
   const available = number(r.availableQuantity, quantity - number(r.reservedQuantity) - number(r.unavailableQuantity));
   return {
-    id: String(r.id ?? ''), name: String(r.name ?? ''), type: String(r.type ?? '').toUpperCase(),
+    id: String(r.id ?? ''), code: String(r.code ?? ''), name: String(r.name ?? ''), type: String(r.type ?? '').toUpperCase(),
     category: String(r.category ?? ''), unitOfMeasure: String(r.unitOfMeasure ?? ''), description: String(r.description ?? ''),
-    active: r.active !== false, manufacturer: '', batchNumber: '',
+    active: r.active !== false, manufacturer: '',
     total: quantity, available, reserved: number(r.reservedQuantity), unavailable: number(r.unavailableQuantity), reorderLevel: number(r.reorderLevel),
     department: nameOf(r.department), departmentId: typeof r.departmentId === 'number' ? r.departmentId : typeof record(r.department).id === 'number' ? record(r.department).id as number : undefined,
     location: String(r.location ?? ''), status: String(r.status ?? ''), updatedAt: String(r.updatedAt ?? r.createdAt ?? ''),
     preferredVendorId: typeof r.preferredVendorId === 'number' ? r.preferredVendorId : typeof record(r.preferredVendor).id === 'number' ? record(r.preferredVendor).id as number : null,
+    preferredVendor: nameOf(r.preferredVendor),
   };
 }
 
-function unwrapList(value: unknown): { content: unknown[]; total: number; page: number; size: number } {
+function unwrapList(value: unknown): { content: unknown[]; page: number; size: number; totalElements: number; totalPages: number } {
   const v = record(value);
-  const content = Array.isArray(v.content) ? v.content : Array.isArray(v.items) ? v.items : Array.isArray(value) ? value : null;
-  if (!content) throw new Error('The API returned an unexpected resource list response (expected an array, content, or items).');
-  return { content, total: number(v.totalElements, number(v.total, content.length)), page: number(v.number, number(v.page, 0)), size: number(v.size, number(v.pageSize, content.length || 1)) };
+  if (!Array.isArray(v.content) || typeof v.page !== 'number' || typeof v.size !== 'number' || typeof v.totalElements !== 'number' || typeof v.totalPages !== 'number') {
+    throw new Error('The API returned an invalid paginated resource response.');
+  }
+  return { content: v.content, page: v.page, size: v.size, totalElements: v.totalElements, totalPages: v.totalPages };
 }
 
 export async function fetchResources(p: ListParams, _user?: SessionUser): Promise<ResourceList> {
   void _user;
-  const qs = new URLSearchParams({ page: String(Math.max(0, p.page - 1)), size: String(p.pageSize), sort: 'name', direction: 'asc' });
+  const qs = new URLSearchParams({ page: String(Math.max(0, p.page)), size: String(p.size), sort: 'name', direction: 'asc' });
   if (p.q) qs.set('search', p.q);
   if (p.category) qs.set('category', p.category);
   if (p.department) {
@@ -61,11 +63,11 @@ export async function fetchResources(p: ListParams, _user?: SessionUser): Promis
   let page: ReturnType<typeof unwrapList>;
   try { page = unwrapList(raw); }
   catch (error) { throw new Error(`${endpoint}: ${error instanceof Error ? error.message : String(error)}`); }
-  const items = page.content.map(mapResource);
+  const content = page.content.map(mapResource);
   const facets = record(raw);
   const summary = record(facets.summary);
   const maybeNumber = (v: unknown) => typeof v === 'number' ? v : undefined;
-  return { items, total: page.total, page: page.page + 1, pageSize: page.size, lowStockCount: maybeNumber(facets.lowStockCount), summary: { resources: maybeNumber(summary.resources), requested: maybeNumber(summary.requested), allocated: maybeNumber(summary.allocated), received: maybeNumber(summary.received) }, facets: { categories: Array.isArray(record(facets.facets).categories) ? record(facets.facets).categories as string[] : [], departments: Array.isArray(record(facets.facets).departments) ? record(facets.facets).departments as string[] : [] } };
+  return { content, page: page.page, size: page.size, totalElements: page.totalElements, totalPages: page.totalPages, lowStockCount: maybeNumber(facets.lowStockCount), summary: { resources: maybeNumber(summary.resources), requested: maybeNumber(summary.requested), allocated: maybeNumber(summary.allocated), received: maybeNumber(summary.received) }, facets: { categories: Array.isArray(record(facets.facets).categories) ? record(facets.facets).categories as string[] : [], departments: Array.isArray(record(facets.facets).departments) ? record(facets.facets).departments as string[] : [] } };
 }
 
 export async function fetchResource(id: string, _user?: SessionUser): Promise<ResourceWithHistory> {
@@ -90,12 +92,6 @@ export async function addResource(input: CreateResourceInput, user?: SessionUser
   if (user?.role !== 'managing_director') {
     throw new Error('Only managing directors can add resources.');
   }
-  if (
-    input.type === 'INTERNAL' &&
-    (!Number.isInteger(input.departmentId) || !input.departmentId || input.departmentId < 1)
-  ) {
-    throw new Error('Choose a department for the internal resource.');
-  }
   const body: RecordValue = {
     name: input.name,
     type: input.type,
@@ -106,7 +102,6 @@ export async function addResource(input: CreateResourceInput, user?: SessionUser
     location: input.location,
     reorderLevel: input.reorderLevel,
   };
-  if (input.type === 'INTERNAL') body.departmentId = input.departmentId;
   if (input.type === 'EXTERNAL') {
     body.preferredVendorId = input.preferredVendorId ?? null;
   }
@@ -118,23 +113,44 @@ export async function addResource(input: CreateResourceInput, user?: SessionUser
 }
 
 export async function editResource(id: string, input: ResourceInput, _user?: SessionUser): Promise<Resource> {
-  void _user;
-  const original = await fetchResource(id);
-  const raw = await request<unknown>(`/resources/${encodeURIComponent(id)}`, { method: 'PUT', body: JSON.stringify({ name: input.name, category: input.category, unitOfMeasure: input.unitOfMeasure || original.resource.unitOfMeasure || 'unit', description: input.description || original.resource.description, location: input.location || original.resource.location, reorderLevel: input.reorderLevel, preferredVendorId: original.resource.preferredVendorId ?? null }) });
+  if (_user?.role !== 'managing_director') {
+    throw new Error('Only managing directors can edit resources.');
+  }
+  const raw = await request<unknown>(`/resources/${encodeURIComponent(id)}`, {
+    method: 'PUT',
+    body: JSON.stringify({
+      name: input.name,
+      type: input.type,
+      category: input.category,
+      unitOfMeasure: input.unitOfMeasure,
+      description: input.description,
+      quantity: input.quantity,
+      location: input.location,
+      reorderLevel: input.reorderLevel,
+      departmentId: input.departmentId,
+      preferredVendorId: input.preferredVendorId,
+      active: input.active,
+    }),
+  });
   return mapResource(raw);
 }
 
-export async function correctStock(id: string, newQuantity: number, reason: string): Promise<Resource> {
-  return mapResource(await request(`/resources/${encodeURIComponent(id)}/corrections`, { method: 'POST', body: JSON.stringify({ newQuantity, reason }) }));
+export async function correctStock(id: string, newQuantity: number, reason: string, user?: SessionUser): Promise<Resource> {
+  if (user?.role !== 'managing_director') {
+    throw new Error('Only managing directors can correct resource stock.');
+  }
+  const result = await request<unknown>(`/resources/${encodeURIComponent(id)}/corrections`, {
+    method: 'POST',
+    body: JSON.stringify({ newQuantity, reason }),
+  });
+  const correction = record(result);
+  if (typeof correction.movementId !== 'number' || typeof correction.resourceId !== 'number' || typeof correction.quantityChange !== 'number') {
+    throw new Error('The API returned an invalid stock correction response.');
+  }
+  return fetchResourceRecord(id);
 }
 
 export async function fetchMovementHistory(id: string): Promise<unknown[]> {
   const raw = await request<unknown>(`/resources/${encodeURIComponent(id)}/movement-history`);
   return Array.isArray(raw) ? raw : Array.isArray(record(raw).content) ? record(raw).content as unknown[] : [];
-}
-
-// The legacy return form does not collect the documented correction reason/new quantity.
-export async function recordReturn(_id?: string, _input?: unknown, _user?: SessionUser): Promise<Resource> {
-  void _id; void _input; void _user;
-  throw new Error('This action needs the stock correction workflow (new quantity and reason), which is not available in the current return form.');
 }

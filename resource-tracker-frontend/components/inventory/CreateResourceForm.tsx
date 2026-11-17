@@ -5,7 +5,6 @@ import { useEffect, useState, type FormEvent } from 'react';
 import { useRouter } from 'next/navigation';
 import { useCurrentUser } from '@/lib/useCurrentUser';
 import { addResource } from '@/lib/inventory/api';
-import { getDepartments } from '@/app/api/departmentsApi';
 import { getVendors, type VendorOption } from '@/lib/requestReference';
 import {
   isResourceCategory,
@@ -34,7 +33,6 @@ export default function CreateResourceForm() {
     location: '',
     reorderLevel: '',
     preferredVendorId: '',
-    departmentId: '',
   });
   const [error, setError] = useState('');
   const [saving, setSaving] = useState(false);
@@ -42,41 +40,9 @@ export default function CreateResourceForm() {
   const [vendors, setVendors] = useState<VendorOption[]>([]);
   const [vendorsLoading, setVendorsLoading] = useState(false);
   const [vendorsError, setVendorsError] = useState('');
-  const [departments, setDepartments] = useState<Array<{ id: number; name: string }>>([]);
-  const [departmentsLoading, setDepartmentsLoading] = useState(false);
-  const [departmentsError, setDepartmentsError] = useState('');
-
   const category = isResourceCategory(values.category) ? values.category : null;
   const unitOptions = category ? RESOURCE_CATEGORY_UNITS[category] : [];
   const isExternal = values.type === 'EXTERNAL';
-
-  useEffect(() => {
-    if (user?.role !== 'managing_director' || values.type !== 'INTERNAL') return;
-    let active = true;
-    setDepartmentsLoading(true);
-    setDepartmentsError('');
-    getDepartments({ page: 0, size: 100, active: true })
-      .then((result) => {
-        if (active) {
-          setDepartments(
-            result.content.map(({ id, name }) => ({ id, name }))
-          );
-        }
-      })
-      .catch((cause: unknown) => {
-        if (active) {
-          setDepartmentsError(
-            cause instanceof Error ? cause.message : 'Unable to load departments.'
-          );
-        }
-      })
-      .finally(() => {
-        if (active) setDepartmentsLoading(false);
-      });
-    return () => {
-      active = false;
-    };
-  }, [user?.role, values.type]);
 
   useEffect(() => {
     if (!isExternal) return;
@@ -110,7 +76,8 @@ export default function CreateResourceForm() {
       ...(name === 'type'
         ? {
             preferredVendorId: value === 'EXTERNAL' ? current.preferredVendorId : '',
-            departmentId: value === 'INTERNAL' ? current.departmentId : '',
+            quantity: value === 'EXTERNAL' ? '' : current.quantity,
+            reorderLevel: value === 'EXTERNAL' ? '' : current.reorderLevel,
           }
         : {}),
     }));
@@ -125,23 +92,18 @@ export default function CreateResourceForm() {
       return;
     }
 
-    const departmentId = values.departmentId === '' ? undefined : Number(values.departmentId);
-    if (
-      values.type === 'INTERNAL' &&
-      (!departmentId || !Number.isInteger(departmentId) || departmentId < 1)
-    ) {
-      setError('Choose a department for the internal resource.');
-      return;
-    }
-
     const name = values.name.trim();
     if (!name) {
       setError('Enter a resource name.');
       return;
     }
 
-    const quantity = values.quantity === '' ? undefined : Number(values.quantity);
-    const reorderLevel = values.reorderLevel === '' ? undefined : Number(values.reorderLevel);
+    const quantity =
+      !isExternal && values.quantity !== '' ? Number(values.quantity) : undefined;
+    const reorderLevel =
+      !isExternal && values.reorderLevel !== ''
+        ? Number(values.reorderLevel)
+        : undefined;
     const preferredVendorId = isExternal && values.preferredVendorId !== ''
       ? Number(values.preferredVendorId)
       : undefined;
@@ -176,7 +138,6 @@ export default function CreateResourceForm() {
       location: values.location.trim() || undefined,
       reorderLevel,
       preferredVendorId,
-      departmentId,
     };
 
     setSaving(true);
@@ -233,7 +194,7 @@ export default function CreateResourceForm() {
           <p className="mt-1 text-sm text-[#5f6b66]">
             {isExternal
               ? 'Create an external resource.'
-              : 'Create an internal resource for a selected department.'}
+              : 'Create an internal resource.'}
           </p>
         </div>
         <Link
@@ -320,29 +281,33 @@ export default function CreateResourceForm() {
           </select>
         </label>
 
-        <label className="text-sm font-medium">
-          Quantity
-          <input
-            type="number"
-            min="0"
-            step="1"
-            value={values.quantity}
-            onChange={(event) => updateValue('quantity', event.target.value)}
-            className={fieldClass}
-          />
-        </label>
+        {!isExternal && (
+          <>
+            <label className="text-sm font-medium">
+              Quantity
+              <input
+                type="number"
+                min="0"
+                step="1"
+                value={values.quantity}
+                onChange={(event) => updateValue('quantity', event.target.value)}
+                className={fieldClass}
+              />
+            </label>
 
-        <label className="text-sm font-medium">
-          Reorder level
-          <input
-            type="number"
-            min="0"
-            step="1"
-            value={values.reorderLevel}
-            onChange={(event) => updateValue('reorderLevel', event.target.value)}
-            className={fieldClass}
-          />
-        </label>
+            <label className="text-sm font-medium">
+              Reorder level
+              <input
+                type="number"
+                min="0"
+                step="1"
+                value={values.reorderLevel}
+                onChange={(event) => updateValue('reorderLevel', event.target.value)}
+                className={fieldClass}
+              />
+            </label>
+          </>
+        )}
 
         <label className="text-sm font-medium">
           Location
@@ -396,37 +361,6 @@ export default function CreateResourceForm() {
             className={fieldClass}
           />
         </label>
-
-        {values.type === 'INTERNAL' && (
-          <label className="text-sm font-medium">
-            Department
-            <select
-              required
-              value={values.departmentId}
-              disabled={departmentsLoading || Boolean(departmentsError)}
-              onChange={(event) => updateValue('departmentId', event.target.value)}
-              className={fieldClass}
-            >
-              <option value="">
-                {departmentsLoading
-                  ? 'Loading departments…'
-                  : departmentsError
-                    ? 'Departments unavailable'
-                    : 'Select department'}
-              </option>
-              {departments.map((department) => (
-                <option key={department.id} value={department.id}>
-                  {department.name}
-                </option>
-              ))}
-            </select>
-            {departmentsError && (
-              <span role="alert" className="mt-1 block text-xs text-[#7a3a24]">
-                Could not load departments: {departmentsError}
-              </span>
-            )}
-          </label>
-        )}
 
         {isExternal && (
           <p className="text-sm text-[#5f6b66] sm:col-span-2">

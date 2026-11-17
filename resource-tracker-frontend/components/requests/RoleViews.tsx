@@ -12,6 +12,7 @@ import RequestDetailPage from "./RequestDetailPage";
 import RequestForm from "@/app/requests/RequestForm";
 import RequestHistory from "./RequestHistory";
 import ReturnsQueue from "./ReturnsQueue";
+import PageSkeleton from "@/components/ui/PageSkeleton";
 
 // The request pages show what is relevant to whoever is logged in.
 // Who that is comes from useCurrentUser (lib/useCurrentUser.ts), same as Inventory.
@@ -33,7 +34,7 @@ function Gate({
   children: (user: SessionUser) => ReactNode;
 }) {
   const { user, loading } = useCurrentUser();
-  if (loading || !user) return <p className="text-sm text-gray-500">Loading...</p>;
+  if (loading || !user) return <PageSkeleton />;
   if (allow && !allow.includes(user.role)) {
     return <Message>This page is not available for your role.</Message>;
   }
@@ -65,6 +66,7 @@ export function RequestsHome() {
                 description="Every request you have made and where it stands. Open one for the full details."
                 basePath="/requests"
                 filters="basic"
+                showSummary={false}
                 action={
                   <div className="flex flex-wrap gap-3">
                     <Link href="/requests/resources" className={secondaryLink}>

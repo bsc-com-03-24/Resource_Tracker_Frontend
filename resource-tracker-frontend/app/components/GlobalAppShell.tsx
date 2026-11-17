@@ -59,7 +59,7 @@ export default function GlobalAppShell({
     };
   }, [user]);
 
-  if (pathname === '/login' || pathname === '/password-setup') {
+  if (pathname === '/' || pathname === '/login' || pathname === '/password-setup') {
     return <>{children}</>;
   }
 

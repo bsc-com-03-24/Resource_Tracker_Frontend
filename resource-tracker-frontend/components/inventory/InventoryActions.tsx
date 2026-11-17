@@ -4,7 +4,6 @@ import { useState } from 'react';
 import {
   correctStock,
   editResource,
-  recordReturn,
 } from '../../lib/inventory/api';
 import { can, type InventoryAction } from '../../lib/inventory/permissions';
 import {
@@ -22,8 +21,8 @@ type ButtonDef = {
 };
 
 const BUTTONS: ButtonDef[] = [
-  { mode: 'return', label: 'Record return', action: 'recordReturn', forResource: true },
   { mode: 'edit', label: 'Edit details', action: 'editResource', forResource: true },
+  { mode: 'correction', label: 'Correct stock', action: 'correctStock', forResource: true },
 ];
 
 type Props = {
@@ -49,27 +48,24 @@ export default function InventoryActions({ user, resource, onDone }: Props) {
       if (!resource) throw new Error('No resource selected.');
       const input: ResourceInput = {
         name: text('name'),
+        type: text('type'),
         category: text('category'),
-        manufacturer: text('manufacturer'),
-        batchNumber: text('batchNumber'),
-        department: text('department'),
-        total: n('total'),
+        unitOfMeasure: text('unitOfMeasure'),
+        description: text('description'),
+        location: text('location'),
+        quantity: n('quantity'),
+        departmentId: text('departmentId') ? n('departmentId') : null,
+        preferredVendorId: text('preferredVendorId') ? n('preferredVendorId') : null,
+        active: text('active') === 'true',
         reorderLevel: n('reorderLevel'),
-        unitOfMeasure: resource?.unitOfMeasure || 'unit',
-        description: resource?.description || '',
-        location: resource?.location || '',
       };
-      let saved = await editResource(resource.id, input, user);
-      if (input.total !== resource.total) {
-        saved = await correctStock(resource.id, input.total, text('correctionReason'));
-      }
+      const saved = await editResource(resource.id, input, user);
       return { saved, message: `${saved.name} was updated.` };
     }
 
     if (!resource) throw new Error('No resource selected.');
-    const input = { quantity: n('quantity'), party: text('party') };
-    const saved = await recordReturn(resource.id, input, user);
-    return { saved, message: `${input.quantity} returned. ${saved.name} now has ${saved.available} available.` };
+    const saved = await correctStock(resource.id, n('newQuantity'), text('reason'), user);
+    return { saved, message: `${saved.name} stock quantity corrected.` };
   }
 
   async function handleSubmit(values: DialogValues) {

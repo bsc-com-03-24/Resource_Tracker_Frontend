@@ -30,21 +30,13 @@ test('accepts valid internal request data and returns no summary', () => {
   assert.equal(requestValidationSummary(errors), null);
 });
 
-test('duration is conditional and fulfilment preference is required for external resources', () => {
-  const external = {
-    ...valid,
-    resourceId: 'external1',
-    resourceSource: 'external',
-    requestedDurationDays: '',
-    fulfilmentPreference: '',
-    vendorId: '2',
-    unitPrice: '100',
-    category: 'OTHER',
-    unitOfMeasure: 'unit',
-  };
+test('duration and fulfilment preference are conditional for external resources', () => {
+  const external = { ...valid, resourceId: 'external1', resourceSource: 'external', requestedDurationDays: '', fulfilmentPreference: '', unitPrice: '0', category: 'OTHER', unitOfMeasure: 'unit' };
   const errors = requestFormValidation(external, 'IT', [{ id: 'external1', type: 'EXTERNAL', available: 0 }], undefined, teams, projects);
   assert.equal(errors.requestedDurationDays, undefined);
-  assert.match(errors.fulfilmentPreference, /Choose a fulfilment preference/);
+  assert.equal(errors.fulfilmentPreference, undefined);
+  assert.match(errors.vendorId, /Choose a vendor/);
+  assert.match(requestValidationSummary(errors), /Vendor:/);
 });
 
 test('accepts zero in fields where zero is valid and rejects it for positive IDs', () => {

@@ -121,39 +121,13 @@ export default function RequestDetails({
         <p className="mt-1 whitespace-pre-wrap text-sm">{r.description || "—"}</p>
       </div>
 
-      <section aria-labelledby="requested-resources-heading">
-        <h3 id="requested-resources-heading" className="text-sm font-semibold text-gray-700">Requested resources</h3>
-        <ul className="mt-2 divide-y divide-gray-100 rounded-md border border-gray-100 px-3">
-          {requestedLineItems.map((item, index) => (
-            <li key={item.lineItemId ?? `${item.resourceId}-${index}`} className="flex items-center justify-between gap-4 py-2 text-sm">
-              <span>{item.name || (item.resourceId ? `Resource ${item.resourceId}` : "Resource")}</span>
-              <span className="shrink-0 font-medium">Quantity: {item.quantity}</span>
-            </li>
-          ))}
-        </ul>
-      </section>
-
-      <dl className="grid grid-cols-2 gap-3 text-sm">
-        <div>
-          <dt className="text-gray-500">Project</dt>
-          <dd>{externalNames?.project || r.project || "Not available"}</dd>
-        </div>
-        <div>
-          <dt className="text-gray-500">Requesting team</dt>
-          <dd>{externalNames?.team || r.team || "Not available"}</dd>
-        </div>
-        <div>
-          <dt className="text-gray-500">Justification</dt>
-          <dd>{r.justification || "Not available"}</dd>
-        </div>
-        <div>
-          <dt className="text-gray-500">Priority</dt>
-          <dd className="capitalize">{r.priority ?? "Not set yet"}</dd>
-        </div>
-        <div>
-          <dt className="text-gray-500">Request date</dt>
-          <dd>{requestDate}</dd>
-        </div>
+      <dl className="grid grid-cols-1 gap-3 text-sm">
+        {items.map(([label, value]) => (
+          <div key={label} className="rounded-lg border border-stone-200 bg-stone-50 px-3 py-2">
+            <dt className="text-gray-500">{label}</dt>
+            <dd className={label === "Priority" && r.priority ? "mt-1 capitalize text-stone-900" : "mt-1 text-stone-900"}>{value}</dd>
+          </div>
+        ))}
       </dl>
 
       {r.assignment && (

@@ -1,24 +1,24 @@
 'use client';
 
 import { useRouter } from 'next/navigation';
-import { useCallback, useEffect, useMemo, useState, type FormEvent } from 'react';
+import { useCallback, useEffect, useState, type FormEvent } from 'react';
 import { useCurrentUser } from '@/lib/useCurrentUser';
 import {
   createUser,
   getDepartments,
-  getTeams,
   getUsers,
   resendUserSetup,
   setUserActive,
+  updateUser,
   updateUserRole,
   type CreateUserInput,
   type DepartmentOption,
   type ManagedRole,
   type ManagedUser,
-  type TeamOption,
   UserApiError,
 } from '../../lib/usersApi';
 import type { UsersFilters } from '../../types/users';
+import PageSkeleton from '@/components/ui/PageSkeleton';
 
 const ROLE_OPTIONS: Array<{ value: ManagedRole; label: string }> = [
   { value: 'TEAM_LEAD', label: 'Team Lead' },
@@ -29,6 +29,13 @@ const ROLE_OPTIONS: Array<{ value: ManagedRole; label: string }> = [
 const INITIAL_FORM: CreateUserInput = {
   username: '',
   email: '',
+  firstName: '',
+  middleName: '',
+  lastName: '',
+  position: '',
+  phone: '',
+  address: '',
+  title: '',
   role: 'TEAM_LEAD',
   teamIds: [],
 };
@@ -96,14 +103,11 @@ export default function UsersPage() {
   const { user, loading: userLoading } = useCurrentUser();
   const [users, setUsers] = useState<ManagedUser[]>([]);
   const [departments, setDepartments] = useState<DepartmentOption[]>([]);
-  const [teams, setTeams] = useState<TeamOption[]>([]);
   const [form, setForm] = useState<CreateUserInput>(INITIAL_FORM);
   const [showForm, setShowForm] = useState(false);
   const [loading, setLoading] = useState(true);
   const [departmentsLoading, setDepartmentsLoading] = useState(true);
-  const [teamsLoading, setTeamsLoading] = useState(true);
   const [departmentsError, setDepartmentsError] = useState('');
-  const [teamsError, setTeamsError] = useState('');
   const [saving, setSaving] = useState(false);
   const [busyUsers, setBusyUsers] = useState<number[]>([]);
   const [usersLoadError, setUsersLoadError] = useState('');
@@ -111,25 +115,20 @@ export default function UsersPage() {
   const [notice, setNotice] = useState('');
   const [filters, setFilters] = useState<UsersFilters>({
     page: 0,
-    size: 100,
+    size: 20,
     sort: 'username',
     direction: 'asc',
   });
   const [searchInput, setSearchInput] = useState('');
   const [totalElements, setTotalElements] = useState(0);
   const [totalPages, setTotalPages] = useState(0);
+  const [editingUser, setEditingUser] = useState<ManagedUser | null>(null);
+  const [editForm, setEditForm] = useState({
+    firstName: '', middleName: '', lastName: '', position: '', phone: '', address: '', title: '',
+  });
 
-  const admin = user?.role === 'admin';
+  const admin = user?.role === 'admin' || user?.role === 'managing_director';
   const currentUserId = user?.id;
-  const departmentTeams = useMemo(
-    () =>
-      form.departmentId === undefined
-        ? teams
-        : teams.filter((team) => team.departmentId === form.departmentId),
-    [form.departmentId, teams]
-  );
-  const requiresTeam = form.role === 'TEAM_LEAD';
-  const showsDepartment = form.role === 'TEAM_LEAD';
 
   const loadData = useCallback(async () => {
     setLoading(true);
@@ -137,14 +136,15 @@ export default function UsersPage() {
     setError('');
     setUsersLoadError('');
     setDepartmentsError('');
-    setTeamsError('');
-    setTeamsLoading(true);
 
     const usersRequest = getUsers(filters)
       .then((result) => {
         setUsers(result.content);
         setTotalElements(result.totalElements);
         setTotalPages(result.totalPages);
+        setFilters(current => current.page === result.page && current.size === result.size
+          ? current
+          : { ...current, page: result.page, size: result.size });
       })
       .catch((loadError: unknown) => {
         const message =
@@ -166,18 +166,7 @@ export default function UsersPage() {
       })
       .finally(() => setDepartmentsLoading(false));
 
-    const teamsRequest = getTeams()
-      .then(setTeams)
-      .catch((loadError: unknown) => {
-        setTeamsError(
-          loadError instanceof Error
-            ? loadError.message
-            : 'Unable to load teams.'
-        );
-      });
-    const trackedTeamsRequest = teamsRequest.finally(() => setTeamsLoading(false));
-
-    await Promise.all([usersRequest, departmentsRequest, trackedTeamsRequest]);
+    await Promise.all([usersRequest, departmentsRequest]);
   }, [filters]);
 
   useEffect(() => {
@@ -201,10 +190,6 @@ export default function UsersPage() {
     event.preventDefault();
     setError('');
     setNotice('');
-    if (requiresTeam && form.teamIds.length === 0) {
-      setError('Select at least one team for a Team Lead account.');
-      return;
-    }
     setSaving(true);
     try {
       const created = await createUser(form);
@@ -247,6 +232,24 @@ export default function UsersPage() {
       setError(userActionError(createError, 'create this account'));
     } finally {
       setSaving(false);
+    }
+  }
+
+  async function handleProfileSave(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (!editingUser) return;
+    setError('');
+    setNotice('');
+    setBusy(editingUser.id, true);
+    try {
+      const updated = await updateUser(editingUser.id, editForm);
+      setUsers(current => current.map(person => person.id === updated.id ? updated : person));
+      setEditingUser(null);
+      setNotice(`Updated ${updated.fullName}'s profile.`);
+    } catch (updateError) {
+      setError(userActionError(updateError, 'update the user profile'));
+    } finally {
+      setBusy(editingUser.id, false);
     }
   }
 
@@ -312,14 +315,14 @@ export default function UsersPage() {
   }
 
   if (userLoading) {
-    return <main className="p-6 text-sm text-muted-foreground">Loading account…</main>;
+    return <PageSkeleton />;
   }
   if (!admin) {
     return (
       <main className="mx-auto max-w-3xl p-6">
         <h1 className="text-2xl font-semibold">Access restricted</h1>
         <p className="mt-2 text-sm text-muted-foreground">
-          Only users with the ADMIN role can manage user accounts.
+          Only administrators and managing directors can manage user accounts.
         </p>
       </main>
     );
@@ -358,12 +361,40 @@ export default function UsersPage() {
         </p>
       )}
 
+      {editingUser && (
+        <section className="rounded-xl border border-border bg-surface p-4">
+          <div className="mb-3 flex items-center justify-between">
+            <h2 className="text-lg font-semibold">Edit {editingUser.fullName}</h2>
+            <button type="button" onClick={() => setEditingUser(null)} className="text-sm underline">Cancel</button>
+          </div>
+          <form onSubmit={handleProfileSave} className="grid gap-4 md:grid-cols-2">
+            {([
+              ['firstName', 'First name', true],
+              ['middleName', 'Middle name', false],
+              ['lastName', 'Last name', true],
+              ['position', 'Position', false],
+              ['phone', 'Phone', false],
+              ['address', 'Address', false],
+              ['title', 'Title', false],
+            ] as const).map(([field, label, required]) => (
+              <label key={field} className="flex flex-col gap-1.5 text-sm font-medium">
+                {label}
+                <input required={required} maxLength={200} value={editForm[field]} onChange={event => setEditForm(current => ({ ...current, [field]: event.target.value }))} className="rounded-lg border border-border bg-surface px-3 py-2.5 font-normal" />
+              </label>
+            ))}
+            <button type="submit" disabled={busyUsers.includes(editingUser.id)} className="rounded-lg bg-accent px-4 py-2.5 text-sm font-medium text-accent-foreground disabled:opacity-50">
+              Save profile
+            </button>
+          </form>
+        </section>
+      )}
+
       {showForm && (
         <section className="rounded-xl border border-border bg-surface p-4">
           <h2 className="mb-1 text-lg font-semibold">Create a user</h2>
           <form onSubmit={handleCreate} className="grid gap-4 md:grid-cols-2">
             <label className="flex flex-col gap-1.5 text-sm font-medium">
-              Name
+              Username
               <input
                 required
                 minLength={3}
@@ -375,6 +406,18 @@ export default function UsersPage() {
                 }
                 className="rounded-lg border border-border bg-surface px-3 py-2.5 font-normal"
               />
+            </label>
+            <label className="flex flex-col gap-1.5 text-sm font-medium">
+              First name
+              <input required maxLength={50} value={form.firstName} onChange={event => setForm(current => ({ ...current, firstName: event.target.value }))} className="rounded-lg border border-border bg-surface px-3 py-2.5 font-normal" />
+            </label>
+            <label className="flex flex-col gap-1.5 text-sm font-medium">
+              Last name
+              <input required maxLength={50} value={form.lastName} onChange={event => setForm(current => ({ ...current, lastName: event.target.value }))} className="rounded-lg border border-border bg-surface px-3 py-2.5 font-normal" />
+            </label>
+            <label className="flex flex-col gap-1.5 text-sm font-medium">
+              Middle name (optional)
+              <input maxLength={50} value={form.middleName} onChange={event => setForm(current => ({ ...current, middleName: event.target.value }))} className="rounded-lg border border-border bg-surface px-3 py-2.5 font-normal" />
             </label>
             <label className="flex flex-col gap-1.5 text-sm font-medium">
               Email
@@ -399,10 +442,6 @@ export default function UsersPage() {
                     setForm((current) => ({
                       ...current,
                       role,
-                      departmentId: role === 'TEAM_LEAD'
-                        ? current.departmentId
-                        : undefined,
-                      teamIds: role === 'TEAM_LEAD' ? current.teamIds : [],
                     }));
                   }
                 }}
@@ -415,9 +454,7 @@ export default function UsersPage() {
                 ))}
               </select>
             </label>
-            {showsDepartment && (
-              <>
-                <label className="flex flex-col gap-1.5 text-sm font-medium">
+            <label className="flex flex-col gap-1.5 text-sm font-medium">
                   Department (optional)
                   <select
                     value={form.departmentId ?? ''}
@@ -428,7 +465,6 @@ export default function UsersPage() {
                         departmentId: event.target.value
                           ? Number(event.target.value)
                           : undefined,
-                        teamIds: [],
                       }))
                     }
                     className="rounded-lg border border-border bg-surface px-3 py-2.5 font-normal"
@@ -438,7 +474,7 @@ export default function UsersPage() {
                         ? 'Loading departments…'
                         : departmentsError
                           ? 'Departments unavailable'
-                          : 'All departments'}
+                          : 'No department'}
                     </option>
                     {departments.map((department) => (
                       <option key={department.id} value={department.id}>
@@ -447,80 +483,19 @@ export default function UsersPage() {
                     ))}
                   </select>
                 </label>
-                {departmentsError && (
-                  <p role="alert" className="text-sm text-danger md:col-span-2">
-                    Could not load departments: {departmentsError}
-                  </p>
-                )}
-              </>
-            )}
-            {requiresTeam && (
-              <fieldset className="md:col-span-2">
-                <legend className="mb-2 text-sm font-medium">
-                  Teams (select at least one)
-                </legend>
-                {teamsLoading ? (
-                  <p className="text-sm text-muted-foreground">Loading teams…</p>
-                ) : teamsError ? (
-                  <p className="text-sm text-danger" role="alert">
-                    Teams are unavailable, so team assignments cannot be selected.
-                  </p>
-                ) : departmentTeams.length === 0 ? (
-                  <p className="text-sm text-muted-foreground">
-                    {form.departmentId === undefined
-                      ? 'No active teams are available.'
-                      : 'No active teams are available in this department.'}
-                  </p>
-                ) : (
-                  <details className="max-w-lg rounded-lg border border-border">
-                    <summary className="cursor-pointer px-3 py-2.5 text-sm">
-                      {form.teamIds.length
-                        ? `${form.teamIds.length} team${form.teamIds.length === 1 ? '' : 's'} selected`
-                        : 'Select teams'}
-                    </summary>
-                    <div className="grid gap-2 border-t border-border p-3">
-                      {departmentTeams.map((team) => {
-                        const departmentName = departments.find(
-                          (department) => department.id === team.departmentId
-                        )?.name;
-                        return (
-                          <label key={team.id} className="flex items-center gap-2 text-sm">
-                            <input
-                              type="checkbox"
-                              checked={form.teamIds.includes(team.id)}
-                              onChange={(event) =>
-                                setForm((current) => ({
-                                  ...current,
-                                  teamIds: event.target.checked
-                                    ? [...current.teamIds, team.id]
-                                    : current.teamIds.filter((id) => id !== team.id),
-                                }))
-                              }
-                            />
-                            {team.name}
-                            {departmentName ? ` — ${departmentName}` : ''}
-                          </label>
-                        );
-                      })}
-                    </div>
-                  </details>
-                )}
-              </fieldset>
-            )}
+            {departmentsError && <p role="alert" className="text-sm text-danger md:col-span-2">Could not load departments: {departmentsError}</p>}
+            {([
+              ['position', 'Position'], ['phone', 'Phone'], ['address', 'Address'], ['title', 'Title'],
+            ] as const).map(([field, label]) => (
+              <label key={field} className="flex flex-col gap-1.5 text-sm font-medium">
+                {label} (optional)
+                <input maxLength={200} value={form[field] ?? ''} onChange={event => setForm(current => ({ ...current, [field]: event.target.value }))} className="rounded-lg border border-border bg-surface px-3 py-2.5 font-normal" />
+              </label>
+            ))}
             <div className="md:col-span-2">
-              {teamsError && (
-                <p role="alert" className="mb-3 text-sm text-danger">
-                   {teamsError}
-                </p>
-              )}
               <button
                 type="submit"
-                disabled={
-                  saving ||
-                  (requiresTeam && teamsLoading) ||
-                  (requiresTeam &&
-                    (Boolean(teamsError) || departmentTeams.length === 0))
-                }
+                disabled={saving}
                 className="rounded-lg bg-accent px-4 py-2.5 text-sm font-medium text-accent-foreground disabled:opacity-60"
               >
                 {saving ? 'Creating…' : 'Create account'}
@@ -534,7 +509,7 @@ export default function UsersPage() {
         <div className="border-b border-border px-5 py-4">
           <h2 className="font-semibold">All users</h2>
           <p className="mt-1 text-sm text-muted-foreground">
-            Account identifiers, role, assignments, and password setup status.
+            Account details, role, assignments, and password setup status.
           </p>
           <form
             onSubmit={(event) => {
@@ -604,7 +579,7 @@ export default function UsersPage() {
           </form>
         </div>
         {loading ? (
-          <p className="p-5 text-sm text-muted-foreground">Loading users…</p>
+          <PageSkeleton contentOnly />
         ) : usersLoadError ? (
           <p role="alert" className="p-5 text-sm text-danger">
             Could not load users: {usersLoadError}
@@ -616,34 +591,23 @@ export default function UsersPage() {
             <table className="w-full min-w-[1100px] text-left text-sm">
               <thead className="bg-surface-variant text-xs uppercase text-muted-foreground">
                 <tr>
-                  <th className="px-4 py-3">ID / Name</th>
+                  <th className="px-4 py-3">Name</th>
                   <th className="px-4 py-3">Username</th>
                   <th className="px-4 py-3">Email</th>
                   <th className="px-4 py-3">Role</th>
                   <th className="px-4 py-3">Department</th>
-                  <th className="px-4 py-3">Teams / projects</th>
+                  <th className="px-4 py-3">Teams</th>
                   <th className="px-4 py-3">Account / setup</th>
                   <th className="px-4 py-3">Actions</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-border">
                 {users.map((person) => {
-                  const personTeams = teams.filter(
-                    (team) =>
-                      person.teamIds.includes(team.id) ||
-                      person.teamNames.some(
-                        (name) => name.toLowerCase() === team.name.toLowerCase()
-                      )
-                  );
-                  const projectNames = Array.from(
-                    new Set(personTeams.flatMap((team) => team.projects))
-                  );
                   const busy = busyUsers.includes(person.id);
                   const isSelf = person.id === currentUserId;
                   return (
                     <tr key={person.id} className="align-top">
                       <td className="px-4 py-3">
-                        <span className="block text-xs text-muted-foreground">#{person.id}</span>
                         <span className="font-medium">{person.fullName}</span>
                       </td>
                       <td className="px-4 py-3">{person.username}</td>
@@ -680,14 +644,7 @@ export default function UsersPage() {
                       </td>
                       <td className="px-4 py-3">{person.department?.name ?? '—'}</td>
                       <td className="px-4 py-3">
-                        <span className="block">
-                          {person.teamNames.length
-                            ? person.teamNames.join(', ')
-                            : personTeams.map((team) => team.name).join(', ') || '—'}
-                        </span>
-                        <span className="mt-1 block text-xs text-muted-foreground">
-                          Projects: {projectNames.join(', ') || '—'}
-                        </span>
+                        {person.teamNames.join(', ') || '—'}
                       </td>
                       <td className="px-4 py-3">
                         <span>{person.active === null ? 'Status unavailable' : person.active ? 'Active' : 'Inactive'}</span>
@@ -697,6 +654,25 @@ export default function UsersPage() {
                       </td>
                       <td className="px-4 py-3">
                         <div className="flex flex-col items-start gap-2">
+                          <button
+                            type="button"
+                            disabled={busy || isSelf}
+                            onClick={() => {
+                              setEditingUser(person);
+                              setEditForm({
+                                firstName: person.firstName,
+                                middleName: person.middleName ?? '',
+                                lastName: person.lastName,
+                                position: person.position ?? '',
+                                phone: person.phone ?? '',
+                                address: person.address ?? '',
+                                title: person.title ?? '',
+                              });
+                            }}
+                            className="text-left text-xs font-medium text-accent underline disabled:opacity-50"
+                          >
+                            Edit profile
+                          </button>
                           {person.passwordSet === false && person.active === true && (
                             <button
                               type="button"

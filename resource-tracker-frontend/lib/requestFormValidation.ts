@@ -12,11 +12,11 @@ type TeamOption = { id: number; name: string };
 
 const labels: Record<string, string> = {
   resourceName: "Name", projectId: "Project", teamId: "Team", justification: "Justification",
-  fulfilmentPreference: "Fulfilment Preference", requestedDurationDays: "Requested Duration (Days)",
-  description: "Description", quantity: "Quantity", requiredDate: "Required Date", department: "Department",
+  requestedDurationDays: "Requested Duration (Days)", description: "Description",
+  quantity: "Quantity", requiredDate: "Required Date", vendorId: "Vendor",
 };
 
-export function requestFormValidation(v: RequestFormValues, department: string, resources: Resource[], initialDate?: string, teams: TeamOption[] = [], projects: ProjectOption[] = []): RequestFieldError {
+export function requestFormValidation(v: RequestFormValues, _department: string, resources: Resource[], initialDate?: string, teams: TeamOption[] = [], projects: ProjectOption[] = []): RequestFieldError {
   const errors: RequestFieldError = {};
   const resource = resources.find((item) => item.id === v.resourceId);
   const source = resource ? resource.type === "INTERNAL" ? "internal" : resource.type === "EXTERNAL" ? "external" : "" : v.resourceSource;
@@ -32,10 +32,9 @@ export function requestFormValidation(v: RequestFormValues, department: string, 
   else if (!projects.some((project) => project.id === v.projectId && project.teamId === team?.id)) errors.projectId = "Choose a project assigned to the selected team.";
   if (!v.justification) errors.justification = "Choose a justification.";
   else if (`${v.justification}: ${v.description.trim()}`.length > 500) errors.justification = "Justification and description must fit within 500 characters.";
-  if (source === "external" && !v.fulfilmentPreference) errors.fulfilmentPreference = "Choose a fulfilment preference.";
   if (source === "internal") errors.requestedDurationDays = requestedDurationDaysError(v.requestedDurationDays);
   if (source === "external") {
-    if (!v.vendorId.trim() || !Number.isSafeInteger(Number(v.vendorId)) || Number(v.vendorId) < 1) errors.vendorId = "Choose a vendor for external procurement.";
+    if (!Number.isSafeInteger(Number(v.vendorId)) || Number(v.vendorId) < 1) errors.vendorId = "Choose a vendor for external procurement.";
     if (!v.unitPrice.trim() || !Number.isFinite(Number(v.unitPrice)) || Number(v.unitPrice) < 0) errors.unitPrice = "Enter a valid unit price.";
     if (!("CONSUMABLE|EQUIPMENT|SOFTWARE|OTHER".split("|").includes(v.category.toUpperCase()))) errors.category = "Choose a documented resource category.";
     if (!v.unitOfMeasure.trim()) errors.unitOfMeasure = "Enter the unit of measure.";

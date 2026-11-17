@@ -10,9 +10,10 @@ const roleMap = {
   MANAGING_DIRECTOR: 'managing_director',
 } as const;
 
-export async function GET() {
+export async function GET(request: Request) {
   const cookieStore = await cookies();
-  const accessToken = cookieStore.get(ACCESS_TOKEN_COOKIE)?.value;
+  const headerToken = request.headers.get('authorization')?.replace(/^Bearer\s+/i, '');
+  const accessToken = headerToken || cookieStore.get(ACCESS_TOKEN_COOKIE)?.value;
 
   if (!accessToken) {
     return NextResponse.json(

@@ -22,6 +22,7 @@ import {
 import RequestDetails from "./RequestDetails";
 import ReturnResource from "./ReturnResource";
 import ReviewActions from "./ReviewActions";
+import PageSkeleton from "@/components/ui/PageSkeleton";
 
 interface Props {
   id: string;
@@ -147,7 +148,7 @@ export default function RequestDetailPage({ id, user }: Props) {
   }
 
   if (request === undefined) {
-    return <p className="text-sm text-gray-500">Loading request...</p>;
+    return <PageSkeleton />;
   }
 
   if (request === null) {
