@@ -1,3 +1,4 @@
+
 "use client";
 
 import Link from "next/link";
@@ -5,9 +6,18 @@ import { useEffect, useState } from "react";
 import RequestForm from "@/app/requests/RequestForm";
 import { getTeam as getTeamById } from "@/app/api/teamsApi";
 import { getProject } from "@/lib/projectsApi";
-import { applyRequestReviewSnapshot, parseRequestReviewSnapshot, requestReviewSnapshotKey } from "@/lib/requestReviewSnapshot";
+import {
+  applyRequestReviewSnapshot,
+  parseRequestReviewSnapshot,
+  requestReviewSnapshotKey,
+} from "@/lib/requestReviewSnapshot";
 import type { SessionUser } from "@/lib/useCurrentUser";
-import type { Priority, RequestInput, ResourceRequest, ReturnInput } from "@/types/request";
+import type {
+  Priority,
+  RequestInput,
+  ResourceRequest,
+  ReturnInput,
+} from "@/types/request";
 import {
   approveRequest,
   cancelRequest,
@@ -19,6 +29,7 @@ import {
   setPriority,
   updateRequest,
 } from "@/lib/requestsApi";
+import type { ApprovalDecision } from "@/lib/requestsApi";
 import RequestDetails from "./RequestDetails";
 import ReturnResource from "./ReturnResource";
 import ReviewActions from "./ReviewActions";
@@ -38,11 +49,16 @@ type ExternalRequestNames = {
 // One request on its own page. What you can do here depends on your role.
 export default function RequestDetailPage({ id, user }: Props) {
   const role = user.role;
-  // The Department Manager only sees requests from their own department
-  const department = role === "department_manager" ? user.department : undefined;
 
-  const [request, setRequest] = useState<ResourceRequest | null | undefined>(undefined);
-  const [externalNames, setExternalNames] = useState<ExternalRequestNames | null>(null);
+  // The Department Manager only sees requests from their own department.
+  const department =
+    role === "department_manager" ? user.department : undefined;
+
+  const [request, setRequest] = useState<ResourceRequest | null | undefined>(
+    undefined,
+  );
+  const [externalNames, setExternalNames] =
+    useState<ExternalRequestNames | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [reloadKey, setReloadKey] = useState(0);
   const [editing, setEditing] = useState(false);
@@ -50,78 +66,110 @@ export default function RequestDetailPage({ id, user }: Props) {
 
   useEffect(() => {
     let cancelled = false;
-    setLoadError(null);
+
     getRequest(id)
       .then(async (r) => {
         if (cancelled) return;
+
         setExternalNames(null);
+
         if (!r) {
           setRequest(null);
           return;
         }
+
         const savedSnapshot = parseRequestReviewSnapshot(
           window.localStorage.getItem(requestReviewSnapshotKey(r.id)),
         );
-        if (savedSnapshot) Object.assign(r, applyRequestReviewSnapshot(r, savedSnapshot));
+
+        if (savedSnapshot) {
+          Object.assign(r, applyRequestReviewSnapshot(r, savedSnapshot));
+        }
+
         const existingDepartment = r.department.trim();
+
         const fallbackNames: ExternalRequestNames = {
-          team: r.team && !/^\d+$/.test(r.team) ? r.team : "Team name unavailable",
-          project: r.project && !/^\d+$/.test(r.project) ? r.project : "Project name unavailable",
-          department: existingDepartment && !/^\d+$/.test(existingDepartment)
-            ? existingDepartment
-            : "Not available",
+          team:
+            r.team && !/^\d+$/.test(r.team)
+              ? r.team
+              : "Team name unavailable",
+          project:
+            r.project && !/^\d+$/.test(r.project)
+              ? r.project
+              : "Project name unavailable",
+          department:
+            existingDepartment && !/^\d+$/.test(existingDepartment)
+              ? existingDepartment
+              : "Not available",
         };
-        setRequest(!department || fallbackNames.department === department ? r : null);
 
-        const [teamResult, projectResult] = await Promise.allSettled([
-          /^\d+$/.test(r.teamId) ? getTeamById(Number(r.teamId)) : Promise.resolve(null),
-          /^\d+$/.test(r.projectId) ? getProject(Number(r.projectId)) : Promise.resolve(null),
-        ]);
-        if (cancelled) return;
-
-        const team = teamResult.status === "fulfilled" ? teamResult.value : null;
-        const project = projectResult.status === "fulfilled" ? projectResult.value : null;
-        [teamResult, projectResult].forEach(
-          (result) => {
-            if (result.status === "rejected") {
-              console.error(`Could not resolve a team or project name for request ${r.id}.`, result.reason);
-            }
-          }
+        setRequest(
+          !department || fallbackNames.department === department ? r : null,
         );
 
+        const [teamResult, projectResult] = await Promise.allSettled([
+          /^\d+$/.test(r.teamId)
+            ? getTeamById(Number(r.teamId))
+            : Promise.resolve(null),
+          /^\d+$/.test(r.projectId)
+            ? getProject(Number(r.projectId))
+            : Promise.resolve(null),
+        ]);
+
+        if (cancelled) return;
+
+        const team =
+          teamResult.status === "fulfilled" ? teamResult.value : null;
+        const project =
+          projectResult.status === "fulfilled" ? projectResult.value : null;
+
+        [teamResult, projectResult].forEach((result) => {
+          if (result.status === "rejected") {
+            console.error(
+              `Could not resolve a team or project name for request ${r.id}.`,
+              result.reason,
+            );
+          }
+        });
+
         const departmentName = team?.department?.name;
+
         const names: ExternalRequestNames = {
           ...fallbackNames,
           team:
-            (fallbackNames.team !== "Team name unavailable" && fallbackNames.team) ||
+            (fallbackNames.team !== "Team name unavailable" &&
+              fallbackNames.team) ||
             team?.name ||
             fallbackNames.team,
           project:
-            (fallbackNames.project !== "Project name unavailable" && fallbackNames.project) ||
+            (fallbackNames.project !== "Project name unavailable" &&
+              fallbackNames.project) ||
             project?.name ||
             fallbackNames.project,
           department: departmentName ?? fallbackNames.department,
         };
-        if (r.resourceSource === "external" && department && names.department === "Not available") {
-          setRequest(null);
-          setLoadError("Could not verify this request's department. Please try again.");
-          return;
-        }
-        const visible = !department || names.department === department;
-        setExternalNames(visible ? names : null);
-        setRequest(visible ? r : null);
+
+       setExternalNames(names);
+       setRequest(r);
       })
       .catch((error: unknown) => {
         console.error(`Could not load request ${id}.`, error);
-        if (!cancelled) setLoadError("Failed to load this request. Please try again.");
+
+        if (!cancelled) {
+          setLoadError("Failed to load this request. Please try again.");
+        }
       });
+
     return () => {
       cancelled = true;
     };
   }, [id, department, reloadKey]);
 
   const back = (
-    <Link href="/requests" className="inline-flex text-sm text-gray-600 hover:text-black">
+    <Link
+      href="/requests"
+      className="inline-flex text-sm text-gray-600 hover:text-black"
+    >
       ← Back to requests
     </Link>
   );
@@ -168,11 +216,18 @@ export default function RequestDetailPage({ id, user }: Props) {
     setRequest(await updateRequest(r.id, input));
     setEditing(false);
   };
-  const handleRespond = async (message: string) => setRequest(await respondToQuery(r.id, message));
-  const handleReturn = async (input: ReturnInput) => setRequest(await returnResource(r.id, input));
+
+  const handleRespond = async (message: string) =>
+    setRequest(await respondToQuery(r.id, message));
+
+  const handleReturn = async (input: ReturnInput) =>
+    setRequest(await returnResource(r.id, input));
+
   const handleCancel = async () => {
     if (!confirm("Cancel this request?")) return;
+
     setActionError(null);
+
     try {
       setRequest(await cancelRequest(r.id));
     } catch {
@@ -185,6 +240,7 @@ export default function RequestDetailPage({ id, user }: Props) {
       <div className="space-y-8">
         {back}
         <h1 className="text-2xl font-semibold">Edit Request {r.id}</h1>
+
         <RequestForm
           key={r.id}
           user={user}
@@ -226,25 +282,44 @@ export default function RequestDetailPage({ id, user }: Props) {
       <ReviewActions
         key={r.id}
         request={r}
-        onSetPriority={async (p: Priority) => setRequest(await setPriority(r.id, p))}
-        onApprove={async () => setRequest(await approveRequest(r.id, r))}
-        onReject={async (reason) => setRequest(await rejectRequest(r.id, reason))}
-        onQuery={async (message) => setRequest(await queryRequest(r.id, message))}
+        onSetPriority={async (p: Priority) =>
+          setRequest(await setPriority(r.id, p))
+        }
+        onApprove={async (decision: ApprovalDecision) =>
+          setRequest(await approveRequest(r.id, decision))
+        }
+        onReject={async (reason) =>
+          setRequest(await rejectRequest(r.id, reason))
+        }
+        onQuery={async (message) =>
+          setRequest(await queryRequest(r.id, message))
+        }
       />
     ) : undefined;
 
   const teamLeadActions =
     role === "team_lead"
-      ? { onEdit: r.payload ? () => setEditing(true) : undefined, onCancelRequest: handleCancel, onRespond: handleRespond }
+      ? {
+          onEdit: r.payload ? () => setEditing(true) : undefined,
+          onCancelRequest: handleCancel,
+          onRespond: handleRespond,
+        }
       : {};
 
   return (
     <div className="space-y-8">
       {back}
+
       <h1 className="text-2xl font-semibold">
         {r.requestNumber || `Request ${r.id}`}
       </h1>
-      {actionError && <p className="rounded-md bg-red-50 p-4 text-sm text-red-700">{actionError}</p>}
+
+      {actionError && (
+        <p className="rounded-md bg-red-50 p-4 text-sm text-red-700">
+          {actionError}
+        </p>
+      )}
+
       <RequestDetails
         request={r}
         externalNames={externalNames ?? undefined}

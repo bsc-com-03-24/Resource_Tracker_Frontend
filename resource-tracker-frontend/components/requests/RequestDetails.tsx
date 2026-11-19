@@ -1,3 +1,4 @@
+
 "use client";
 
 import { ReactNode, useState } from "react";
@@ -25,8 +26,9 @@ interface Props {
 }
 
 const STATUS_HELP: Record<RequestStatus, string> = {
-  pending: "Waiting for a Department Manager to start the review.",
-  approved: "This request was approved and the resource was assigned to the requesting team.",
+  pending: "Awaiting your review.",
+  approved:
+    "This request was approved and the resource was assigned to the requesting team.",
   rejected: "This request was rejected. You can edit it and resubmit.",
   queried: "The reviewer has a question. Reply below, then edit and resubmit.",
   waitlisted: "This request is waiting for resources to become available.",
@@ -48,7 +50,6 @@ const BANNER: Record<RequestStatus, string> = {
 
 export default function RequestDetails({
   request: r,
-  externalNames,
   onEdit,
   onCancelRequest,
   onRespond,
@@ -59,12 +60,21 @@ export default function RequestDetails({
   const [sending, setSending] = useState(false);
 
   const canEdit = !!onEdit && EDITABLE_STATUSES.includes(r.status);
-  const canCancel = !!onCancelRequest && CANCELLABLE_STATUSES.includes(r.status);
+  const canCancel =
+    !!onCancelRequest && CANCELLABLE_STATUSES.includes(r.status);
   const canReply = !!onRespond && r.status === "queried";
   const isExternal = r.resourceSource === "external";
+
   const requestedLineItems = r.requestedLineItems?.length
     ? r.requestedLineItems
-    : [{ lineItemId: null, resourceId: r.resourceId, name: r.itemDescription, quantity: r.quantity }];
+    : [
+        {
+          lineItemId: null,
+          resourceId: r.resourceId,
+          name: r.itemDescription,
+          quantity: r.quantity,
+        },
+      ];
 
   // Who made the final decision, and when
   const decision = [...r.history]
@@ -73,12 +83,15 @@ export default function RequestDetails({
 
   async function sendReply() {
     if (!onRespond) return;
+
     if (reply.trim().length < 2) {
       setReplyError("Please type a reply.");
       return;
     }
+
     setSending(true);
     setReplyError(null);
+
     try {
       await onRespond(reply.trim());
       setReply("");
@@ -89,22 +102,36 @@ export default function RequestDetails({
     }
   }
 
-  const requestDate = r.date && !Number.isNaN(new Date(r.date).getTime())
-    ? new Date(r.date).toLocaleDateString()
-    : "Not available";
+  const requestDate =
+    r.date && !Number.isNaN(new Date(r.date).getTime())
+      ? new Date(r.date).toLocaleDateString()
+      : null;
+
+  const items: [string, string][] = [
+    [
+      "Resource",
+      requestedLineItems
+        .map(({ name, quantity }) => `${quantity} × ${name}`)
+        .join(", "),
+    ],
+    ["Priority", r.priority ? `${r.priority.charAt(0).toUpperCase()}${r.priority.slice(1)}` : "—"],
+    ...(requestDate ? [["Requested date", requestDate] as [string, string]] : []),
+  ];
 
   return (
-    <div className="space-y-6 rounded-xl border bg-white p-4 shadow-sm border-white sm:p-5">
+    <div className="space-y-6 rounded-xl border border-white bg-white p-4 shadow-sm sm:p-5">
       <div className="flex items-start justify-between gap-2">
         <StatusBadge status={r.status} />
       </div>
 
-      {/* Status banner: what the status means and who decided */}
+      {/* Status banner */}
       <div className={`rounded-md p-3 text-sm ${BANNER[r.status]}`}>
         <p>{STATUS_HELP[r.status]}</p>
+
         {decision && (r.status === "approved" || r.status === "rejected") && (
           <p className="mt-1 text-xs">
-            {decision.action} by {decision.by} on {new Date(decision.at).toLocaleString()}
+            {decision.action} by {decision.by} on{" "}
+            {new Date(decision.at).toLocaleString()}
           </p>
         )}
       </div>
@@ -116,16 +143,21 @@ export default function RequestDetails({
         </div>
       )}
 
-      <div>
-        <p className="text-sm text-gray-500">Description</p>
-        <p className="mt-1 whitespace-pre-wrap text-sm">{r.description || "—"}</p>
-      </div>
+      {r.description?.trim() && (
+        <div>
+          <p className="text-sm text-gray-500">Description</p>
+          <p className="mt-1 whitespace-pre-wrap text-sm">{r.description}</p>
+        </div>
+      )}
 
       <dl className="grid grid-cols-1 gap-3 text-sm">
         {items.map(([label, value]) => (
-          <div key={label} className="rounded-lg border border-stone-200 bg-stone-50 px-3 py-2">
+          <div
+            key={label}
+            className="rounded-lg border border-stone-200 bg-stone-50 px-3 py-2"
+          >
             <dt className="text-gray-500">{label}</dt>
-            <dd className={label === "Priority" && r.priority ? "mt-1 capitalize text-stone-900" : "mt-1 text-stone-900"}>{value}</dd>
+            <dd className="mt-1 text-stone-900">{value}</dd>
           </div>
         ))}
       </dl>
@@ -134,11 +166,12 @@ export default function RequestDetails({
         <div className="rounded-md bg-green-50 p-4 text-sm text-green-900">
           <p className="font-medium">Resource assigned</p>
           <p>
-            {r.assignment.quantity} x {r.itemDescription} assigned to {r.assignment.team} (
-            {r.assignment.department})
+            {r.assignment.quantity} x {r.itemDescription} assigned to{" "}
+            {r.assignment.team} ({r.assignment.department})
           </p>
           <p className="text-xs">
-            By {r.assignment.assignedBy} on {new Date(r.assignment.assignedAt).toLocaleString()}
+            By {r.assignment.assignedBy} on{" "}
+            {new Date(r.assignment.assignedAt).toLocaleString()}
           </p>
         </div>
       )}
@@ -147,16 +180,20 @@ export default function RequestDetails({
         <div className="rounded-md bg-gray-50 p-3 text-sm">
           <p className="font-medium">Resource return</p>
           <p>
-            {r.resourceReturn.quantityReturned} of {r.quantity} returned · condition:{" "}
-            {r.resourceReturn.condition}
+            {r.resourceReturn.quantityReturned} of {r.quantity} returned ·
+            condition: {r.resourceReturn.condition}
           </p>
-          {r.resourceReturn.remarks && <p className="text-gray-600">{r.resourceReturn.remarks}</p>}
+
+          {r.resourceReturn.remarks && (
+            <p className="text-gray-600">{r.resourceReturn.remarks}</p>
+          )}
+
           <p className="text-xs text-gray-500">
             {r.resourceReturn.confirmedAt
               ? `Confirmed by ${r.resourceReturn.confirmedBy} on ${new Date(
                   r.resourceReturn.confirmedAt
                 ).toLocaleString()}`
-              : "Waiting for the Department Manager to confirm."}
+              : ""}
           </p>
         </div>
       )}
@@ -165,7 +202,10 @@ export default function RequestDetails({
         <div>
           {!isExternal && (
             <>
-              <p className="mb-2 text-sm font-medium">Comments ({r.comments.length})</p>
+              <p className="mb-2 text-sm font-medium">
+                Comments ({r.comments.length})
+              </p>
+
               {r.comments.length === 0 ? (
                 <p className="text-sm text-gray-500">No comments yet.</p>
               ) : (
@@ -173,7 +213,9 @@ export default function RequestDetails({
                   {r.comments.map((c) => (
                     <li
                       key={c.id}
-                      className={`rounded-md p-3 text-sm ${c.type === "query" ? "bg-blue-50" : "bg-gray-50"}`}
+                      className={`rounded-md p-3 text-sm ${
+                        c.type === "query" ? "bg-blue-50" : "bg-gray-50"
+                      }`}
                     >
                       <p className="font-medium">
                         {c.author}{" "}
@@ -191,15 +233,24 @@ export default function RequestDetails({
 
           {canReply && (
             <div className="mt-3 space-y-2">
-              {isExternal && <p className="text-sm font-medium">Respond to manager's query</p>}
+              {isExternal && (
+                <p className="text-sm font-medium">
+                  Respond to manager&apos;s query
+                </p>
+              )}
+
               <textarea
                 rows={3}
                 placeholder="Reply to the manager's query..."
                 value={reply}
                 onChange={(e) => setReply(e.target.value)}
-                className="w-full rounded-md border px-3 py-2 text-sm border-white shadow-sm"
+                className="w-full rounded-md border border-white px-3 py-2 text-sm shadow-sm"
               />
-              {replyError && <p className="text-xs text-red-600">{replyError}</p>}
+
+              {replyError && (
+                <p className="text-xs text-red-600">{replyError}</p>
+              )}
+
               <button
                 onClick={sendReply}
                 disabled={sending}
@@ -214,6 +265,7 @@ export default function RequestDetails({
 
       <div>
         <p className="mb-2 text-sm font-medium">History</p>
+
         <ol className="space-y-2 border-l-2 border-gray-200 pl-4">
           {r.history.map((h) => (
             <li key={h.id} className="text-sm">
@@ -232,16 +284,23 @@ export default function RequestDetails({
           {canEdit && (
             <button
               onClick={onEdit}
-              className="rounded-md border px-4 py-2 text-sm border-white shadow-sm"
+              className="rounded-md border border-white px-4 py-2 text-sm shadow-sm"
             >
               Edit Request
             </button>
           )}
+
           {!onEdit && EDITABLE_STATUSES.includes(r.status) && (
-            <button type="button" disabled title="The backend response does not include the original line item details required to edit this request." className="rounded-md border px-4 py-2 text-sm opacity-60">
+            <button
+              type="button"
+              disabled
+              title="The backend response does not include the original line item details required to edit this request."
+              className="rounded-md border border-white px-4 py-2 text-sm opacity-60"
+            >
               Edit Request unavailable
             </button>
           )}
+
           {canCancel && (
             <button
               onClick={onCancelRequest}

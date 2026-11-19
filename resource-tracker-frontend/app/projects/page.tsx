@@ -137,7 +137,7 @@ export default function ProjectsPage() {
     if (!user?.departmentId) { setError('Your profile does not include a department ID.'); return; }
     if (endDate && endDate < startDate) { setError('End date must be on or after the start date.'); return; }
     try {
-      await createProject({ name: name.trim(), code: generateProjectCode(), departmentId: user.departmentId, startDate, endDate: endDate || null });
+      await createProject({ name: name.trim(), departmentId: user.departmentId, startDate, endDate: endDate || null });
       setCreateOpen(false);
       setName(''); setStartDate(''); setEndDate('');
       setNotice('Project created.');
