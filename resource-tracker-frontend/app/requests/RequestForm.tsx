@@ -3,12 +3,12 @@
 
 import { ChangeEvent, FormEvent, ReactNode, useEffect, useState } from "react";
 import Link from "next/link";
-import { getTeams as fetchTeams } from "@/app/api/teamsApi";
-import { fetchResourceRecord, fetchResources } from "@/lib/inventory/api";
-import type { Resource } from "@/lib/inventory/types";
-import type { SessionUser } from "@/lib/useCurrentUser";
-import { parseRequestedDurationDays } from "@/lib/requestDuration";
-import { getActiveQueuedResource } from "@/lib/requestQueue";
+import { getTeams as fetchTeams } from "../api/teamsApi";
+import { fetchResourceRecord, fetchResources } from "../../lib/inventory/api";
+import type { Resource } from "../../lib/inventory/types";
+import type { SessionUser } from "../../lib/useCurrentUser";
+import { parseRequestedDurationDays } from "../../lib/requestDuration";
+import { getActiveQueuedResource } from "../../lib/requestQueue";
 import {
   JUSTIFICATIONS,
   type FulfilmentPreference,
@@ -16,7 +16,7 @@ import {
   type RequestInput,
   type RequestPayload,
   type ResourceSource,
-} from "@/types/request";
+} from "../../types/request";
 
 // Internal stock request. Every field is a dropdown filled from the system's data,
 // except the description (typed) and the required date (date picker).
