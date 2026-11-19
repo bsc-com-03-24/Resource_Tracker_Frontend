@@ -107,10 +107,14 @@ function parseMember(v: unknown): TeamMember {
     email: v.email,
     fullName: typeof v.fullName === "string" ? v.fullName : v.username,
     role: v.role,
-    active: v.active === true,
-    teamIds: Array.isArray(v.teamIds)
-      ? v.teamIds.filter((id): id is number => typeof id === "number")
-      : [],
+    active: typeof v.active === "boolean" ? v.active : v.isActive === true,
+    teamIds: Array.isArray(v.teams)
+      ? v.teams.flatMap((team) =>
+          isRecord(team) && typeof team.id === "number" ? [team.id] : [],
+        )
+      : Array.isArray(v.teamIds)
+        ? v.teamIds.filter((id): id is number => typeof id === "number")
+        : [],
   };
 }
 async function request(path: string, init?: RequestInit): Promise<unknown> {
@@ -273,9 +277,11 @@ export async function updateTeam(
 export async function getTeamMembers(
   id: number,
 ): Promise<TeamMember[]> {
-  const value = await request(`/teams/${id}/members`);
-  if (!Array.isArray(value)) throw new Error("The API returned an invalid team member list.");
-  return value.map(parseMember);
+  const value = await request(
+    `/teams/${id}/members?page=0&size=100&sort=username&direction=asc`,
+  );
+  if (Array.isArray(value)) return value.map(parseMember);
+  return parsePage(value, parseMember).content;
 }
 export async function addTeamMembers(
   id: number,

@@ -14,12 +14,11 @@ import {
   updateTeam,
   type TeamMember,
   type TeamRecord,
-} from "@/app/api/teamsApi";
+} from "../api/teamsApi";
 import {
   getDepartments,
   type DepartmentRecord,
-} from "@/app/api/departmentsApi";
-import { getUsers, type ManagedUser } from "@/lib/usersApi";
+} from "../api/departmentsApi";
 
 type Option = { id: number; name: string };
 type ProjectOption = Option & { departmentId?: number };
@@ -49,13 +48,20 @@ export default function TeamsPage() {
   const [memberSearch, setMemberSearch] = useState("");
   const [memberActive, setMemberActive] = useState("");
   const [departments, setDepartments] = useState<DepartmentRecord[]>([]);
-  const [managers, setManagers] = useState<ManagedUser[]>([]);
+  const [managers, setManagers] = useState<TeamMember[]>([]);
   const [projects, setProjects] = useState<ProjectOption[]>([]);
-  const [users, setUsers] = useState<ManagedUser[]>([]);
+  const [users, setUsers] = useState<TeamMember[]>([]);
   const [formName, setFormName] = useState("");
   const [formDepartment, setFormDepartment] = useState("");
   const [formManager, setFormManager] = useState("");
   const [formProjects, setFormProjects] = useState<number[]>([]);
+  const [selectedMembers, setSelectedMembers] = useState<TeamMember[]>([]);
+  const [teamLeadSearch, setTeamLeadSearch] = useState("");
+  const [projectSearch, setProjectSearch] = useState("");
+  const [memberSearchInput, setMemberSearchInput] = useState("");
+  const [showTeamLeadDropdown, setShowTeamLeadDropdown] = useState(false);
+  const [showProjectDropdown, setShowProjectDropdown] = useState(false);
+  const [showMemberDropdown, setShowMemberDropdown] = useState(false);
   const [showCreate, setShowCreate] = useState(false);
   const [editName, setEditName] = useState("");
   const [editDepartment, setEditDepartment] = useState("");
@@ -129,23 +135,121 @@ export default function TeamsPage() {
     // A changed backend page can move the selected team out of the current result set.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [items, page]);
-  useEffect(() => {
-    if (!user || user.role === "team_lead" || user.role === "department_manager") return;
-    let cancelled = false;
-    (async () => {
-      try {
-        const tasks: Promise<unknown>[] = [getDepartments({ page: 0, size: 100 }), getUsers({ page: 0, size: 100 })];
-        const [departmentPage, userPage, projectResult] = await Promise.all([...tasks, fetch('/api/v1/projects?page=0&size=100&sort=name&direction=asc', { credentials: 'same-origin', cache: 'no-store' }).then(async r => { if (!r.ok) throw new Error(`Unable to load projects (${r.status}).`); return r.json(); })]);
-        const dept = departmentPage as { content: DepartmentRecord[] }; const userData = userPage as { content: ManagedUser[] };
-        const projectData = isRecord(projectResult) && Array.isArray(projectResult.content) ? projectResult.content : [];
-        const projectOptions = projectData.flatMap((v): ProjectOption[] => isRecord(v) && typeof v.id === 'number' && typeof v.name === 'string' ? [{ id: v.id, name: v.name, departmentId: isRecord(v.department) && typeof v.department.id === 'number' ? v.department.id : undefined }] : []);
-        if (!cancelled) { setDepartments(dept.content); setUsers(userData.content.filter(u => u.active !== false)); setManagers(userData.content.filter(u => u.active !== false && u.role === 'DEPARTMENT_MANAGER')); setProjects(projectOptions); }
-      } catch (e) { if (!cancelled) setError(e instanceof Error ? e.message : 'Unable to load team options.'); }
-    })();
-    return () => {
-      cancelled = true;
-    };
-  }, [user]);
+
+ 
+useEffect(() => {
+  if (!user || user.role === "team_lead") return;
+
+  let cancelled = false;
+
+  (async () => {
+    try {
+      const [departmentPage, projectResult] = await Promise.all([
+        getDepartments({ page: 0, size: 100 }),
+
+        fetch(
+          "/api/v1/projects?page=0&size=100&sort=name&direction=asc",
+          {
+            credentials: "same-origin",
+            cache: "no-store",
+          },
+        ).then(async (r) => {
+          if (!r.ok) {
+            throw new Error(`Unable to load projects (${r.status}).`);
+          }
+          return r.json();
+        }),
+      ]);
+
+      const dept = departmentPage as {
+        content: DepartmentRecord[];
+      };
+
+      const projectData =
+        isRecord(projectResult) && Array.isArray(projectResult.content)
+          ? projectResult.content
+          : [];
+
+      const projectOptions: ProjectOption[] = projectData.flatMap(
+        (v): ProjectOption[] =>
+          isRecord(v) &&
+          typeof v.id === "number" &&
+          typeof v.name === "string"
+            ? [
+                {
+                  id: v.id,
+                  name: v.name,
+                  departmentId:
+                    isRecord(v.department) &&
+                    typeof v.department.id === "number"
+                      ? v.department.id
+                      : undefined,
+                },
+              ]
+            : [],
+      );
+
+      let availableUsers: TeamMember[] = [];
+
+      // Build the available-user list from existing teams in this department.
+      if (
+        user.role === "department_manager" &&
+        typeof user.departmentId === "number"
+      ) {
+        const teamPage = await getTeams({
+          page: 0,
+          size: 100,
+          departmentId: user.departmentId,
+        });
+
+        const memberResults = await Promise.all(
+          teamPage.content.map((team) => getTeamMembers(team.id)),
+        );
+
+        const uniqueMembers = new Map<number, TeamMember>();
+
+        memberResults.forEach((teamMembers, index) => {
+          const teamId = teamPage.content[index].id;
+
+          teamMembers.forEach((member) => {
+            const existing = uniqueMembers.get(member.id);
+
+            uniqueMembers.set(member.id, {
+              ...member,
+              teamIds: Array.from(
+                new Set([...(existing?.teamIds ?? []), teamId]),
+              ),
+            });
+          });
+        });
+
+        availableUsers = Array.from(uniqueMembers.values());
+      }
+
+      if (!cancelled) {
+        setDepartments(dept.content);
+        setProjects(projectOptions);
+        setUsers(availableUsers);
+        setManagers(availableUsers.filter(
+          (member) => member.active && member.role === "TEAM_LEAD",
+        ));
+      }
+    } catch (e) {
+      if (!cancelled) {
+        setError(
+          e instanceof Error
+            ? e.message
+            : "Unable to load team options.",
+        );
+      }
+    }
+  })();
+
+  return () => {
+    cancelled = true;
+  };
+}, [user]);
+
   async function loadMembers(id: number, p = 0) {
     const result = await getTeamMembers(id);
     const normalized = result.filter((member) => {
@@ -171,13 +275,15 @@ export default function TeamsPage() {
     setNotice("");
     const dep = isManager ? user?.departmentId : Number(formDepartment);
     const manager = Number(formManager);
-    if (
-      !dep ||
-      !manager ||
-      !managers.some((m) => m.id === manager && m.department?.id === dep)
-    ) {
+   if (
+  !dep ||
+  !manager ||
+    !managers.some(
+    (m) => m.id === manager && m.active === true && m.role === "TEAM_LEAD",
+  )
+  ) {
       setError(
-        "Select a valid active Department Manager for the selected department.",
+        "Select a valid active Team Lead for the selected department.",
       );
       return;
     }
@@ -187,10 +293,19 @@ export default function TeamsPage() {
         departmentId: dep,
         managerId: manager,
         projectIds: formProjects,
+        memberUsernames: selectedMembers.map(m => m.username),
       });
       setShowCreate(false);
       setFormName("");
+      setFormManager("");
       setFormProjects([]);
+      setSelectedMembers([]);
+      setTeamLeadSearch("");
+      setProjectSearch("");
+      setMemberSearchInput("");
+      setShowTeamLeadDropdown(false);
+      setShowProjectDropdown(false);
+      setShowMemberDropdown(false);
       setPage(0);
       await load();
       setNotice("Team created.");
@@ -258,72 +373,155 @@ export default function TeamsPage() {
               className="rounded border p-2"
             />
           </label>
-          <label className="grid gap-1 text-sm">
-            Department
-            <select
+          
+          <label className="relative grid gap-1 text-sm">
+            Team Lead
+
+            <input
               required
-              disabled={!!user?.departmentId}
               value={
-                user?.departmentId ? String(user.departmentId) : formDepartment
+                managers.find((m) => String(m.id) === formManager)?.fullName ??
+                teamLeadSearch
               }
-              onChange={(e) => setFormDepartment(e.target.value)}
-              className="rounded border p-2"
-            >
-              <option value="">Select department</option>
-              {departments.map((d) => (
-                <option key={d.id} value={d.id}>
-                  {d.name}
-                </option>
-              ))}
-            </select>
-          </label>
-          <label className="grid gap-1 text-sm">
-            Team manager
-            <select
-              required
-              value={formManager}
-              onChange={(e) => setFormManager(e.target.value)}
-              className="rounded border p-2"
-            >
-              <option value="">Select Department Manager</option>
-              {managers
-                .filter(
+              onChange={(e) => {
+                setTeamLeadSearch(e.target.value);
+                setFormManager("");
+                setShowTeamLeadDropdown(true);
+              }}
+              onFocus={() => setShowTeamLeadDropdown(true)}
+              placeholder="Select Team Lead"
+              className="w-full rounded border p-2"
+            />
+
+            {showTeamLeadDropdown && (
+              <div className="absolute top-full z-20 mt-1 max-h-48 w-full overflow-y-auto rounded border bg-surface shadow">
+                {managers
+                  .filter(
+                    (m) =>
+                      m.active &&
+                      m.role === "TEAM_LEAD" &&
+                      m.fullName.toLowerCase().includes(teamLeadSearch.toLowerCase())
+                  )
+                  .map((m) => (
+                    <button
+                      key={m.id}
+                      type="button"
+                      onClick={() => {
+                        setFormManager(String(m.id));
+                        setTeamLeadSearch("");
+                        setShowTeamLeadDropdown(false);
+                      }}
+                      className="block w-full px-3 py-2 text-left text-sm hover:bg-muted"
+                    >
+                      {m.fullName}
+                    </button>
+                  ))}
+
+                {managers.filter(
                   (m) =>
-                    m.department?.id ===
-                    (user?.departmentId ?? Number(formDepartment)),
-                )
-                .map((m) => (
-                  <option key={m.id} value={m.id}>
-                    {m.fullName}
-                  </option>
-                ))}
-            </select>
+                    m.active &&
+                    m.role === "TEAM_LEAD" &&
+                    m.fullName.toLowerCase().includes(teamLeadSearch.toLowerCase())
+                ).length === 0 && (
+                  <p className="p-3 text-sm text-muted-foreground">
+                    No matching team leads.
+                  </p>
+                )}
+              </div>
+            )}
           </label>
-          <label className="grid gap-1 text-sm">
+          <label className="relative grid gap-1 text-sm">
             Projects
-            <select
-              multiple
-              value={formProjects.map(String)}
-              onChange={(e) =>
-                setFormProjects(
-                  Array.from(e.target.selectedOptions, (o) => Number(o.value)),
-                )
-              }
-              className="rounded border p-2"
-            >
-              {projects
-                .filter(
-                  (p) =>
-                    !p.departmentId ||
-                    p.departmentId ===
-                      (user?.departmentId ?? Number(formDepartment)),
-                )
-                .map((p) => (
-                  <option key={p.id} value={p.id}>
-                    {p.name}
-                  </option>
-                ))}
-            </select>
+
+            <div className="flex min-h-10 w-full flex-wrap items-center gap-1 rounded border p-1.5">
+              {formProjects.map((id) => { const project = projects.find((p) => p.id === id); return project ? <span key={id} className="flex items-center gap-1 rounded bg-muted px-2 py-1 text-xs">{project.name}<button type="button" onClick={() => setFormProjects((current) => current.filter((projectId) => projectId !== id))} aria-label={`Remove ${project.name}`}>×</button></span> : null; })}
+              <input value={projectSearch} onChange={(e) => setProjectSearch(e.target.value)} onClick={() => setShowProjectDropdown(true)} placeholder={formProjects.length ? "Search..." : "Search projects..."} className="min-w-24 flex-1 border-0 bg-transparent p-1 outline-none" />
+              <button type="button" aria-label="Toggle projects" aria-expanded={showProjectDropdown} onClick={() => setShowProjectDropdown((open) => !open)}>▾</button>
+            </div>
+
+            {showProjectDropdown && (
+              <div className="absolute top-full z-20 mt-1 max-h-48 w-full overflow-y-auto rounded border bg-surface shadow">
+                {projects
+                  .filter(
+                    (p) =>
+                      (!p.departmentId ||
+                        p.departmentId ===
+                          (user?.departmentId ?? Number(formDepartment))) &&
+                      p.name.toLowerCase().includes(projectSearch.toLowerCase())
+                  )
+                  .map((p) => (
+                    <button
+                      key={p.id}
+                      type="button"
+                      onClick={() => {
+                        setFormProjects((current) =>
+                          current.includes(p.id)
+                            ? current.filter((id) => id !== p.id)
+                            : [...current, p.id]
+                        );
+                        setShowProjectDropdown(false);
+                        setProjectSearch("");
+                      }}
+                      className="flex w-full items-center justify-between px-3 py-2 text-left text-sm hover:bg-muted"
+                    >
+                      {p.name}
+                      {formProjects.includes(p.id) && <span>✓</span>}
+                    </button>
+                  ))}
+              </div>
+            )}
+
+          </label>
+          <label className="relative grid gap-1 text-sm">
+            Members
+
+            <div className="flex min-h-10 w-full flex-wrap items-center gap-1 rounded border p-1.5">
+              {selectedMembers.map((member) => <span key={member.id} className="flex items-center gap-1 rounded bg-muted px-2 py-1 text-xs">{member.fullName}<button type="button" onClick={() => setSelectedMembers((current) => current.filter((m) => m.id !== member.id))} aria-label={`Remove ${member.fullName}`}>×</button></span>)}
+              <input value={memberSearchInput} onChange={(e) => setMemberSearchInput(e.target.value)} onClick={() => setShowMemberDropdown(true)} placeholder={selectedMembers.length ? "Search..." : "Search members..."} className="min-w-24 flex-1 border-0 bg-transparent p-1 outline-none" />
+              <button type="button" aria-label="Toggle members" aria-expanded={showMemberDropdown} onClick={() => setShowMemberDropdown((open) => !open)}>▾</button>
+            </div>
+
+            {showMemberDropdown && (
+              <div className="absolute top-full z-20 mt-1 max-h-48 w-full overflow-y-auto rounded border bg-surface shadow">
+                {users
+                  .filter(
+                    (u) =>
+                      u.active !== false &&
+                      !selectedMembers.some((m) => m.id === u.id) &&
+                      `${u.fullName} ${u.username}`
+                        .toLowerCase()
+                        .includes(memberSearchInput.toLowerCase())
+                  )
+                  .map((u) => (
+                    <button
+                      key={u.id}
+                      type="button"
+                      onClick={() => {
+                        setSelectedMembers((current) => [...current, u]);
+                        setMemberSearchInput("");
+                        setShowMemberDropdown(false);
+                      }}
+                      className="block w-full px-3 py-2 text-left text-sm hover:bg-muted"
+                    >
+                      {u.fullName}
+                    </button>
+                  ))}
+
+                {users.filter(
+                  (u) =>
+                    u.active !== false &&
+                    !selectedMembers.some((m) => m.id === u.id) &&
+                    `${u.fullName} ${u.username}`
+                      .toLowerCase()
+                      .includes(memberSearchInput.toLowerCase())
+                ).length === 0 && (
+                  <p className="p-3 text-sm text-muted-foreground">
+                    No matching members.
+                  </p>
+                )}
+              </div>
+            )}
+
           </label>
           <button className="rounded bg-accent px-4 py-2 text-accent-foreground">
             Create
@@ -347,47 +545,6 @@ export default function TeamsPage() {
               className="rounded border p-2 text-sm"
             />
           </label>
-          {!isManager && (
-            <label className="grid gap-1 text-xs">
-              Department ID
-              <input
-                type="number"
-                min="1"
-                value={departmentId}
-                onChange={(e) => {
-                  setDepartmentId(e.target.value);
-                  setPage(0);
-                }}
-                className="rounded border p-2 text-sm"
-              />
-            </label>
-          )}
-          <label className="grid gap-1 text-xs">
-            Manager ID
-            <input
-              type="number"
-              min="1"
-              value={managerId}
-              onChange={(e) => {
-                setManagerId(e.target.value);
-                setPage(0);
-              }}
-              className="rounded border p-2 text-sm"
-            />
-          </label>
-          <label className="grid gap-1 text-xs">
-            Project ID
-            <input
-              type="number"
-              min="1"
-              value={projectId}
-              onChange={(e) => {
-                setProjectId(e.target.value);
-                setPage(0);
-              }}
-              className="rounded border p-2 text-sm"
-            />
-          </label>
           <label className="grid gap-1 text-xs">
             Status
             <select
@@ -403,9 +560,10 @@ export default function TeamsPage() {
               <option value="false">Inactive</option>
             </select>
           </label>
-          <label className="grid gap-1 text-xs">
+          <div className="grid gap-1 text-xs">
             Sort
             <select
+              aria-label="Sort"
               value={`${sort}:${direction}`}
               onChange={(e) => {
                 const [s, d] = e.target.value.split(":") as [
@@ -426,7 +584,7 @@ export default function TeamsPage() {
                 )),
               )}
             </select>
-          </label>
+          </div>
           <button className="rounded border px-3 py-2 text-sm">Search</button>
           <span className="ml-auto text-sm">{total} teams</span>
         </form>
@@ -539,8 +697,8 @@ export default function TeamsPage() {
                   onChange={(e) => setEditManager(e.target.value)}
                   className="rounded border p-2 text-sm"
                 >
-                  {managers
-                    .filter((m) => m.department?.id === Number(editDepartment))
+                 {managers
+                    .filter((m) => m.active === true && m.role === "TEAM_LEAD")
                     .map((m) => (
                       <option key={m.id} value={m.id}>
                         {m.fullName}

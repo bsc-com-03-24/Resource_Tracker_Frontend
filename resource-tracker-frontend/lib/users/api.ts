@@ -2,7 +2,7 @@ import type {
   ManagedUser,
   UsersFilters,
   UsersPageResponse,
-} from '@/types/users';
+} from '../../types/users';
 
 export async function getUsers(
   filters: UsersFilters = {},
@@ -57,6 +57,6 @@ export async function getAllUsers(): Promise<ManagedUser[]> {
 
   return [
     ...firstPage.content,
-    ...remainingPages.flatMap((page) => page.content),
+    ...remainingPages.flatMap((page: UsersPageResponse) => page.content),
   ];
 }

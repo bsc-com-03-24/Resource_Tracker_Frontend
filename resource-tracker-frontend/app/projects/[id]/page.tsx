@@ -54,7 +54,7 @@ export default function ProjectDetailsPage() {
     setSaving(true);
     try {
       const saved = await updateProject(project.id, {
-        name: name.trim(), code: project.code,
+        name: name.trim(),
         departmentId: project.department.id || user?.departmentId || 0,
         startDate, endDate: endDate || null, active,
       });
