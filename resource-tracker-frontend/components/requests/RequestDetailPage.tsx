@@ -28,6 +28,7 @@ import {
   returnResource,
   setPriority,
   updateRequest,
+  waitlistRequest,
 } from "@/lib/requestsApi";
 import type { ApprovalDecision } from "@/lib/requestsApi";
 import RequestDetails from "./RequestDetails";
@@ -293,6 +294,9 @@ export default function RequestDetailPage({ id, user }: Props) {
         }
         onQuery={async (message) =>
           setRequest(await queryRequest(r.id, message))
+        }
+        onWaitlist={async (message) =>
+          setRequest(await waitlistRequest(r.id, message))
         }
       />
     ) : undefined;
