@@ -1,4 +1,3 @@
-
 import type {
   Priority,
   RequestInput,
@@ -120,10 +119,7 @@ function mapRequest(value: unknown): ResourceRequest {
   const lineIds = items.flatMap((item) => {
     const approvedQuantity = num(item.approvedQuantity);
 
-    if (
-      typeof item.lineItemId !== "number" ||
-      approvedQuantity <= 0
-    ) {
+    if (typeof item.lineItemId !== "number" || approvedQuantity <= 0) {
       return [];
     }
 
@@ -136,8 +132,17 @@ function mapRequest(value: unknown): ResourceRequest {
   });
 
   const first = items[0] ?? {};
-  const firstResourceId = firstText(first.resourceId, request.resourceId);
-  const external = first.type === "EXTERNAL";
+  const firstResourceId = firstText(
+    first.resourceId,
+    first.resource_id,
+    obj(first.resource).resourceId,
+    obj(first.resource).id,
+    request.resourceId,
+  );
+  const external =
+    first.type === "EXTERNAL" ||
+    first.fulfillmentPreference === "EXTERNAL" ||
+    first.fulfilmentPreference === "EXTERNAL";
 
   const requestTeam = obj(request.team);
 
@@ -166,18 +171,37 @@ function mapRequest(value: unknown): ResourceRequest {
     `REQ-${request.requestId}`,
   );
 
-  const requestedLineItems: ResourceRequest["requestedLineItems"] =
-    items.map((item, index) => ({
-      lineItemId:
-        typeof item.lineItemId === "number" ? item.lineItemId : null,
-      name: firstText(item.name, item.resourceName, `Resource ${index + 1}`),
-      quantity: num(item.quantity),
-      resourceId: text(item.resourceId),
-      requestedDurationDays:
-        typeof item.requestedDurationDays === "number"
-          ? item.requestedDurationDays
-          : undefined,
-    }));
+  const requestedLineItems: ResourceRequest["requestedLineItems"] = items.map(
+    (item) => {
+      const resource = obj(item.resource);
+
+      return {
+        lineItemId:
+          typeof item.lineItemId === "number" ? item.lineItemId : null,
+
+        name: firstText(
+          resource.name,
+          resource.description,
+          item.resourceName,
+          item.itemName,
+          item.name,
+          item.description,
+          "",
+        ),
+
+        quantity: num(item.quantity),
+
+        resourceId: text(
+          resource.resourceId ?? resource.id ?? item.resourceId ?? item.resource_id,
+        ),
+
+        requestedDurationDays:
+          typeof item.requestedDurationDays === "number"
+            ? item.requestedDurationDays
+            : undefined,
+      };
+    },
+  );
 
   const approvedLineItems: ResourceRequest["approvedLineItems"] =
     requestedLineItems.map(({ lineItemId, name }, index) => ({
@@ -190,10 +214,7 @@ function mapRequest(value: unknown): ResourceRequest {
     id: String(request.requestId),
     requestNumber,
     itemDescription: requestedLineItems[0]?.name ?? requestNumber,
-    description: text(
-      request.description,
-      text(requestPayload.description),
-    ),
+    description: text(request.description, text(requestPayload.description)),
     justification: justification as ResourceRequest["justification"],
     quantity: items.reduce((sum, item) => sum + num(item.quantity), 0),
     resourceId: firstResourceId,
@@ -359,7 +380,29 @@ export async function getRequests(
     page = response.page + 1;
   }
 
-  return requests;
+  // The list response may omit resource names that the detail response
+  // includes. Resolve only those rows, using the existing authenticated
+  // detail endpoint and preserving the backend's role-based request scope.
+  return Promise.all(
+    requests.map(async (request) => {
+      if (
+        request.requestedLineItems?.length &&
+        request.requestedLineItems.every((item) => item.name.trim())
+      ) {
+        return request;
+      }
+
+      const detailed = await getRequest(request.id);
+      if (!detailed) return request;
+
+      return {
+        ...request,
+        itemDescription: detailed.itemDescription || request.itemDescription,
+        requestedLineItems: detailed.requestedLineItems,
+        approvedLineItems: detailed.approvedLineItems,
+      };
+    }),
+  );
 }
 
 export async function getRequest(id: string): Promise<ResourceRequest | null> {
@@ -369,7 +412,7 @@ export async function getRequest(id: string): Promise<ResourceRequest | null> {
 
     const requestedLineItems = await Promise.all(
       (request.requestedLineItems ?? []).map(async (item) => {
-        if (!item.resourceId || !/^Resource(?: \d+)?$/.test(item.name)) {
+        if (!item.resourceId || (item.name.trim() && !/^Resource(?: \d+)?$/.test(item.name))) {
           return item;
         }
 
@@ -558,6 +601,15 @@ export async function queryRequest(id: string, message: string) {
   return updateStatus(id, "QUERIED", { commentApproval: message });
 }
 
+export async function waitlistRequest(
+  id: string,
+  message: string,
+): Promise<ResourceRequest> {
+  return updateStatus(id, "WAITLISTED", {
+    commentApproval: message,
+  });
+}
+
 export type RequestBudgetReview = {
   departmentId: number;
   budget: number;
@@ -645,9 +697,7 @@ export type IssueWorkflowRequest =
 export async function getRequestHistory(
   id: string,
 ): Promise<ResourceRequest["history"]> {
-  return mapHistory(
-    await api(`/requests/${encodeURIComponent(id)}/history`),
-  );
+  return mapHistory(await api(`/requests/${encodeURIComponent(id)}/history`));
 }
 
 export async function getRequestBudget(

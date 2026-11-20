@@ -27,9 +27,10 @@ interface Props {
   onApprove: (decision: ApprovalDecision) => Promise<void>;
   onReject: (reason: string) => Promise<void>;
   onQuery: (message: string) => Promise<void>;
+  onWaitlist: (message: string) => Promise<void>;
 }
 
-type Panel = "reject" | "query" | null;
+type Panel = "reject" | "query" | "waitlist" | null;
 
 interface ApprovalRow {
   lineItemId: number | null;
@@ -47,6 +48,7 @@ export default function ReviewActions({
   onApprove,
   onReject,
   onQuery,
+  onWaitlist,
 }: Props) {
   const initialRows: ApprovalRow[] = r.requestedLineItems?.length
     ? r.requestedLineItems.map((item) => ({
@@ -125,18 +127,20 @@ export default function ReviewActions({
       setTextError(
         panel === "reject"
           ? "Please give a reason for rejecting this request."
-          : "Please type your question."
+          : panel === "waitlist"
+            ? "Please give a reason for waitlisting this request."
+            : "Please type your question."
       );
       return;
     }
 
     setTextError(null);
 
-    run(() =>
-      panel === "reject"
-        ? onReject(trimmed)
-        : onQuery(trimmed)
-    );
+    run(() => {
+      if (panel === "reject") return onReject(trimmed);
+      if (panel === "waitlist") return onWaitlist(trimmed);
+      return onQuery(trimmed);
+    });
   }
 
   function submitApproval() {
@@ -404,6 +408,15 @@ export default function ReviewActions({
             >
               Request clarification
             </button>
+
+            <button
+              type="button"
+              onClick={() => openPanel("waitlist")}
+              disabled={busy}
+              className="rounded-md border border-amber-400 px-4 py-2 text-sm text-amber-800 hover:bg-amber-50 disabled:opacity-50"
+            >
+              Waitlist request
+            </button>
           </div>
 
           {panel && (
@@ -414,7 +427,9 @@ export default function ReviewActions({
               >
                 {panel === "reject"
                   ? "Reason for rejecting the entire request"
-                  : "Question for the Team Lead"}
+                  : panel === "waitlist"
+                    ? "Reason for waitlisting the request"
+                    : "Question for the Team Lead"}
               </label>
 
               <textarea
@@ -442,14 +457,18 @@ export default function ReviewActions({
                   className={`rounded-md px-4 py-2 text-sm text-white disabled:opacity-50 ${
                     panel === "reject"
                       ? "bg-red-700 hover:bg-red-800"
-                      : "bg-teal-950 hover:bg-teal-900"
+                      : panel === "waitlist"
+                        ? "bg-amber-700 hover:bg-amber-800"
+                        : "bg-teal-950 hover:bg-teal-900"
                   }`}
                 >
                   {busy
                     ? "Saving..."
                     : panel === "reject"
                       ? "Confirm rejection"
-                      : "Send clarification"}
+                      : panel === "waitlist"
+                        ? "Confirm waitlist"
+                        : "Send clarification"}
                 </button>
 
                 <button

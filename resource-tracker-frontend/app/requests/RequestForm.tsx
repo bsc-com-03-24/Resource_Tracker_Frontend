@@ -17,6 +17,10 @@ import {
   type RequestPayload,
   type ResourceSource,
 } from "../../types/request";
+import {
+  getVendors,
+  type VendorOption,
+} from "../../lib/requestReference";
 
 // Internal stock request. Every field is a dropdown filled from the system's data,
 // except the description (typed) and the required date (date picker).
@@ -47,11 +51,6 @@ type ProjectOption = {
   teamId: number;
 };
 
-type VendorOption = {
-  id: string;
-  name: string;
-};
-
 function projectsForTeams(
   teams: Array<{
     id: number;
@@ -68,31 +67,6 @@ function projectsForTeams(
       teamId: team.id,
     }))
   );
-}
-
-async function getVendors(): Promise<VendorOption[]> {
-  const response = await fetch("/api/vendors", {
-    credentials: "include",
-  });
-
-  if (!response.ok) {
-    throw new Error("Could not load vendors.");
-  }
-
-  const result: unknown = await response.json();
-  const records = Array.isArray(result)
-    ? result
-    : typeof result === "object" && result !== null && "content" in result && Array.isArray(result.content)
-      ? result.content
-      : [];
-
-  return records.flatMap((record): VendorOption[] => {
-    if (typeof record !== "object" || record === null || !("id" in record) || !("name" in record)) {
-      return [];
-    }
-
-    return [{ id: String(record.id), name: String(record.name) }];
-  });
 }
 
 type FieldName = keyof FormState;
