@@ -150,6 +150,12 @@ async function request(path: string, init?: RequestInit): Promise<unknown> {
       404: "The team or user was not found.",
       409: "This team action conflicts with the current team or membership.",
     };
+    const details =
+      isRecord(body) && Array.isArray(body.details)
+        ? body.details.filter(
+            (detail): detail is string => typeof detail === "string",
+          )
+        : [];
     const message =
       isRecord(body) && typeof body.message === "string"
         ? body.message
@@ -157,7 +163,7 @@ async function request(path: string, init?: RequestInit): Promise<unknown> {
           ? body.error
           : (fallback[response.status] ?? "Request failed.");
     throw new TeamApiError(
-      `${endpoint} returned ${response.status}: ${message}`,
+      `${endpoint} returned ${response.status}: ${message}${details.length ? ` ${details.join(" ")}` : ""}`,
       response.status,
     );
   }
@@ -246,9 +252,6 @@ export async function getTeam(id: number): Promise<TeamRecord> {
 export async function createTeam(input: {
   name: string;
   description?: string;
-  departmentId: number;
-  managerId: number;
-  projectIds: number[];
   memberUsernames?: string[];
 }): Promise<TeamRecord> {
   return parseTeam(
@@ -258,13 +261,8 @@ export async function createTeam(input: {
 export async function updateTeam(
   id: number,
   input: {
-    name?: string | null;
-    description?: string | null;
-    departmentId?: number | null;
-    managerId?: number | null;
-    projectIds?: number[] | null;
-    memberUsernames?: string[] | null;
-    isActive?: boolean | null;
+    name: string;
+    description: string;
   },
 ): Promise<TeamRecord> {
   return parseTeam(

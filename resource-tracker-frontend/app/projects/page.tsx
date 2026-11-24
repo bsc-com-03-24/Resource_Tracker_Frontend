@@ -13,7 +13,7 @@ import {
   type ProjectPage,
 } from '../../lib/projectsApi';
 
-const inputClass = 'rounded-lg border border-[#d8d6ce] bg-white px-3 py-2 text-sm';
+const inputClass = 'rounded-lg border border-black bg-white px-3 py-2 text-sm';
 const PAGE_SIZE = 20;
 const API_PAGE_SIZE = 100;
 
