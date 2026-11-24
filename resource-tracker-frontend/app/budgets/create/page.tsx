@@ -3,7 +3,7 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { useRouter } from 'next/navigation';
 import { getAllDepartments, type DepartmentRecord } from '@/app/api/departmentsApi';
-import { createBudget, type BudgetPeriodType } from '@/lib/budgetsApi';
+import { createBudget, type BudgetPeriodType } from '@/app/api/budgetsApi';
 import { useCurrentUser } from '@/lib/useCurrentUser';
 
 const inputClass = 'rounded-lg border border-[#d8d6ce] bg-white px-3 py-2 text-sm';

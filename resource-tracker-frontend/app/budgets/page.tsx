@@ -5,7 +5,7 @@ import { useRouter } from 'next/navigation';
 import { getAllDepartments, type DepartmentRecord } from '@/app/api/departmentsApi';
 import { getTeams, type TeamRecord } from '@/app/api/teamsApi';
 import { getProjects, type Project } from '@/lib/projectsApi';
-import { getBudgets, type BudgetRecord } from '@/lib/budgetsApi';
+import { getBudgets, type BudgetRecord } from '@/app/api/budgetsApi';
 import { useCurrentUser } from '@/lib/useCurrentUser';
 
 const PAGE_SIZE = 100;
