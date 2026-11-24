@@ -1,11 +1,11 @@
 'use client';
 
-import { useRouter } from 'next/navigation';
 import { useCallback, useEffect, useState, type FormEvent } from 'react';
 import { useCurrentUser } from '@/lib/useCurrentUser';
 import {
   createUser,
   getDepartments,
+  getTeams,
   getUsers,
   resendUserSetup,
   setUserActive,
@@ -15,6 +15,7 @@ import {
   type DepartmentOption,
   type ManagedRole,
   type ManagedUser,
+  type TeamOption,
   UserApiError,
 } from '../../lib/usersApi';
 import type { UsersFilters } from '../../types/users';
@@ -99,15 +100,17 @@ function roleLabel(role: string): string {
 }
 
 export default function UsersPage() {
-  const router = useRouter();
   const { user, loading: userLoading } = useCurrentUser();
   const [users, setUsers] = useState<ManagedUser[]>([]);
   const [departments, setDepartments] = useState<DepartmentOption[]>([]);
+  const [teams, setTeams] = useState<TeamOption[]>([]);
   const [form, setForm] = useState<CreateUserInput>(INITIAL_FORM);
   const [showForm, setShowForm] = useState(false);
   const [loading, setLoading] = useState(true);
   const [departmentsLoading, setDepartmentsLoading] = useState(true);
   const [departmentsError, setDepartmentsError] = useState('');
+  const [teamsLoading, setTeamsLoading] = useState(true);
+  const [teamsError, setTeamsError] = useState('');
   const [saving, setSaving] = useState(false);
   const [busyUsers, setBusyUsers] = useState<number[]>([]);
   const [usersLoadError, setUsersLoadError] = useState('');
@@ -176,6 +179,30 @@ export default function UsersPage() {
     else if (!userLoading && user && !admin) setLoading(false);
   }, [admin, loadData, user, userLoading]);
 
+  useEffect(() => {
+    if (!admin) return;
+    let active = true;
+    getTeams()
+      .then((result) => {
+        if (active) setTeams(result);
+      })
+      .catch((loadError: unknown) => {
+        if (active) {
+          setTeamsError(
+            loadError instanceof Error
+              ? loadError.message
+              : 'Unable to load teams.'
+          );
+        }
+      })
+      .finally(() => {
+        if (active) setTeamsLoading(false);
+      });
+    return () => {
+      active = false;
+    };
+  }, [admin]);
+
   function setBusy(id: number, busy: boolean) {
     setBusyUsers((current) =>
       busy
@@ -190,6 +217,14 @@ export default function UsersPage() {
     event.preventDefault();
     setError('');
     setNotice('');
+    if (form.role === 'TEAM_LEAD' && form.teamIds.length === 0) {
+      setError('Select at least one team for the team lead.');
+      return;
+    }
+    if (form.role === 'DEPARTMENT_MANAGER' && !form.departmentId) {
+      setError('Select a department for the department manager.');
+      return;
+    }
     setSaving(true);
     try {
       const created = await createUser(form);
@@ -227,7 +262,6 @@ export default function UsersPage() {
       setNotice(
         `Account created for ${created.fullName} as ${roleLabel(created.role)}.`
       );
-      router.push(`/password-setup?email=${encodeURIComponent(created.email)}`);
     } catch (createError) {
       setError(userActionError(createError, 'create this account'));
     } finally {
@@ -442,6 +476,8 @@ export default function UsersPage() {
                     setForm((current) => ({
                       ...current,
                       role,
+                      departmentId: undefined,
+                      teamIds: [],
                     }));
                   }
                 }}
@@ -454,9 +490,12 @@ export default function UsersPage() {
                 ))}
               </select>
             </label>
-            <label className="flex flex-col gap-1.5 text-sm font-medium">
-                  Department (optional)
+            {form.role === 'DEPARTMENT_MANAGER' && (
+              <>
+                <label className="flex flex-col gap-1.5 text-sm font-medium">
+                  Department
                   <select
+                    required
                     value={form.departmentId ?? ''}
                     disabled={departmentsLoading || Boolean(departmentsError)}
                     onChange={(event) =>
@@ -474,7 +513,7 @@ export default function UsersPage() {
                         ? 'Loading departments…'
                         : departmentsError
                           ? 'Departments unavailable'
-                          : 'No department'}
+                          : 'Select a department'}
                     </option>
                     {departments.map((department) => (
                       <option key={department.id} value={department.id}>
@@ -483,7 +522,47 @@ export default function UsersPage() {
                     ))}
                   </select>
                 </label>
-            {departmentsError && <p role="alert" className="text-sm text-danger md:col-span-2">Could not load departments: {departmentsError}</p>}
+                {departmentsError && <p role="alert" className="text-sm text-danger md:col-span-2">Could not load departments: {departmentsError}</p>}
+              </>
+            )}
+            {form.role === 'TEAM_LEAD' && (
+              <>
+                <label className="flex flex-col gap-1.5 text-sm font-medium">
+                  Teams
+                  <select
+                    required
+                    multiple
+                    aria-label="Teams assigned to the team lead"
+                    value={form.teamIds.map(String)}
+                    disabled={teamsLoading || Boolean(teamsError) || teams.length === 0}
+                    onChange={(event) =>
+                      setForm((current) => ({
+                        ...current,
+                        teamIds: Array.from(
+                          event.target.selectedOptions,
+                          (option) => Number(option.value)
+                        ),
+                      }))
+                    }
+                    className="min-h-28 rounded-lg border border-border bg-surface px-3 py-2.5 font-normal"
+                  >
+                    {teams.map((team) => (
+                      <option key={team.id} value={team.id}>
+                        {team.name}
+                      </option>
+                    ))}
+                  </select>
+                  <span className="text-xs font-normal text-muted-foreground">
+                    {teamsLoading
+                      ? 'Loading teams…'
+                      : teams.length === 0 && !teamsError
+                        ? 'No active teams are available.'
+                        : 'Select one or more teams.'}
+                  </span>
+                </label>
+                {teamsError && <p role="alert" className="text-sm text-danger md:col-span-2">Could not load teams: {teamsError}</p>}
+              </>
+            )}
             {([
               ['position', 'Position'], ['phone', 'Phone'], ['address', 'Address'], ['title', 'Title'],
             ] as const).map(([field, label]) => (
