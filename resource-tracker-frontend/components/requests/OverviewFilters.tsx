@@ -54,6 +54,7 @@ interface Props {
   onChange: (filters: OverviewFilterState) => void;
   teams: string[];
   showDepartment: boolean;
+  showDateFilters?: boolean;
   layout?: "grid" | "row";
 }
 
@@ -62,6 +63,7 @@ export default function OverviewFilters({
   onChange,
   teams,
   showDepartment,
+  showDateFilters = true,
   layout = "grid",
 }: Props) {
   const set = (patch: Partial<OverviewFilterState>) => onChange({ ...filters, ...patch });
@@ -131,15 +133,19 @@ export default function OverviewFilters({
           </Field>
         )}
 
-        <Field label="From date" rowLayout={rowLayout}>
-          <input type="date" value={filters.from} max={filters.to || undefined}
-            onChange={(e) => set({ from: e.target.value })} className={control} />
-        </Field>
+        {showDateFilters && (
+          <>
+            <Field label="From date" rowLayout={rowLayout}>
+              <input type="date" value={filters.from} max={filters.to || undefined}
+                onChange={(e) => set({ from: e.target.value })} className={control} />
+            </Field>
 
-        <Field label="To date" rowLayout={rowLayout}>
-          <input type="date" value={filters.to} min={filters.from || undefined}
-            onChange={(e) => set({ to: e.target.value })} className={control} />
-        </Field>
+            <Field label="To date" rowLayout={rowLayout}>
+              <input type="date" value={filters.to} min={filters.from || undefined}
+                onChange={(e) => set({ to: e.target.value })} className={control} />
+            </Field>
+          </>
+        )}
 
         <Field label="Sort" rowLayout={rowLayout}>
           <select

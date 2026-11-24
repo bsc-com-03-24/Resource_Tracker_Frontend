@@ -17,6 +17,9 @@ export default function DepartmentManagerRequestsPage() {
             department={user.department}
             initialStatus="pending"
             showPriority
+            dashboardSummary
+            showDateFilters={false}
+            tableView
             action={<Link href="/requests/department-manager/issue" className="rounded-lg bg-teal-900 px-4 py-2 text-sm font-medium text-white hover:bg-teal-800">Issue Resource Request</Link>}
           />
         ) : (
