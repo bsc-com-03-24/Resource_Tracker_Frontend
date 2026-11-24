@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useState, type FormEvent } from "react";
+import { useCallback, useEffect, useRef, useState, type FormEvent } from "react";
 import { useCurrentUser } from "@/lib/useCurrentUser";
 import {
   addTeamMembers,
@@ -15,14 +15,7 @@ import {
   type TeamMember,
   type TeamRecord,
 } from "../api/teamsApi";
-import {
-  getDepartments,
-  type DepartmentRecord,
-} from "../api/departmentsApi";
-
-type Option = { id: number; name: string };
-type ProjectOption = Option & { departmentId?: number };
-function isRecord(value: unknown): value is Record<string, unknown> { return typeof value === 'object' && value !== null; }
+import { getDepartmentUsers, type ManagedUser } from "@/lib/usersApi";
 
 export default function TeamsPage() {
   const { user, loading: authLoading } = useCurrentUser();
@@ -32,9 +25,6 @@ export default function TeamsPage() {
   const [total, setTotal] = useState(0);
   const [search, setSearch] = useState("");
   const [query, setQuery] = useState("");
-  const [departmentId, setDepartmentId] = useState("");
-  const [managerId, setManagerId] = useState("");
-  const [projectId, setProjectId] = useState("");
   const [activeFilter, setActiveFilter] = useState("");
   const [sort, setSort] = useState<"name" | "isActive" | "createdAt">("name");
   const [direction, setDirection] = useState<"asc" | "desc">("asc");
@@ -42,33 +32,31 @@ export default function TeamsPage() {
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
   const [selected, setSelected] = useState<TeamRecord | null>(null);
+  const [teamDetailsLoading, setTeamDetailsLoading] = useState(false);
+  const openTeamRequest = useRef(0);
   const [members, setMembers] = useState<TeamMember[]>([]);
+  const [allMembers, setAllMembers] = useState<TeamMember[]>([]);
   const [memberPages, setMemberPages] = useState(0);
   const [memberPage, setMemberPage] = useState(0);
   const [memberSearch, setMemberSearch] = useState("");
   const [memberActive, setMemberActive] = useState("");
-  const [departments, setDepartments] = useState<DepartmentRecord[]>([]);
-  const [managers, setManagers] = useState<TeamMember[]>([]);
-  const [projects, setProjects] = useState<ProjectOption[]>([]);
-  const [users, setUsers] = useState<TeamMember[]>([]);
+  const [users, setUsers] = useState<ManagedUser[]>([]);
+  const [userOptionsLoading, setUserOptionsLoading] = useState(false);
   const [formName, setFormName] = useState("");
-  const [formDepartment, setFormDepartment] = useState("");
-  const [formManager, setFormManager] = useState("");
-  const [formProjects, setFormProjects] = useState<number[]>([]);
-  const [selectedMembers, setSelectedMembers] = useState<TeamMember[]>([]);
-  const [teamLeadSearch, setTeamLeadSearch] = useState("");
-  const [projectSearch, setProjectSearch] = useState("");
+  const [formDescription, setFormDescription] = useState("");
+  const [selectedMembers, setSelectedMembers] = useState<ManagedUser[]>([]);
   const [memberSearchInput, setMemberSearchInput] = useState("");
-  const [showTeamLeadDropdown, setShowTeamLeadDropdown] = useState(false);
-  const [showProjectDropdown, setShowProjectDropdown] = useState(false);
   const [showMemberDropdown, setShowMemberDropdown] = useState(false);
   const [showCreate, setShowCreate] = useState(false);
   const [editName, setEditName] = useState("");
-  const [editDepartment, setEditDepartment] = useState("");
-  const [editManager, setEditManager] = useState("");
-  const [editProjects, setEditProjects] = useState<number[]>([]);
-  const [editActive, setEditActive] = useState(true);
+  const [editDescription, setEditDescription] = useState("");
+  const [editSelectedMembers, setEditSelectedMembers] = useState<ManagedUser[]>([]);
+  const [editMemberSearch, setEditMemberSearch] = useState("");
+  const [showEditMemberDropdown, setShowEditMemberDropdown] = useState(false);
+  const [savingCreate, setSavingCreate] = useState(false);
   const [savingTeam, setSavingTeam] = useState(false);
+  const [addingMembers, setAddingMembers] = useState(false);
+  const [performingAction, setPerformingAction] = useState(false);
   const [toTeamId, setToTeamId] = useState("");
   const [addUsername, setAddUsername] = useState("");
   const [memberPickerSearch, setMemberPickerSearch] = useState("");
@@ -81,11 +69,7 @@ export default function TeamsPage() {
     "managing_director",
   ].includes(user?.role ?? "");
   const canSeeHistory = isAdmin;
-  const effectiveDepartment = isManager
-    ? user?.departmentId
-    : departmentId
-      ? Number(departmentId)
-      : undefined;
+  const effectiveDepartment = isManager ? user?.departmentId : undefined;
   const load = useCallback(async () => {
     if (!user) return;
     setLoading(true);
@@ -96,8 +80,6 @@ export default function TeamsPage() {
         size: 20,
         search: query || undefined,
         departmentId: effectiveDepartment,
-        managerId: managerId ? Number(managerId) : undefined,
-        projectId: projectId ? Number(projectId) : undefined,
         isActive: activeFilter === "" ? undefined : activeFilter === "true",
         sort,
         direction,
@@ -116,8 +98,6 @@ export default function TeamsPage() {
     page,
     query,
     effectiveDepartment,
-    managerId,
-    projectId,
     activeFilter,
     sort,
     direction,
@@ -127,6 +107,7 @@ export default function TeamsPage() {
   }, [user, load]);
   useEffect(() => {
     if (
+      !isManager &&
       selected &&
       items.length > 0 &&
       !items.some((team) => team.id === selected.id)
@@ -137,211 +118,190 @@ export default function TeamsPage() {
   }, [items, page]);
 
  
-useEffect(() => {
-  if (!user || user.role === "team_lead") return;
-
-  let cancelled = false;
-
-  (async () => {
-    try {
-      const [departmentPage, projectResult] = await Promise.all([
-        getDepartments({ page: 0, size: 100 }),
-
-        fetch(
-          "/api/v1/projects?page=0&size=100&sort=name&direction=asc",
-          {
-            credentials: "same-origin",
-            cache: "no-store",
-          },
-        ).then(async (r) => {
-          if (!r.ok) {
-            throw new Error(`Unable to load projects (${r.status}).`);
-          }
-          return r.json();
-        }),
-      ]);
-
-      const dept = departmentPage as {
-        content: DepartmentRecord[];
-      };
-
-      const projectData =
-        isRecord(projectResult) && Array.isArray(projectResult.content)
-          ? projectResult.content
-          : [];
-
-      const projectOptions: ProjectOption[] = projectData.flatMap(
-        (v): ProjectOption[] =>
-          isRecord(v) &&
-          typeof v.id === "number" &&
-          typeof v.name === "string"
-            ? [
-                {
-                  id: v.id,
-                  name: v.name,
-                  departmentId:
-                    isRecord(v.department) &&
-                    typeof v.department.id === "number"
-                      ? v.department.id
-                      : undefined,
-                },
-              ]
-            : [],
-      );
-
-      let availableUsers: TeamMember[] = [];
-
-      // Build the available-user list from existing teams in this department.
-      if (
-        user.role === "department_manager" &&
-        typeof user.departmentId === "number"
-      ) {
-        const teamPage = await getTeams({
-          page: 0,
-          size: 100,
-          departmentId: user.departmentId,
-        });
-
-        const memberResults = await Promise.all(
-          teamPage.content.map((team) => getTeamMembers(team.id)),
-        );
-
-        const uniqueMembers = new Map<number, TeamMember>();
-
-        memberResults.forEach((teamMembers, index) => {
-          const teamId = teamPage.content[index].id;
-
-          teamMembers.forEach((member) => {
-            const existing = uniqueMembers.get(member.id);
-
-            uniqueMembers.set(member.id, {
-              ...member,
-              teamIds: Array.from(
-                new Set([...(existing?.teamIds ?? []), teamId]),
-              ),
-            });
-          });
-        });
-
-        availableUsers = Array.from(uniqueMembers.values());
+  useEffect(() => {
+    const managerDepartmentId = user?.departmentId;
+    if (!isManager || typeof managerDepartmentId !== "number") return;
+    let cancelled = false;
+    void Promise.resolve().then(async () => {
+      if (cancelled) return;
+      setUserOptionsLoading(true);
+      try {
+        const departmentUsers = await getDepartmentUsers(managerDepartmentId);
+        if (!cancelled) setUsers(departmentUsers);
+      } catch (e) {
+        if (!cancelled) {
+          setError(
+            e instanceof Error
+              ? e.message
+              : "Unable to load department users.",
+          );
+        }
+      } finally {
+        if (!cancelled) setUserOptionsLoading(false);
       }
-
-      if (!cancelled) {
-        setDepartments(dept.content);
-        setProjects(projectOptions);
-        setUsers(availableUsers);
-        setManagers(availableUsers.filter(
-          (member) => member.active && member.role === "TEAM_LEAD",
-        ));
-      }
-    } catch (e) {
-      if (!cancelled) {
-        setError(
-          e instanceof Error
-            ? e.message
-            : "Unable to load team options.",
-        );
-      }
-    }
-  })();
-
-  return () => {
-    cancelled = true;
-  };
-}, [user]);
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [isManager, user?.departmentId]);
 
   async function loadMembers(id: number, p = 0) {
     const result = await getTeamMembers(id);
+    setAllMembers(result);
     const normalized = result.filter((member) => {
       const haystack = `${member.fullName} ${member.username} ${member.email}`.toLowerCase();
       const matchesSearch = !memberSearch || haystack.includes(memberSearch.trim().toLowerCase());
       const matchesStatus = memberActive === '' || String(member.active) === memberActive;
       return matchesSearch && matchesStatus;
     });
-    setMembers(normalized.slice(p * 20, p * 20 + 20));
-    setMemberPages(Math.max(1, Math.ceil(normalized.length / 20)));
-    setMemberPage(p);
+    const pageCount = Math.max(1, Math.ceil(normalized.length / 20));
+    const currentPage = Math.min(p, pageCount - 1);
+    setMembers(normalized.slice(currentPage * 20, currentPage * 20 + 20));
+    setMemberPages(pageCount);
+    setMemberPage(currentPage);
   }
   async function openTeam(id: number) {
+    const requestId = ++openTeamRequest.current;
     setError("");
+    setTeamDetailsLoading(true);
+    setSelected(null);
+    setMembers([]);
+    setAllMembers([]);
     try {
-      const team = await getTeam(id); setSelected(team); setEditName(team.name); setEditDepartment(String(team.department?.id ?? '')); setEditManager(String(team.manager?.id ?? '')); setEditProjects(team.projects.map(p => p.id)); setEditActive(team.active);
+      const team = await getTeam(id);
+      if (requestId !== openTeamRequest.current) return;
+      setSelected(team);
+      setEditName(team.name);
+      setEditDescription(team.description);
+      setEditSelectedMembers([]);
+      setEditMemberSearch("");
       if (canSeeMembers) await loadMembers(id, 0); else setMembers([]);
-    } catch (e) { setError(e instanceof Error ? e.message : 'Unable to load team.'); }
+    } catch (e) {
+      if (requestId === openTeamRequest.current) {
+        setError(e instanceof Error ? e.message : 'Unable to load team.');
+      }
+    } finally {
+      if (requestId === openTeamRequest.current) setTeamDetailsLoading(false);
+    }
+  }
+  function closeTeamEditor() {
+    openTeamRequest.current += 1;
+    setTeamDetailsLoading(false);
+    setSelected(null);
   }
   async function create(e: FormEvent) {
     e.preventDefault();
+    if (savingCreate) return;
     setError("");
     setNotice("");
-    const dep = isManager ? user?.departmentId : Number(formDepartment);
-    const manager = Number(formManager);
-   if (
-  !dep ||
-  !manager ||
-    !managers.some(
-    (m) => m.id === manager && m.active === true && m.role === "TEAM_LEAD",
-  )
-  ) {
-      setError(
-        "Select a valid active Team Lead for the selected department.",
-      );
+    if (!formName.trim()) {
+      setError("Enter a team name.");
       return;
     }
+    setSavingCreate(true);
     try {
       await createTeam({
         name: formName.trim(),
-        departmentId: dep,
-        managerId: manager,
-        projectIds: formProjects,
-        memberUsernames: selectedMembers.map(m => m.username),
+        description: formDescription.trim(),
+        memberUsernames:
+          selectedMembers.length > 0
+            ? selectedMembers.map((member) => member.username)
+            : undefined,
       });
       setShowCreate(false);
       setFormName("");
-      setFormManager("");
-      setFormProjects([]);
+      setFormDescription("");
       setSelectedMembers([]);
-      setTeamLeadSearch("");
-      setProjectSearch("");
       setMemberSearchInput("");
-      setShowTeamLeadDropdown(false);
-      setShowProjectDropdown(false);
       setShowMemberDropdown(false);
       setPage(0);
       await load();
       setNotice("Team created.");
     } catch (e) {
       setError(e instanceof Error ? e.message : "Unable to create team.");
+    } finally {
+      setSavingCreate(false);
     }
   }
   async function saveTeam(e: FormEvent) {
     e.preventDefault(); if (!selected || savingTeam) return; setError(''); setNotice(''); setSavingTeam(true);
-    try { await updateTeam(selected.id, { name: editName.trim(), departmentId: Number(editDepartment), managerId: Number(editManager), projectIds: editProjects, isActive: editActive }); await openTeam(selected.id); await load(); setNotice('Team updated.'); }
+    try { await updateTeam(selected.id, { name: editName.trim(), description: editDescription.trim() }); await openTeam(selected.id); await load(); setNotice('Team updated.'); }
     catch (e) { setError(e instanceof Error ? e.message : 'Unable to update team.'); }
     finally { setSavingTeam(false); }
   }
+  async function addSelectedMembers() {
+    if (!selected || !editSelectedMembers.length || addingMembers) return;
+    setError("");
+    setNotice("");
+    setAddingMembers(true);
+    try {
+      await addTeamMembers(
+        selected.id,
+        editSelectedMembers.map((member) => member.username),
+      );
+      await loadMembers(selected.id, 0);
+      setEditSelectedMembers([]);
+      setEditMemberSearch("");
+      setShowEditMemberDropdown(false);
+      setNotice("Members added.");
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "Unable to add team members.");
+    } finally {
+      setAddingMembers(false);
+    }
+  }
   async function perform(action: () => Promise<unknown>, success: string) {
-    setError(''); setNotice(''); try { await action(); setNotice(success); if (selected) await loadMembers(selected.id, memberPage); }
-    catch (e) { setError(e instanceof Error ? e.message : 'Team action failed.'); }
+    if (performingAction) return;
+    setError('');
+    setNotice('');
+    setPerformingAction(true);
+    try {
+      await action();
+      setNotice(success);
+      if (selected) await loadMembers(selected.id, memberPage);
+    } catch (e) {
+      setError(e instanceof Error ? e.message : 'Team action failed.');
+    } finally {
+      setPerformingAction(false);
+    }
   }
   if (authLoading) return <main className="p-6">Checking access…</main>;
   return (
     <main className="mx-auto max-w-7xl space-y-6 p-6">
-      <header className="flex flex-wrap items-end justify-between gap-4">
-        <div>
-          <h1 className="text-2xl font-semibold">Teams</h1>
-          <p className="mt-1 text-sm text-muted-foreground">
-            Teams available to your account.
-          </p>
-        </div>
-        {isManager && (
+      {isManager && (selected || teamDetailsLoading) ? (
+        <header className="flex flex-wrap items-end justify-between gap-4">
+          <div>
+            <h1 className="text-2xl font-semibold">Edit team</h1>
+            <p className="mt-1 text-sm text-muted-foreground">
+              {selected?.name ?? "Loading team details…"}
+            </p>
+          </div>
           <button
-            onClick={() => setShowCreate((v) => !v)}
-            className="rounded bg-accent px-4 py-2 text-accent-foreground"
+            type="button"
+            onClick={closeTeamEditor}
+            className="rounded bg-accent px-3 py-1.5 text-sm text-accent-foreground"
           >
-            {showCreate ? "Cancel" : "Create team"}
+            Cancel
           </button>
-        )}
-      </header>
+        </header>
+      ) : (
+        <header className="flex flex-wrap items-end justify-between gap-4">
+          <div>
+            <h1 className="text-2xl font-semibold">Teams</h1>
+            <p className="mt-1 text-sm text-muted-foreground">
+              Teams available to your account.
+            </p>
+          </div>
+          {isManager && (
+            <button
+              onClick={() => setShowCreate((v) => !v)}
+              className="rounded bg-accent px-3 py-1.5 text-sm text-accent-foreground"
+            >
+              {showCreate ? "Cancel" : "Create team"}
+            </button>
+          )}
+        </header>
+      )}
       {error && (
         <p
           role="alert"
@@ -358,6 +318,11 @@ useEffect(() => {
           {notice}
         </p>
       )}
+      {isManager && teamDetailsLoading && !selected && (
+        <p>Loading team details…</p>
+      )}
+      {!(isManager && (selected || teamDetailsLoading)) && (
+        <>
       {isManager && showCreate && (
         <form
           onSubmit={create}
@@ -370,123 +335,54 @@ useEffect(() => {
               required
               value={formName}
               onChange={(e) => setFormName(e.target.value)}
-              className="rounded border p-2"
+              className="box-border h-10 w-full rounded border p-2 text-sm"
             />
           </label>
-          
+          <label className="grid gap-1 text-sm">
+            Description
+            <textarea
+              value={formDescription}
+              onChange={(e) => setFormDescription(e.target.value)}
+              className="box-border h-10 w-full resize-none rounded border p-2 text-sm"
+            />
+          </label>
           <label className="relative grid gap-1 text-sm">
-            Team Lead
-
+            Add members (optional)
             <input
-              required
-              value={
-                managers.find((m) => String(m.id) === formManager)?.fullName ??
-                teamLeadSearch
-              }
+              value={memberSearchInput}
               onChange={(e) => {
-                setTeamLeadSearch(e.target.value);
-                setFormManager("");
-                setShowTeamLeadDropdown(true);
+                setMemberSearchInput(e.target.value);
+                setShowMemberDropdown(true);
               }}
-              onFocus={() => setShowTeamLeadDropdown(true)}
-              placeholder="Select Team Lead"
-              className="w-full rounded border p-2"
+              onFocus={() => setShowMemberDropdown(true)}
+              placeholder="Search members..."
+              className="box-border h-10 w-full rounded border p-2 text-sm"
             />
-
-            {showTeamLeadDropdown && (
-              <div className="absolute top-full z-20 mt-1 max-h-48 w-full overflow-y-auto rounded border bg-surface shadow">
-                {managers
-                  .filter(
-                    (m) =>
-                      m.active &&
-                      m.role === "TEAM_LEAD" &&
-                      m.fullName.toLowerCase().includes(teamLeadSearch.toLowerCase())
-                  )
-                  .map((m) => (
+            {selectedMembers.length > 0 && (
+              <div className="flex flex-wrap gap-1">
+                {selectedMembers.map((member) => (
+                  <span key={member.id} className="flex items-center gap-1 whitespace-nowrap rounded bg-muted px-1.5 py-0.5 text-xs">
+                    {member.fullName}
                     <button
-                      key={m.id}
                       type="button"
-                      onClick={() => {
-                        setFormManager(String(m.id));
-                        setTeamLeadSearch("");
-                        setShowTeamLeadDropdown(false);
-                      }}
-                      className="block w-full px-3 py-2 text-left text-sm hover:bg-muted"
+                      onClick={() => setSelectedMembers((current) => current.filter((item) => item.id !== member.id))}
+                      aria-label={`Remove ${member.fullName}`}
                     >
-                      {m.fullName}
+                      ×
                     </button>
-                  ))}
-
-                {managers.filter(
-                  (m) =>
-                    m.active &&
-                    m.role === "TEAM_LEAD" &&
-                    m.fullName.toLowerCase().includes(teamLeadSearch.toLowerCase())
-                ).length === 0 && (
-                  <p className="p-3 text-sm text-muted-foreground">
-                    No matching team leads.
-                  </p>
-                )}
+                  </span>
+                ))}
               </div>
             )}
-          </label>
-          <label className="relative grid gap-1 text-sm">
-            Projects
-
-            <div className="flex min-h-10 w-full flex-wrap items-center gap-1 rounded border p-1.5">
-              {formProjects.map((id) => { const project = projects.find((p) => p.id === id); return project ? <span key={id} className="flex items-center gap-1 rounded bg-muted px-2 py-1 text-xs">{project.name}<button type="button" onClick={() => setFormProjects((current) => current.filter((projectId) => projectId !== id))} aria-label={`Remove ${project.name}`}>×</button></span> : null; })}
-              <input value={projectSearch} onChange={(e) => setProjectSearch(e.target.value)} onClick={() => setShowProjectDropdown(true)} placeholder={formProjects.length ? "Search..." : "Search projects..."} className="min-w-24 flex-1 border-0 bg-transparent p-1 outline-none" />
-              <button type="button" aria-label="Toggle projects" aria-expanded={showProjectDropdown} onClick={() => setShowProjectDropdown((open) => !open)}>▾</button>
-            </div>
-
-            {showProjectDropdown && (
-              <div className="absolute top-full z-20 mt-1 max-h-48 w-full overflow-y-auto rounded border bg-surface shadow">
-                {projects
-                  .filter(
-                    (p) =>
-                      (!p.departmentId ||
-                        p.departmentId ===
-                          (user?.departmentId ?? Number(formDepartment))) &&
-                      p.name.toLowerCase().includes(projectSearch.toLowerCase())
-                  )
-                  .map((p) => (
-                    <button
-                      key={p.id}
-                      type="button"
-                      onClick={() => {
-                        setFormProjects((current) =>
-                          current.includes(p.id)
-                            ? current.filter((id) => id !== p.id)
-                            : [...current, p.id]
-                        );
-                        setShowProjectDropdown(false);
-                        setProjectSearch("");
-                      }}
-                      className="flex w-full items-center justify-between px-3 py-2 text-left text-sm hover:bg-muted"
-                    >
-                      {p.name}
-                      {formProjects.includes(p.id) && <span>✓</span>}
-                    </button>
-                  ))}
-              </div>
-            )}
-
-          </label>
-          <label className="relative grid gap-1 text-sm">
-            Members
-
-            <div className="flex min-h-10 w-full flex-wrap items-center gap-1 rounded border p-1.5">
-              {selectedMembers.map((member) => <span key={member.id} className="flex items-center gap-1 rounded bg-muted px-2 py-1 text-xs">{member.fullName}<button type="button" onClick={() => setSelectedMembers((current) => current.filter((m) => m.id !== member.id))} aria-label={`Remove ${member.fullName}`}>×</button></span>)}
-              <input value={memberSearchInput} onChange={(e) => setMemberSearchInput(e.target.value)} onClick={() => setShowMemberDropdown(true)} placeholder={selectedMembers.length ? "Search..." : "Search members..."} className="min-w-24 flex-1 border-0 bg-transparent p-1 outline-none" />
-              <button type="button" aria-label="Toggle members" aria-expanded={showMemberDropdown} onClick={() => setShowMemberDropdown((open) => !open)}>▾</button>
-            </div>
 
             {showMemberDropdown && (
               <div className="absolute top-full z-20 mt-1 max-h-48 w-full overflow-y-auto rounded border bg-surface shadow">
-                {users
+                {userOptionsLoading ? (
+                  <p className="p-3 text-sm text-muted-foreground">Loading department users…</p>
+                ) : users
                   .filter(
                     (u) =>
-                      u.active !== false &&
+                      u.active === true &&
                       !selectedMembers.some((m) => m.id === u.id) &&
                       `${u.fullName} ${u.username}`
                         .toLowerCase()
@@ -499,7 +395,7 @@ useEffect(() => {
                       onClick={() => {
                         setSelectedMembers((current) => [...current, u]);
                         setMemberSearchInput("");
-                        setShowMemberDropdown(false);
+                        setShowMemberDropdown(true);
                       }}
                       className="block w-full px-3 py-2 text-left text-sm hover:bg-muted"
                     >
@@ -507,9 +403,9 @@ useEffect(() => {
                     </button>
                   ))}
 
-                {users.filter(
+                {!userOptionsLoading && users.filter(
                   (u) =>
-                    u.active !== false &&
+                    u.active === true &&
                     !selectedMembers.some((m) => m.id === u.id) &&
                     `${u.fullName} ${u.username}`
                       .toLowerCase()
@@ -523,8 +419,11 @@ useEffect(() => {
             )}
 
           </label>
-          <button className="rounded bg-accent px-4 py-2 text-accent-foreground">
-            Create
+          <button
+            disabled={savingCreate}
+            className="h-10 w-full self-end rounded bg-accent px-3 text-sm text-accent-foreground disabled:opacity-50 md:col-start-2"
+          >
+            {savingCreate ? "Creating…" : "Create"}
           </button>
         </form>
       )}
@@ -620,7 +519,7 @@ useEffect(() => {
                         className="underline"
                         onClick={() => void openTeam(t.id)}
                       >
-                        View
+                        Edit
                       </button>
                     </td>
                   </tr>
@@ -651,17 +550,21 @@ useEffect(() => {
           </div>
         </footer>
       </section>
+        </>
+      )}
       {selected && (
         <section className="space-y-4 rounded-xl border bg-surface p-5">
-          <div className="flex justify-between">
-            <h2 className="text-lg font-semibold">{selected.name}</h2>
-            <button onClick={() => setSelected(null)}>Close</button>
-          </div>
-          <p className="text-sm">
+          {!isManager && (
+            <div className="flex justify-between">
+              <h2 className="text-lg font-semibold">{selected.name}</h2>
+              <button onClick={closeTeamEditor}>Close</button>
+            </div>
+          )}
+          {!isManager && <p className="text-sm">
             Department: {selected.department?.name ?? "—"} · Manager:{" "}
             {selected.manager?.name ?? "—"} ·{" "}
             {selected.active ? "Active" : "Inactive"}
-          </p>
+          </p>}
           {isManager && (
             <form
               onSubmit={saveTeam}
@@ -673,81 +576,111 @@ useEffect(() => {
                   required
                   value={editName}
                   onChange={(e) => setEditName(e.target.value)}
-                  className="rounded border p-2 text-sm"
+                  className="box-border h-10 w-full rounded border p-2 text-sm"
                 />
               </label>
               <label className="grid gap-1 text-xs">
-                Department
-                <select
-                  value={editDepartment}
-                  onChange={(e) => setEditDepartment(e.target.value)}
-                  className="rounded border p-2 text-sm"
-                >
-                  {departments.map((d) => (
-                    <option key={d.id} value={d.id}>
-                      {d.name}
-                    </option>
-                  ))}
-                </select>
-              </label>
-              <label className="grid gap-1 text-xs">
-                Team manager
-                <select
-                  value={editManager}
-                  onChange={(e) => setEditManager(e.target.value)}
-                  className="rounded border p-2 text-sm"
-                >
-                 {managers
-                    .filter((m) => m.active === true && m.role === "TEAM_LEAD")
-                    .map((m) => (
-                      <option key={m.id} value={m.id}>
-                        {m.fullName}
-                      </option>
-                    ))}
-                </select>
-              </label>
-              <label className="grid gap-1 text-xs">
-                Projects
-                <select
-                  multiple
-                  value={editProjects.map(String)}
-                  onChange={(e) =>
-                    setEditProjects(
-                      Array.from(e.target.selectedOptions, (o) =>
-                        Number(o.value),
-                      ),
-                    )
-                  }
-                  className="rounded border p-2 text-sm"
-                >
-                  {projects
-                    .filter(
-                      (p) =>
-                        !p.departmentId ||
-                        p.departmentId === Number(editDepartment),
-                    )
-                    .map((p) => (
-                      <option key={p.id} value={p.id}>
-                        {p.name}
-                      </option>
-                    ))}
-                </select>
-              </label>
-              <label className="flex items-center gap-2 text-sm">
-                <input
-                  type="checkbox"
-                  checked={editActive}
-                  onChange={(e) => setEditActive(e.target.checked)}
+                Description
+                <textarea
+                  value={editDescription}
+                  onChange={(e) => setEditDescription(e.target.value)}
+                  className="box-border h-10 w-full resize-none rounded border p-2 text-sm"
                 />
-                Active
               </label>
               <button
                 disabled={savingTeam}
-                className="rounded border px-3 py-2 text-sm disabled:cursor-wait disabled:opacity-60"
+                className="rounded bg-accent px-3 py-1.5 text-sm text-accent-foreground disabled:cursor-wait disabled:opacity-60"
               >
                 {savingTeam ? "Saving…" : "Save team changes"}
               </button>
             </form>
+          )}
+          {isManager && (
+            <div className="grid gap-3 md:grid-cols-2">
+              <label className="relative grid gap-1 text-xs">
+                Add members
+                <input
+                  value={editMemberSearch}
+                  onChange={(e) => {
+                    setEditMemberSearch(e.target.value);
+                    setShowEditMemberDropdown(true);
+                  }}
+                  onFocus={() => setShowEditMemberDropdown(true)}
+                  placeholder="Search department users..."
+                  className="box-border h-10 w-full rounded border p-2 text-sm"
+                />
+                {editSelectedMembers.length > 0 && (
+                  <div className="flex flex-wrap gap-1">
+                  {editSelectedMembers.map((member) => (
+                    <span key={member.id} className="flex items-center gap-1 whitespace-nowrap rounded bg-muted px-1.5 py-0.5 text-xs">
+                      {member.fullName}
+                      <button
+                        type="button"
+                        onClick={() => setEditSelectedMembers((current) => current.filter((item) => item.id !== member.id))}
+                        aria-label={`Remove ${member.fullName} from selection`}
+                      >
+                        ×
+                      </button>
+                    </span>
+                  ))}
+                  </div>
+                )}
+                {showEditMemberDropdown && (
+                  <div className="absolute top-full z-20 mt-1 max-h-48 w-full overflow-y-auto rounded border bg-surface shadow">
+                    {userOptionsLoading ? (
+                      <p className="p-3 text-sm text-muted-foreground">Loading department users…</p>
+                    ) : (
+                      users
+                        .filter(
+                          (member) =>
+                            member.active === true &&
+                            !allMembers.some((current) => current.username === member.username) &&
+                            !editSelectedMembers.some((current) => current.id === member.id) &&
+                            member.fullName
+                              .toLowerCase()
+                              .includes(editMemberSearch.trim().toLowerCase()),
+                        )
+                        .map((member) => (
+                          <button
+                            key={member.id}
+                            type="button"
+                            onClick={() => {
+                              setEditSelectedMembers((current) => [...current, member]);
+                              setEditMemberSearch("");
+                              setShowEditMemberDropdown(true);
+                            }}
+                            className="block w-full px-3 py-2 text-left text-sm hover:bg-muted"
+                          >
+                            {member.fullName}
+                          </button>
+                        ))
+                    )}
+                    {!userOptionsLoading &&
+                      users.filter(
+                        (member) =>
+                          member.active === true &&
+                          !allMembers.some((current) => current.username === member.username) &&
+                          !editSelectedMembers.some((current) => current.id === member.id) &&
+                          member.fullName
+                            .toLowerCase()
+                            .includes(editMemberSearch.trim().toLowerCase()),
+                      ).length === 0 && (
+                        <p className="p-3 text-sm text-muted-foreground">
+                          No matching department users.
+                        </p>
+                      )}
+                  </div>
+                )}
+              </label>
+              <button
+                type="button"
+                disabled={!editSelectedMembers.length || addingMembers}
+                onClick={() => void addSelectedMembers()}
+                className="justify-self-start self-end rounded bg-accent px-3 py-1.5 text-sm text-accent-foreground disabled:cursor-wait disabled:opacity-60"
+              >
+                {addingMembers ? "Adding…" : "Add selected"}
+              </button>
+            </div>
           )}
           {isAdmin && (
             <div className="flex flex-wrap items-end gap-2">
@@ -804,29 +737,31 @@ useEffect(() => {
             </div>
           )}
           {isManager && (
-            <label className="flex gap-2 text-sm">
-              Transfer destination
-              <select
-                aria-label="Destination team"
-                value={toTeamId}
-                onChange={(e) => setToTeamId(e.target.value)}
-                className="rounded border p-2"
-              >
-                <option value="">Select team</option>
-                {items
-                  .filter((t) => t.id !== selected.id)
-                  .map((t) => (
-                    <option key={t.id} value={t.id}>
-                      {t.name}
-                    </option>
-                  ))}
-              </select>
-            </label>
+            <div className="grid gap-3 md:grid-cols-2">
+              <label className="grid gap-1 text-xs">
+                Transfer destination
+                <select
+                  aria-label="Destination team"
+                  value={toTeamId}
+                  onChange={(e) => setToTeamId(e.target.value)}
+                  className="box-border h-10 w-full rounded border p-2 text-sm"
+                >
+                  <option value="" disabled hidden>Select team</option>
+                  {items
+                    .filter((t) => t.id !== selected.id)
+                    .map((t) => (
+                      <option key={t.id} value={t.id}>
+                        {t.name}
+                      </option>
+                    ))}
+                </select>
+              </label>
+            </div>
           )}
           {canSeeMembers ? (
             <>
               <h3 className="font-medium">Members</h3>
-              <form
+              {!isManager && <form
                 onSubmit={(e) => {
                   e.preventDefault();
                   void loadMembers(selected.id, 0).catch((err) =>
@@ -839,48 +774,57 @@ useEffect(() => {
                 }}
                 className="flex flex-wrap gap-2"
               >
-                <label className="grid gap-1 text-xs">
+                <label className="grid w-full gap-1 text-xs sm:w-64">
                   Search members
                   <input
                     aria-label="Search team members"
                     value={memberSearch}
                     onChange={(e) => setMemberSearch(e.target.value)}
                     placeholder="Name or username"
-                    className="rounded border p-2 text-sm"
+                    className="box-border h-10 w-full rounded border p-2 text-sm"
                   />
                 </label>
-                <select
-                  aria-label="Member status"
-                  value={memberActive}
-                  onChange={(e) => setMemberActive(e.target.value)}
-                  className="rounded border p-2 text-sm"
-                >
-                  <option value="">All statuses</option>
-                  <option value="true">Active</option>
-                  <option value="false">Inactive</option>
-                </select>
-                <button className="rounded border px-3 py-2 text-sm">
+                <label className="grid w-full gap-1 text-xs sm:w-64">
+                  Member status
+                  <select
+                    aria-label="Member status"
+                    value={memberActive}
+                    onChange={(e) => setMemberActive(e.target.value)}
+                    className="box-border h-10 w-full rounded border p-2 text-sm"
+                  >
+                    <option value="">All statuses</option>
+                    <option value="true">Active</option>
+                    <option value="false">Inactive</option>
+                  </select>
+                </label>
+                <button className="h-10 rounded border px-3 text-sm sm:w-64">
                   Filter members
                 </button>
-              </form>
+              </form>}
               <div className="overflow-x-auto">
                 <table className="w-full text-left text-sm">
                   <thead>
                     <tr className="border-b">
                       <th className="p-2">Name</th>
-                      <th className="p-2">Username</th>
-                      <th className="p-2">Email</th>
+                      {!isManager && <th className="p-2">Username</th>}
+                      {!isManager && <th className="p-2">Email</th>}
                       <th className="p-2">Role</th>
                       <th className="p-2">Status</th>
                       {isManager && <th className="p-2">Actions</th>}
                     </tr>
                   </thead>
                   <tbody>
-                    {members.map((m) => (
+                    {members.length === 0 ? (
+                      <tr>
+                        <td colSpan={isManager ? 4 : 5} className="p-3 text-sm text-muted-foreground">
+                          No team members.
+                        </td>
+                      </tr>
+                    ) : members.map((m) => (
                       <tr key={m.id} className="border-b">
                         <td className="p-2">{m.fullName}</td>
-                        <td className="p-2">{m.username}</td>
-                        <td className="p-2">{m.email}</td>
+                        {!isManager && <td className="p-2">{m.username}</td>}
+                        {!isManager && <td className="p-2">{m.email}</td>}
                         <td className="p-2">{m.role}</td>
                         <td className="p-2">
                           {m.active ? "Active" : "Inactive"}

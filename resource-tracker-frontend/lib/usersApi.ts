@@ -289,6 +289,22 @@ async function getAllUsers(): Promise<ManagedUser[]> {
   return [...first.content, ...rest.flatMap((page) => page.content)];
 }
 
+export async function getDepartmentUsers(
+  departmentId: number,
+): Promise<ManagedUser[]> {
+  const users = await getAllUsers();
+  return users
+    .filter(
+      (user) =>
+        user.active === true && user.department?.id === departmentId,
+    )
+    .sort((left, right) =>
+      left.fullName.localeCompare(right.fullName, undefined, {
+        sensitivity: 'base',
+      }),
+    );
+}
+
 export function getDepartments(): Promise<DepartmentOption[]> {
   return getPaged('departments', parseDepartment, { active: 'true' });
 }

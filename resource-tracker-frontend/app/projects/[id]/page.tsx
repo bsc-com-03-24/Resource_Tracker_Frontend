@@ -6,7 +6,7 @@ import { useParams } from 'next/navigation';
 import { useCurrentUser } from '../../../lib/useCurrentUser';
 import { getProject, updateProject, type Project } from '../../../lib/projectsApi';
 
-const inputClass = 'rounded-lg border border-[#d8d6ce] bg-white px-3 py-2 text-sm';
+const inputClass = 'rounded-lg border border-black bg-white px-3 py-2 text-sm';
 
 export default function ProjectDetailsPage() {
   const params = useParams<{ id: string }>();
@@ -84,7 +84,7 @@ export default function ProjectDetailsPage() {
       <label className="grid gap-1 text-sm">Start date<input readOnly={!canManage} required type="date" value={startDate} onChange={e => setStartDate(e.target.value)} className={inputClass}/></label>
       <label className="grid gap-1 text-sm">End date<input readOnly={!canManage} type="date" min={startDate || undefined} value={endDate} onChange={e => setEndDate(e.target.value)} className={inputClass}/></label>
       <label className="flex items-center gap-2 text-sm"><input disabled={!canManage} type="checkbox" checked={active} onChange={e => setActive(e.target.checked)}/>{active ? 'Active' : 'Inactive'}</label>
-      {canManage && <button disabled={saving} className="w-fit rounded-lg bg-[#1f3d36] px-4 py-2 text-sm text-white disabled:opacity-50">{saving ? 'Saving…' : 'Save changes'}</button>}
+      {canManage && <button disabled={saving} className="h-[38px] w-full rounded-lg bg-[#1f3d36] px-3 text-sm text-white disabled:opacity-50">{saving ? 'Saving…' : 'Save changes'}</button>}
     </form>}
   </main>;
 }
