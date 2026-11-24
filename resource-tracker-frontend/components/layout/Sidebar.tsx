@@ -1,33 +1,70 @@
+
 'use client';
 
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
-import { NAV, type Role } from '@/lib/nav';
+import { NAV } from '@/lib/nav';
+
+type Role = keyof typeof NAV;
 
 interface Props {
   role?: Role;
+  user: {
+    name: string;
+    role: string;
+  };
   open: boolean;
   onClose: () => void;
+  onSignOut: () => void | Promise<void>;
 }
 
-export default function Sidebar({ role, open, onClose }: Props) {
+function getInitials(name: string) {
+  return (
+    name
+      .trim()
+      .split(/\s+/)
+      .slice(0, 2)
+      .map((part) => part[0])
+      .join('')
+      .toUpperCase() || '?'
+  );
+}
+
+export function Sidebar({
+  role,
+  user,
+  open,
+  onClose,
+  onSignOut,
+}: Props) {
   const pathname = usePathname();
-  const items = role ? NAV[role].filter((i) => !i.hidden) : [];
+  const items = role ? NAV[role] : [];
 
   return (
     <>
-      {/* Backdrop only matters on phones; CSS hides it on desktop */}
-      <div className={`backdrop ${open ? 'is-open' : ''}`} onClick={onClose} aria-hidden="true" />
-      <aside id="app-sidebar" className={`sidebar ${open ? 'is-open' : ''}`} aria-label="Main navigation">
-        <nav>
+      <div
+        className={`backdrop ${open ? 'is-open' : ''}`}
+        onClick={onClose}
+        aria-hidden="true"
+      />
+
+      <aside
+        id="app-sidebar"
+        className={`sidebar ${open ? 'is-open' : ''}`}
+        aria-label="Main navigation"
+      >
+        <nav className="sidebar__nav">
           <ul>
             {items.map((item) => {
-              const href = `/${role}/${item.path}`;
-              const active = pathname === href || (!item.end && pathname.startsWith(`${href}/`));
+              const active = item.end
+                ? pathname === item.href
+                : pathname === item.href ||
+                  pathname.startsWith(`${item.href}/`);
+
               return (
-                <li key={item.path}>
+                <li key={item.href}>
                   <Link
-                    href={href}
+                    href={item.href}
                     className={active ? 'active' : undefined}
                     aria-current={active ? 'page' : undefined}
                     onClick={onClose}
@@ -39,6 +76,14 @@ export default function Sidebar({ role, open, onClose }: Props) {
             })}
           </ul>
         </nav>
+
+        <button
+          type="button"
+          className="sidebar__logout"
+          onClick={onSignOut}
+        >
+          Logout
+        </button>
       </aside>
     </>
   );

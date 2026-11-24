@@ -1,62 +1,110 @@
-import type { Notification } from "@/types/notification";
 
-const API_URL = process.env.NEXT_PUBLIC_API_URL;
+import type { Notification } from "../types/notification";
 
-function getApiUrl(): string {
-  if (!API_URL) {
-    throw new Error(
-      "NEXT_PUBLIC_API_URL is not configured. Add it to .env.local."
-    );
-  }
+const API_URL = "/api/notifications";
 
-  return API_URL.replace(/\/+$/, "");
+interface BackendNotification {
+  id?: number | string;
+  notificationId?: number | string;
+  title?: string;
+  message?: string;
+  description?: string;
+  isRead?: boolean;
+  status?: string;
+  createdAt?: string;
+  created_at?: string;
 }
 
-async function request<T>(
-  path: string,
-  options: RequestInit = {}
-): Promise<T> {
-  const response = await fetch(`${getApiUrl()}${path}`, {
+function mapNotification(item: BackendNotification): Notification {
+  return {
+    id: item.id ?? item.notificationId ?? "",
+    title: item.title ?? "Notification",
+    message: item.message ?? item.description ?? "",
+    isRead: item.isRead ?? item.status === "READ",
+    createdAt: item.createdAt ?? item.created_at ?? "",
+  };
+}
+
+async function request(
+  url: string,
+  options?: RequestInit
+): Promise<unknown> {
+  const response = await fetch(url, {
     ...options,
+    credentials: "same-origin",
     headers: {
       Accept: "application/json",
-      ...options.headers,
+      "Content-Type": "application/json",
+      ...options?.headers,
     },
     cache: "no-store",
   });
 
-  if (!response.ok) {
-    const message = await response.text();
+  const data = await response.json().catch(() => null);
 
+  if (!response.ok) {
     throw new Error(
-      message || `Request failed with status ${response.status}`
+      (data as { message?: string } | null)?.message ??
+        `Notification request failed (${response.status})`
     );
   }
 
-  if (response.status === 204) {
-    return undefined as T;
-  }
-
-  return response.json() as Promise<T>;
+  return data;
 }
 
 export const notificationService = {
-  getAll(): Promise<Notification[]> {
-    return request<Notification[]>("/notifications");
+  async getAll(): Promise<Notification[]> {
+    const data = await request(API_URL);
+
+    let items: BackendNotification[];
+
+    if (Array.isArray(data)) {
+      items = data;
+    } else {
+      const result = data as {
+        content?: BackendNotification[];
+        notifications?: BackendNotification[];
+        data?: BackendNotification[] | {
+          content?: BackendNotification[];
+          notifications?: BackendNotification[];
+        };
+      };
+
+      items =
+        result.notifications ??
+        result.content ??
+        (Array.isArray(result.data)
+          ? result.data
+          : result.data?.notifications ?? result.data?.content) ??
+        [];
+    }
+
+    return items.map(mapNotification);
   },
 
-  markAsRead(id: Notification["id"]): Promise<void> {
-    return request<void>(`/notifications/${encodeURIComponent(String(id))}/read`, {
+  async markAsRead(id: Notification["id"]): Promise<void> {
+    await request(API_URL, {
       method: "PATCH",
+      body: JSON.stringify({
+        ids: [id],
+        status: "READ",
+      }),
     });
   },
 
-  delete(id: Notification["id"]): Promise<void> {
-    return request<void>(
-      `/notifications/${encodeURIComponent(String(id))}`,
-      {
-        method: "DELETE",
-      }
+  async markAllAsRead(): Promise<void> {
+    await request(API_URL, {
+      method: "PATCH",
+      body: JSON.stringify({
+        all: true,
+        status: "READ",
+      }),
+    });
+  },
+
+  async delete(id: Notification["id"]): Promise<void> {
+    throw new Error(
+      `Deleting notification ${id} is not yet supported by the backend.`
     );
   },
 };

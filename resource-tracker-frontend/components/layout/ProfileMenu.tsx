@@ -2,8 +2,7 @@
 
 import Link from 'next/link';
 import { useEffect, useRef, useState } from 'react';
-import { ROLE_LABELS, type Role } from '@/lib/nav';
-
+export type Role = string;
 export interface ShellUser {
   name: string;
   email: string;
@@ -41,41 +40,16 @@ export default function ProfileMenu({ user, role, onSignOut }: Props) {
 
   return (
     <div className="profile" ref={ref}>
-      <button
-        type="button"
+      <Link
+        href="/profile"
         className="profile__trigger"
         aria-haspopup="menu"
         aria-expanded={open}
-        onClick={() => setOpen((o) => !o)}
+        onClick={() => setOpen(false)}
       >
         <span className="avatar" aria-hidden="true">{initials(user.name)}</span>
         <span className="profile__name">{user.name}</span>
-      </button>
-
-      {open && (
-        <div className="profile__menu" role="menu">
-          <div className="profile__who">
-            <strong>{user.name}</strong>
-            <span>{user.email}</span>
-            {role && <span>{ROLE_LABELS[role]}</span>}
-          </div>
-          {role && (
-            <Link href={`/${role}/profile`} role="menuitem" onClick={() => setOpen(false)}>
-              Your profile
-            </Link>
-          )}
-          <button
-            type="button"
-            role="menuitem"
-            onClick={() => {
-              setOpen(false);
-              onSignOut?.();
-            }}
-          >
-            Sign out
-          </button>
-        </div>
-      )}
+      </Link>
     </div>
   );
 }

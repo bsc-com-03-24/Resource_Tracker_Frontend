@@ -8,10 +8,10 @@ export default function LoginPage() {
     <main className="flex min-h-screen items-center justify-center bg-stone-100 px-4 py-10">
       <div className="w-full max-w-sm">
         <h1 className="text-2xl font-semibold tracking-tight text-stone-900">
-          Log in to Resource Tracker
+          Welcome to Resource Tracker
         </h1>
         <p className="mt-2 text-sm text-stone-600">
-          Use the username and password for your account.
+          Use your username and password to continue.
         </p>
         <Suspense fallback={null}>
           <LoginForm />

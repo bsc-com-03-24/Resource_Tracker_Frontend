@@ -1,149 +1,214 @@
-import Link from "next/link";
+"use client";
+
+import { useEffect, useState } from "react";
+import { getTeamMembers, getTeams, type TeamRecord } from "@/app/api/teamsApi";
+import { getRequests } from "@/lib/requestsApi";
+import { useCurrentUser } from "@/lib/useCurrentUser";
+import type { ResourceRequest } from "@/types/request";
 import { DashboardShell } from "../_components/DashboardShell";
-import {
-  MetricCard,
-  PageHeading,
-  Panel,
-  ProgressBar,
-  StatusBadge,
-} from "../_components/DashboardUI";
+import { EmptyMessage, MetricCard, PageHeading, Panel } from "../_components/DashboardUI";
 
-const teams = [
-  { name: "Development Team", lead: "Grace Phiri", members: 5, requests: 4, pending: 1, approved: 1 },
-  { name: "QA Team", lead: "Grace Phiri", members: 3, requests: 2, pending: 1, approved: 0 },
-  { name: "Infrastructure Team", lead: "Samuel Tembo", members: 3, requests: 3, pending: 0, approved: 3 },
-];
+async function getDepartmentTeams(departmentId: number): Promise<TeamRecord[]> {
+  const firstPage = await getTeams({
+    departmentId,
+    page: 0,
+    size: 100,
+    sort: "name",
+    direction: "asc",
+  });
+  const remainingPages = firstPage.totalPages > 1
+    ? await Promise.all(
+        Array.from({ length: firstPage.totalPages - 1 }, (_, index) =>
+          getTeams({
+            departmentId,
+            page: index + 1,
+            size: 100,
+            sort: "name",
+            direction: "asc",
+          }),
+        ),
+      )
+    : [];
 
-const activity = [
-  { initials: "GP", name: "Grace Phiri", action: "Priority changed", request: "REQ-004 · Test Mobile Devices × 5", time: "04 Oct · 10:20" },
-  { initials: "GP", name: "Grace Phiri", action: "Request reviewed", request: "REQ-004 · Test Mobile Devices × 5", time: "04 Oct · 10:00" },
-  { initials: "EN", name: "Esther Nkhoma", action: "Request submitted", request: "REQ-014 · Interview Tablets × 2", time: "03 Oct · 09:10" },
-];
+  return [firstPage, ...remainingPages]
+    .flatMap((page) => page.content)
+    .filter((team) => team.department?.id === departmentId);
+}
 
 export default function DepartmentDashboard() {
+  const { user } = useCurrentUser();
+  const department = user?.department;
+  const [requests, setRequests] = useState<ResourceRequest[] | null>(null);
+  const [teams, setTeams] = useState<TeamRecord[] | null>(null);
+  const [memberCounts, setMemberCounts] = useState<Record<number, number | null>>({});
+  const [totalMembers, setTotalMembers] = useState<number | null>(null);
+  const [requestError, setRequestError] = useState("");
+  const [teamError, setTeamError] = useState("");
+  const [memberError, setMemberError] = useState(false);
+
+  useEffect(() => {
+    if (!user || user.role !== "department_manager") return;
+
+    let cancelled = false;
+
+    getRequests()
+      .then((data) => {
+        if (!cancelled) setRequests(data);
+      })
+      .catch((error: unknown) => {
+        console.error("Could not load Department Manager request metrics.", error);
+        if (!cancelled) setRequestError("Request metrics could not be loaded.");
+      });
+
+    if (typeof user.departmentId !== "number") {
+      return () => {
+        cancelled = true;
+      };
+    }
+
+    getDepartmentTeams(user.departmentId)
+      .then(async (departmentTeams) => {
+        if (cancelled) return;
+        setTeams(departmentTeams);
+
+        const memberResults = await Promise.allSettled(
+          departmentTeams.map((team) => getTeamMembers(team.id)),
+        );
+        if (cancelled) return;
+
+        const nextMemberCounts: Record<number, number | null> = {};
+        const memberIds = new Set<number>();
+        let failed = false;
+        memberResults.forEach((result, index) => {
+          const team = departmentTeams[index];
+          if (result.status === "fulfilled") {
+            nextMemberCounts[team.id] = result.value.length;
+            result.value.forEach((member) => memberIds.add(member.id));
+          } else {
+            console.error(`Could not load members for team ${team.id}.`, result.reason);
+            nextMemberCounts[team.id] = null;
+            failed = true;
+          }
+        });
+
+        setMemberCounts(nextMemberCounts);
+        setTotalMembers(memberIds.size);
+        setMemberError(failed);
+      })
+      .catch((error: unknown) => {
+        console.error("Could not load Department Manager teams.", error);
+        if (!cancelled) setTeamError("Department teams could not be loaded.");
+      });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [user]);
+
+  const teamErrorMessage = teamError || (
+    user?.role === "department_manager" && typeof user.departmentId !== "number"
+      ? "Your profile does not include a department ID."
+      : ""
+  );
+  const requestMetric = (status?: ResourceRequest["status"]) => {
+    if (requestError) return "Unavailable";
+    if (requests === null) return "Loading…";
+    return status
+      ? requests.filter((request) => request.status === status).length
+      : requests.length;
+  };
+  const teamMetric = teamErrorMessage ? "Unavailable" : teams === null ? "Loading…" : teams.length;
+  const memberMetric = teamErrorMessage || memberError
+    ? "Unavailable"
+    : totalMembers === null
+      ? "Loading…"
+      : totalMembers;
+
   return (
     <DashboardShell
       role="department_manager"
-      userName="Test Department Manager"
-      context="Department Manager · Engineering"
+      userName={user?.name ?? ""}
+      context={department ?? "Department"}
       navigation={[
+        { label: "Profile", href: "/profile", icon: "profile" },
         { label: "Dashboard", href: "#overview", icon: "home" },
         { label: "Requests", href: "/requests", icon: "requests" },
         { label: "Inventory", href: "/inventory", icon: "resources" },
         { label: "Notifications", href: "/Notifications", icon: "activity" },
+        { label: "Settings", href: "/settings", icon: "settings" },
       ]}
     >
-      <div id="overview">
+      <div id="overview" className="space-y-5">
         <PageHeading
-          title="Engineering Department"
-          description="Department overview for Test Department Manager · DEP-001"
-          action={
-            <Link href="#requests" className="inline-flex min-h-10 items-center rounded-lg border border-teal-800 px-4 py-2 text-sm font-semibold text-teal-900 transition hover:bg-teal-50">
-              View department requests
-            </Link>
-          }
+          title={department ? `${department} Department` : "Department Overview"}
+          description="Department teams and resource request activity."
         />
 
-        <section aria-label="Department summary" className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3 2xl:grid-cols-6">
-          <MetricCard label="Total teams" value={3} />
-          <MetricCard label="Team members" value={11} />
-          <MetricCard label="Total requests" value={9} />
-          <MetricCard label="Pending" value={2} />
-          <MetricCard label="Approved" value={4} />
-          <MetricCard label="Rejected" value={2} />
+        <section
+          aria-label="Department summary"
+          className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3 2xl:grid-cols-6"
+        >
+          <MetricCard label="Total teams" value={teamMetric} />
+          <MetricCard label="Team members" value={memberMetric} />
+          <MetricCard label="Total requests" value={requestMetric()} />
+          <MetricCard label="Pending requests" value={requestMetric("pending")} />
+          <MetricCard label="Approved requests" value={requestMetric("approved")} />
+          <MetricCard label="Rejected requests" value={requestMetric("rejected")} />
         </section>
 
-        <div id="requests" className="mt-5">
-          <Panel title="Request status">
-            <ProgressBar
-              segments={[
-                { label: "Pending", value: 2, color: "bg-amber-600" },
-                { label: "Approved", value: 4, color: "bg-teal-800" },
-                { label: "Rejected", value: 2, color: "bg-rose-300" },
-                { label: "Cancelled", value: 1, color: "bg-stone-300" },
-              ]}
-            />
-          </Panel>
-        </div>
+        {requestError && (
+          <p role="alert" className="text-sm text-red-700">{requestError}</p>
+        )}
+        {teamErrorMessage && (
+          <p role="alert" className="text-sm text-red-700">{teamErrorMessage}</p>
+        )}
+        {memberError && (
+          <p role="alert" className="text-sm text-red-700">
+            Some team member counts could not be loaded.
+          </p>
+        )}
 
-        <section id="teams" className="mt-5">
-          <h2 className="mb-3 text-base font-semibold text-teal-950">Teams</h2>
-          <div className="grid gap-4 lg:grid-cols-3">
-            {teams.map((team) => (
-              <article key={team.name} className="rounded-xl border border-stone-200 bg-white p-4 shadow-sm shadow-stone-900/[0.02]">
-                <h3 className="font-semibold text-stone-900">{team.name}</h3>
-                <p className="mt-1 text-xs text-stone-500">Line Manager: {team.lead}</p>
-                <div className="mt-4 grid grid-cols-4 gap-2 text-center">
-                  {[
-                    ["Members", team.members],
-                    ["Requests", team.requests],
-                    ["Pending", team.pending],
-                    ["Approved", team.approved],
-                  ].map(([label, value]) => (
-                    <div key={label} className="rounded-lg bg-stone-100 px-1 py-2">
-                      <p className="font-bold text-teal-950">{value}</p>
-                      <p className="mt-0.5 text-[10px] text-stone-500">{label}</p>
-                    </div>
-                  ))}
-                </div>
-                <Link href="#activity" className="mt-3 flex min-h-9 items-center justify-center gap-2 rounded-lg border border-stone-300 text-xs font-medium text-teal-900 hover:bg-teal-50">
-                  View team
-                </Link>
-              </article>
-            ))}
-          </div>
-        </section>
-
-        <section className="mt-5 grid gap-5 xl:grid-cols-2">
-          <Panel
-            id="activity"
-            title="Recent activity"
-            action={<Link href="#activity" className="text-sm font-medium text-teal-800 hover:text-teal-950">View all →</Link>}
-          >
-            <ol className="divide-y divide-stone-100">
-              {activity.map((event) => (
-                <li key={`${event.name}-${event.action}-${event.time}`} className="flex flex-wrap gap-3 py-3 first:pt-0 last:pb-0">
-                  <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-teal-100 text-xs font-semibold text-teal-900">{event.initials}</span>
-                  <div className="min-w-0 flex-1">
-                    <p className="text-sm text-stone-800"><strong>{event.name}</strong> · {event.action}</p>
-                    <p className="mt-1 text-xs text-stone-500">{event.request}</p>
-                  </div>
-                  <time className="shrink-0 text-right text-xs text-stone-500">{event.time}</time>
-                </li>
-              ))}
-            </ol>
-          </Panel>
-
-          <Panel id="resources" title="Department resource history">
+        <Panel title="Teams">
+          {teamErrorMessage ? (
+            <EmptyMessage>Department teams are unavailable.</EmptyMessage>
+          ) : teams === null ? (
+            <EmptyMessage>Loading department teams…</EmptyMessage>
+          ) : teams.length === 0 ? (
+            <EmptyMessage>No teams are assigned to this department.</EmptyMessage>
+          ) : (
             <div className="overflow-x-auto">
-              <table className="w-full min-w-[420px] text-left text-sm">
-                <thead className="bg-stone-100 text-xs uppercase tracking-wide text-stone-500">
-                  <tr>
-                    <th className="rounded-l-lg px-3 py-2 font-medium">Resource</th>
-                    <th className="px-3 py-2 font-medium">Qty</th>
-                    <th className="px-3 py-2 font-medium">Team</th>
-                    <th className="rounded-r-lg px-3 py-2 font-medium">State</th>
+              <table className="w-full min-w-[620px] text-left text-sm">
+                <thead className="text-xs uppercase tracking-wide text-stone-500">
+                  <tr className="border-b border-stone-200">
+                    <th className="pb-3 pr-4 font-medium">Team</th>
+                    <th className="pb-3 pr-4 font-medium">Manager</th>
+                    <th className="pb-3 pr-4 font-medium">Members</th>
+                    <th className="pb-3 pr-4 font-medium">Projects</th>
+                    <th className="pb-3 font-medium">Status</th>
                   </tr>
                 </thead>
                 <tbody>
-                  {[
-                    ["Network Switch 24-port", "2", "Infrastructure", "With team"],
-                    ["UPS Battery Backup", "3", "Infrastructure", "With team"],
-                    ["Standing Desks", "2", "Development", "With team"],
-                    ["Server Rack", "1", "Infrastructure", "Returned"],
-                  ].map(([resource, quantity, team, state]) => (
-                    <tr key={resource} className="border-b border-stone-100 last:border-0">
-                      <td className="py-3 pr-2 font-medium text-stone-800">{resource}</td>
-                      <td className="py-3 pr-2 text-stone-600">{quantity}</td>
-                      <td className="py-3 pr-2 text-stone-600">{team}</td>
-                      <td className="py-3"><StatusBadge status={state === "Returned" ? "Fulfilled" : "Approved"} /></td>
+                  {teams.map((team) => (
+                    <tr key={team.id} className="border-b border-stone-100 last:border-0">
+                      <td className="py-3 pr-4 font-medium text-stone-800">{team.name}</td>
+                      <td className="py-3 pr-4 text-stone-600">{team.manager?.name ?? "—"}</td>
+                      <td className="py-3 pr-4 text-stone-600">
+                        {memberCounts[team.id] === null
+                          ? "Unavailable"
+                          : memberCounts[team.id] ?? "Loading…"}
+                      </td>
+                      <td className="py-3 pr-4 text-stone-600">
+                        {team.projects.map((project) => project.name).join(", ") || "—"}
+                      </td>
+                      <td className="py-3 text-stone-600">{team.active ? "Active" : "Inactive"}</td>
                     </tr>
                   ))}
                 </tbody>
               </table>
             </div>
-          </Panel>
-        </section>
+          )}
+        </Panel>
+
       </div>
     </DashboardShell>
   );

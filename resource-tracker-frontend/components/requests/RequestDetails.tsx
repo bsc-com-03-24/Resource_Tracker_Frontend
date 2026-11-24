@@ -1,31 +1,97 @@
+
 "use client";
 
-import { useState } from "react";
-import { ResourceRequest } from "@/types/request";
+import { ReactNode, useState } from "react";
+import {
+  CANCELLABLE_STATUSES,
+  EDITABLE_STATUSES,
+  RequestStatus,
+  ResourceRequest,
+} from "@/types/request";
 import StatusBadge from "./StatusBadge";
 
 interface Props {
   request: ResourceRequest;
-  onEdit: () => void;
-  onCancelRequest: () => void;
-  onRespond: (message: string) => Promise<void>;
+  externalNames?: {
+    team: string;
+    project: string;
+    department: string;
+  };
+  /** Team Lead actions. Leave out to hide the button. */
+  onEdit?: () => void;
+  onCancelRequest?: () => void;
+  onRespond?: (message: string) => Promise<void>;
+  /** Extra actions shown at the bottom (e.g. Department Manager review buttons). */
+  footer?: ReactNode;
 }
 
-export default function RequestDetails({ request: r, onEdit, onCancelRequest, onRespond }: Props) {
+const STATUS_HELP: Record<RequestStatus, string> = {
+  pending: "Awaiting your review.",
+  approved:
+    "This request was approved and the resource was assigned to the requesting team.",
+  rejected: "This request was rejected. You can edit it and resubmit.",
+  queried: "The reviewer has a question. Reply below, then edit and resubmit.",
+  waitlisted: "This request is waiting for resources to become available.",
+  cancelled: "This request was cancelled.",
+  partially_approved: "Some requested quantities were approved.",
+  completed: "This request has been completed.",
+};
+
+const BANNER: Record<RequestStatus, string> = {
+  pending: "bg-yellow-50 text-yellow-800",
+  approved: "bg-green-50 text-green-800",
+  rejected: "bg-red-50 text-red-800",
+  queried: "bg-blue-50 text-blue-800",
+  waitlisted: "bg-yellow-50 text-yellow-800",
+  cancelled: "bg-gray-100 text-gray-700",
+  partially_approved: "bg-amber-50 text-amber-800",
+  completed: "bg-teal-50 text-teal-800",
+};
+
+export default function RequestDetails({
+  request: r,
+  onEdit,
+  onCancelRequest,
+  onRespond,
+  footer,
+}: Props) {
   const [reply, setReply] = useState("");
   const [replyError, setReplyError] = useState<string | null>(null);
   const [sending, setSending] = useState(false);
 
-  const canEdit = r.status === "queried";
-  const canCancel = r.status === "pending" || r.status === "queried";
+  const canEdit = !!onEdit && EDITABLE_STATUSES.includes(r.status);
+  const canCancel =
+    !!onCancelRequest && CANCELLABLE_STATUSES.includes(r.status);
+  const canReply = !!onRespond && r.status === "queried";
+  const isExternal = r.resourceSource === "external";
+
+  const requestedLineItems = r.requestedLineItems?.length
+    ? r.requestedLineItems
+    : [
+        {
+          lineItemId: null,
+          resourceId: r.resourceId,
+          name: r.itemDescription,
+          quantity: r.quantity,
+        },
+      ];
+
+  // Who made the final decision, and when
+  const decision = [...r.history]
+    .reverse()
+    .find((h) => h.action === "Approved" || h.action === "Rejected");
 
   async function sendReply() {
+    if (!onRespond) return;
+
     if (reply.trim().length < 2) {
       setReplyError("Please type a reply.");
       return;
     }
+
     setSending(true);
     setReplyError(null);
+
     try {
       await onRespond(reply.trim());
       setReply("");
@@ -36,92 +102,170 @@ export default function RequestDetails({ request: r, onEdit, onCancelRequest, on
     }
   }
 
+  const requestDate =
+    r.date && !Number.isNaN(new Date(r.date).getTime())
+      ? new Date(r.date).toLocaleDateString()
+      : null;
+
   const items: [string, string][] = [
-    ["Request ID", r.id],
-    ["Manufacturer's label", r.manufacturerLabel],
-    ["Batch number", r.batchNumber],
-    ["Vendor", r.vendor],
-    ["Department", r.department],
-    ["Project", r.project],
-    ["Requesting team", r.team],
-    ["Requester", r.requester],
-    ["Assigned approver", r.assignedApprover],
-    ["Priority", r.priority],
-    ["Quantity", String(r.quantity)],
-    ["Unit price", r.price.toLocaleString()],
-    ["Total cost", (r.price * r.quantity).toLocaleString()],
-    ["Submitted", new Date(r.createdAt).toLocaleString()],
+    [
+      "Resource",
+      requestedLineItems
+        .map(({ name, quantity }) => `${quantity} × ${name}`)
+        .join(", "),
+    ],
+    ["Priority", r.priority ? `${r.priority.charAt(0).toUpperCase()}${r.priority.slice(1)}` : "—"],
+    ...(requestDate ? [["Requested date", requestDate] as [string, string]] : []),
   ];
 
   return (
-    <div className="space-y-5 rounded-lg border bg-white p-5 shadow-sm">
+    <div className="space-y-6 rounded-xl border border-white bg-white p-4 shadow-sm sm:p-5">
       <div className="flex items-start justify-between gap-2">
-        <h2 className="text-lg font-semibold">{r.itemDescription}</h2>
         <StatusBadge status={r.status} />
       </div>
 
-      <dl className="grid grid-cols-2 gap-3 text-sm">
-        {items.map(([label, value]) => (
-          <div key={label}>
-            <dt className="text-gray-500">{label}</dt>
-            <dd className={label === "Priority" ? "capitalize" : ""}>{value}</dd>
-          </div>
-        ))}
-      </dl>
+      {/* Status banner */}
+      <div className={`rounded-md p-3 text-sm ${BANNER[r.status]}`}>
+        <p>{STATUS_HELP[r.status]}</p>
+
+        {decision && (r.status === "approved" || r.status === "rejected") && (
+          <p className="mt-1 text-xs">
+            {decision.action} by {decision.by} on{" "}
+            {new Date(decision.at).toLocaleString()}
+          </p>
+        )}
+      </div>
 
       {r.status === "rejected" && r.rejectionReason && (
         <div className="rounded-md bg-red-50 p-3 text-sm text-red-800">
-          <p className="font-medium">Rejection reason</p>
+          <p className="font-medium">Reason for rejection</p>
           <p>{r.rejectionReason}</p>
         </div>
       )}
 
-      <div>
-        <p className="mb-2 text-sm font-medium">Comments ({r.comments.length})</p>
-        {r.comments.length === 0 ? (
-          <p className="text-sm text-gray-500">No comments yet.</p>
-        ) : (
-          <ul className="space-y-2">
-            {r.comments.map((c) => (
-              <li
-                key={c.id}
-                className={`rounded-md p-3 text-sm ${c.type === "query" ? "bg-blue-50" : "bg-gray-50"}`}
-              >
-                <p className="font-medium">
-                  {c.author}{" "}
-                  <span className="text-xs font-normal text-gray-500">
-                    ({c.type}) {new Date(c.createdAt).toLocaleString()}
-                  </span>
-                </p>
-                <p>{c.message}</p>
-              </li>
-            ))}
-          </ul>
-        )}
+      {r.description?.trim() && (
+        <div>
+          <p className="text-sm text-gray-500">Description</p>
+          <p className="mt-1 whitespace-pre-wrap text-sm">{r.description}</p>
+        </div>
+      )}
 
-        {r.status === "queried" && (
-          <div className="mt-3 space-y-2">
-            <textarea
-              rows={3}
-              placeholder="Reply to the manager's query..."
-              value={reply}
-              onChange={(e) => setReply(e.target.value)}
-              className="w-full rounded-md border px-3 py-2 text-sm"
-            />
-            {replyError && <p className="text-xs text-red-600">{replyError}</p>}
-            <button
-              onClick={sendReply}
-              disabled={sending}
-              className="rounded-md bg-blue-600 px-4 py-2 text-sm text-white hover:bg-blue-700 disabled:opacity-50"
-            >
-              {sending ? "Sending..." : "Send reply"}
-            </button>
+      <dl className="grid grid-cols-1 gap-3 text-sm">
+        {items.map(([label, value]) => (
+          <div
+            key={label}
+            className="rounded-lg border border-stone-200 bg-stone-50 px-3 py-2"
+          >
+            <dt className="text-gray-500">{label}</dt>
+            <dd className="mt-1 text-stone-900">{value}</dd>
           </div>
-        )}
-      </div>
+        ))}
+      </dl>
+
+      {r.assignment && (
+        <div className="rounded-md bg-green-50 p-4 text-sm text-green-900">
+          <p className="font-medium">Resource assigned</p>
+          <p>
+            {r.assignment.quantity} x {r.itemDescription} assigned to{" "}
+            {r.assignment.team} ({r.assignment.department})
+          </p>
+          <p className="text-xs">
+            By {r.assignment.assignedBy} on{" "}
+            {new Date(r.assignment.assignedAt).toLocaleString()}
+          </p>
+        </div>
+      )}
+
+      {r.resourceReturn && (
+        <div className="rounded-md bg-gray-50 p-3 text-sm">
+          <p className="font-medium">Resource return</p>
+          <p>
+            {r.resourceReturn.quantityReturned} of {r.quantity} returned ·
+            condition: {r.resourceReturn.condition}
+          </p>
+
+          {r.resourceReturn.remarks && (
+            <p className="text-gray-600">{r.resourceReturn.remarks}</p>
+          )}
+
+          <p className="text-xs text-gray-500">
+            {r.resourceReturn.confirmedAt
+              ? `Confirmed by ${r.resourceReturn.confirmedBy} on ${new Date(
+                  r.resourceReturn.confirmedAt
+                ).toLocaleString()}`
+              : ""}
+          </p>
+        </div>
+      )}
+
+      {(!isExternal || canReply) && (
+        <div>
+          {!isExternal && (
+            <>
+              <p className="mb-2 text-sm font-medium">
+                Comments ({r.comments.length})
+              </p>
+
+              {r.comments.length === 0 ? (
+                <p className="text-sm text-gray-500">No comments yet.</p>
+              ) : (
+                <ul className="space-y-2">
+                  {r.comments.map((c) => (
+                    <li
+                      key={c.id}
+                      className={`rounded-md p-3 text-sm ${
+                        c.type === "query" ? "bg-blue-50" : "bg-gray-50"
+                      }`}
+                    >
+                      <p className="font-medium">
+                        {c.author}{" "}
+                        <span className="text-xs font-normal text-gray-500">
+                          ({c.type}) {new Date(c.createdAt).toLocaleString()}
+                        </span>
+                      </p>
+                      <p>{c.message}</p>
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </>
+          )}
+
+          {canReply && (
+            <div className="mt-3 space-y-2">
+              {isExternal && (
+                <p className="text-sm font-medium">
+                  Respond to manager&apos;s query
+                </p>
+              )}
+
+              <textarea
+                rows={3}
+                placeholder="Reply to the manager's query..."
+                value={reply}
+                onChange={(e) => setReply(e.target.value)}
+                className="w-full rounded-md border border-white px-3 py-2 text-sm shadow-sm"
+              />
+
+              {replyError && (
+                <p className="text-xs text-red-600">{replyError}</p>
+              )}
+
+              <button
+                onClick={sendReply}
+                disabled={sending}
+                className="rounded-md bg-teal-950 px-4 py-2 text-sm text-white hover:bg-teal-900 disabled:opacity-50"
+              >
+                {sending ? "Sending..." : "Send reply"}
+              </button>
+            </div>
+          )}
+        </div>
+      )}
 
       <div>
         <p className="mb-2 text-sm font-medium">History</p>
+
         <ol className="space-y-2 border-l-2 border-gray-200 pl-4">
           {r.history.map((h) => (
             <li key={h.id} className="text-sm">
@@ -138,17 +282,37 @@ export default function RequestDetails({ request: r, onEdit, onCancelRequest, on
       {(canEdit || canCancel) && (
         <div className="flex gap-2">
           {canEdit && (
-            <button onClick={onEdit} className="rounded-md border px-4 py-2 text-sm">
-              Edit and resubmit
+            <button
+              onClick={onEdit}
+              className="rounded-md border border-white px-4 py-2 text-sm shadow-sm"
+            >
+              Edit Request
             </button>
           )}
+
+          {!onEdit && EDITABLE_STATUSES.includes(r.status) && (
+            <button
+              type="button"
+              disabled
+              title="The backend response does not include the original line item details required to edit this request."
+              className="rounded-md border border-white px-4 py-2 text-sm opacity-60"
+            >
+              Edit Request unavailable
+            </button>
+          )}
+
           {canCancel && (
-            <button onClick={onCancelRequest} className="rounded-md border border-red-300 px-4 py-2 text-sm text-red-700">
+            <button
+              onClick={onCancelRequest}
+              className="rounded-md border border-red-300 px-4 py-2 text-sm text-red-700"
+            >
               Cancel request
             </button>
           )}
         </div>
       )}
+
+      {footer}
     </div>
   );
 }

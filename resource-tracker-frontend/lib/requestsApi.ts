@@ -1,216 +1,990 @@
-import { HistoryEntry, RequestInput, ResourceRequest } from "@/types/request";
+import type {
+  Priority,
+  RequestInput,
+  RequestStatus,
+  ResourceRequest,
+  ReturnInput,
+} from "@/types/request";
 
-const CURRENT_USER = "Team Lead (You)";
-const DEFAULT_APPROVER = "Line Manager";
+type R = Record<string, unknown>;
 
-function entry(action: string, by: string, note?: string, at?: string): HistoryEntry {
+export interface ApprovedLineItem {
+  lineItemId: number;
+  quantity: number;
+  expectedFulfillmentDate?: string;
+  approvedDurationDays?: number;
+}
+
+export interface ApprovalDecision {
+  commentApproval: string;
+  approvedQuantities: ApprovedLineItem[];
+}
+
+const obj = (v: unknown): R => (v && typeof v === "object" ? (v as R) : {});
+const text = (v: unknown, fallback = "") =>
+  typeof v === "string" || typeof v === "number" ? String(v) : fallback;
+const firstText = (...values: unknown[]) =>
+  values.map((value) => text(value)).find((value) => value.trim()) ?? "";
+const num = (v: unknown, fallback = 0) =>
+  typeof v === "number" ? v : fallback;
+
+const statuses: Record<string, RequestStatus> = {
+  PENDING: "pending",
+  APPROVED: "approved",
+  PARTIALLY_APPROVED: "partially_approved",
+  COMPLETED: "completed",
+  REJECTED: "rejected",
+  QUERIED: "queried",
+  WAITLISTED: "waitlisted",
+  CANCELLED: "cancelled",
+};
+
+const statusCode: Record<string, string> = {
+  pending: "PENDING",
+  approved: "APPROVED",
+  partially_approved: "PARTIALLY_APPROVED",
+  completed: "COMPLETED",
+  rejected: "REJECTED",
+  queried: "QUERIED",
+  waitlisted: "WAITLISTED",
+  cancelled: "CANCELLED",
+};
+
+async function api<T>(path: string, init?: RequestInit): Promise<T> {
+  const response = await fetch(`/api/v1${path}`, {
+    ...init,
+    credentials: "same-origin",
+    cache: "no-store",
+    headers: {
+      Accept: "application/json",
+      ...(init?.body ? { "Content-Type": "application/json" } : {}),
+      ...init?.headers,
+    },
+  });
+
+  const data = await response.json().catch(() => null);
+
+  if (!response.ok) {
+    throw new Error(
+      response.status === 403
+        ? "You do not have permission to access this resource."
+        : (data?.message ??
+            data?.error ??
+            `Request failed (${response.status}).`),
+    );
+  }
+
+  return data as T;
+}
+
+function mapRequest(value: unknown): ResourceRequest {
+  const request = obj(value);
+
+  if (
+    typeof request.requestId !== "number" ||
+    typeof request.status !== "string" ||
+    !Array.isArray(request.lineItems)
+  ) {
+    throw new Error(
+      "The backend returned an invalid resource request response.",
+    );
+  }
+
+  const requestPayload = obj(request.payload);
+
+  const justification = firstText(
+    request.justification,
+    requestPayload.justification,
+  );
+
+  const payloadLineItems = Array.isArray(requestPayload.lineItems)
+    ? requestPayload.lineItems.map(obj)
+    : [];
+
+  const items = request.lineItems.map((item, index) => ({
+    ...payloadLineItems[index],
+    ...obj(item),
+  }));
+
+  const status = statuses[request.status.toUpperCase()];
+
+  if (!status) {
+    throw new Error(`Unsupported request status: ${request.status}`);
+  }
+
+  const priority =
+    typeof request.priority === "string" ? request.priority.toLowerCase() : "";
+
+  // Only quantities explicitly approved by the backend count as approved.
+  const lineIds = items.flatMap((item) => {
+    const approvedQuantity = num(item.approvedQuantity);
+
+    if (typeof item.lineItemId !== "number" || approvedQuantity <= 0) {
+      return [];
+    }
+
+    return [
+      {
+        lineItemId: item.lineItemId,
+        quantity: approvedQuantity,
+      },
+    ];
+  });
+
+  const first = items[0] ?? {};
+  const firstResourceId = firstText(
+    first.resourceId,
+    first.resource_id,
+    obj(first.resource).resourceId,
+    obj(first.resource).id,
+    request.resourceId,
+  );
+  const external =
+    first.type === "EXTERNAL" ||
+    first.fulfillmentPreference === "EXTERNAL" ||
+    first.fulfilmentPreference === "EXTERNAL";
+
+  const requestTeam = obj(request.team);
+
+  const teamId =
+    typeof request.teamId === "number"
+      ? String(request.teamId)
+      : typeof requestTeam.id === "number"
+        ? String(requestTeam.id)
+        : "";
+
+  const teamName = text(
+    request.teamName,
+    typeof request.team === "string" ? request.team : text(requestTeam.name),
+  );
+
+  const requesterObject = obj(request.requester);
+  const createdAt = text(request.createdAt);
+  const requiredDate = firstText(
+    request.requiredDate,
+    requestPayload.requiredDate,
+  );
+
+  const requestNumber = firstText(
+    request.requestNumber,
+    request.requestCode,
+    `REQ-${request.requestId}`,
+  );
+
+  const requestedLineItems: ResourceRequest["requestedLineItems"] = items.map(
+    (item) => {
+      const resource = obj(item.resource);
+
+      return {
+        lineItemId:
+          typeof item.lineItemId === "number" ? item.lineItemId : null,
+
+        name: firstText(
+          resource.name,
+          resource.description,
+          item.resourceName,
+          item.itemName,
+          item.name,
+          item.description,
+          "",
+        ),
+
+        quantity: num(item.quantity),
+
+        resourceId: text(
+          resource.resourceId ?? resource.id ?? item.resourceId ?? item.resource_id,
+        ),
+
+        requestedDurationDays:
+          typeof item.requestedDurationDays === "number"
+            ? item.requestedDurationDays
+            : undefined,
+      };
+    },
+  );
+
+  const approvedLineItems: ResourceRequest["approvedLineItems"] =
+    requestedLineItems.map(({ lineItemId, name }, index) => ({
+      lineItemId,
+      name,
+      quantity: num(items[index]?.approvedQuantity),
+    }));
+
   return {
-    id: crypto.randomUUID(),
-    action,
-    by,
-    note,
-    at: at ?? new Date().toISOString(),
+    id: String(request.requestId),
+    requestNumber,
+    itemDescription: requestedLineItems[0]?.name ?? requestNumber,
+    description: text(request.description, text(requestPayload.description)),
+    justification: justification as ResourceRequest["justification"],
+    quantity: items.reduce((sum, item) => sum + num(item.quantity), 0),
+    resourceId: firstResourceId,
+    resourceSource: external ? "external" : "internal",
+    manufacturer: text(first.manufacturer),
+    vendorId: text(first.vendorId),
+    vendor: "",
+    projectId: "",
+    project: "",
+    teamId,
+    team: teamName,
+    department: "",
+    fulfilmentPreference: external ? "External request" : "Internal request",
+    requiredDate,
+    date: createdAt ? createdAt.slice(0, 10) : "",
+    status,
+    requester: text(
+      request.requesterName,
+      text(requestedRequesterName(requesterObject), text(request.requester)),
+    ),
+    assignedApprover: "",
+    comments: [],
+    history: [],
+    createdAt,
+    priority: ["low", "medium", "high", "critical"].includes(priority)
+      ? (priority as Priority)
+      : undefined,
+    approvalQuantities: lineIds.length ? lineIds : undefined,
+    requestedLineItems,
+    approvedLineItems,
   };
 }
 
-let nextNumber = 5;
+function requestedRequesterName(value: R): string {
+  return text(value.name, text(value.fullName, text(value.email)));
+}
 
-let requests: ResourceRequest[] = [
-  {
-    id: "REQ-001",
-    itemDescription: "Dell 27-inch monitors",
-    manufacturerLabel: "Dell U2723QE",
-    price: 450,
-    batchNumber: "B-2026-14",
-    quantity: 4,
-    vendor: "TechSupply Ltd",
-    department: "Engineering",
-    project: "Data Pipeline",
-    team: "Data Engineering",
-    priority: "medium",
-    status: "pending",
-    requester: CURRENT_USER,
-    assignedApprover: DEFAULT_APPROVER,
-    comments: [],
-    history: [
-      entry("Submitted", CURRENT_USER, undefined, "2026-10-05T09:00:00Z"),
-      entry("Assigned to approver", "System", DEFAULT_APPROVER, "2026-10-05T09:00:05Z"),
-    ],
-    createdAt: "2026-10-05T09:00:00Z",
-  },
-  {
-    id: "REQ-002",
-    itemDescription: "GPU server rack",
-    manufacturerLabel: "NVIDIA A100 80GB",
-    price: 12000,
-    batchNumber: "GPU-778",
-    quantity: 2,
-    vendor: "CloudHardware Inc",
-    department: "Infrastructure",
-    project: "ML Training Cluster",
-    team: "ML Platform",
-    priority: "critical",
-    status: "approved",
-    requester: CURRENT_USER,
-    assignedApprover: DEFAULT_APPROVER,
-    comments: [],
-    history: [
-      entry("Submitted", CURRENT_USER, undefined, "2026-10-03T14:00:00Z"),
-      entry("Assigned to approver", "System", DEFAULT_APPROVER, "2026-10-03T14:00:05Z"),
-      entry("Approved", DEFAULT_APPROVER, undefined, "2026-10-04T10:30:00Z"),
-    ],
-    createdAt: "2026-10-03T14:00:00Z",
-  },
-  {
-    id: "REQ-003",
-    itemDescription: "Design software licenses",
-    manufacturerLabel: "Adobe Creative Cloud Team",
-    price: 600,
-    batchNumber: "N/A",
-    quantity: 3,
-    vendor: "Adobe",
-    department: "Marketing & Procurement",
-    project: "Brand Refresh",
-    team: "Marketing",
-    priority: "low",
-    status: "rejected",
-    requester: CURRENT_USER,
-    assignedApprover: DEFAULT_APPROVER,
-    rejectionReason: "Budget for software licenses is frozen this quarter.",
-    comments: [],
-    history: [
-      entry("Submitted", CURRENT_USER, undefined, "2026-10-01T11:00:00Z"),
-      entry("Assigned to approver", "System", DEFAULT_APPROVER, "2026-10-01T11:00:05Z"),
-      entry("Rejected", DEFAULT_APPROVER, "Budget frozen", "2026-10-02T08:15:00Z"),
-    ],
-    createdAt: "2026-10-01T11:00:00Z",
-  },
-  {
-    id: "REQ-004",
-    itemDescription: "Network switches",
-    manufacturerLabel: "Cisco Catalyst 9200",
-    price: 2200,
-    batchNumber: "NS-301",
-    quantity: 2,
-    vendor: "NetWorks Ltd",
-    department: "Infrastructure",
-    project: "Office Network Upgrade",
-    team: "IT Ops",
-    priority: "high",
-    status: "queried",
-    requester: CURRENT_USER,
-    assignedApprover: DEFAULT_APPROVER,
-    comments: [
+function mapHistory(value: unknown): ResourceRequest["history"] {
+  if (!Array.isArray(value)) {
+    throw new Error(
+      "The backend returned an invalid request history response.",
+    );
+  }
+
+  return value.map((entry, index) => {
+    const item = obj(entry);
+
+    if (typeof item.eventType !== "string") {
+      throw new Error("The backend returned an invalid request history entry.");
+    }
+
+    return {
+      id: text(item.id, String(index)),
+      action:
+        [item.fromStatus, item.toStatus]
+          .filter((part): part is string => typeof part === "string")
+          .join(" → ") || item.eventType,
+      by: item.actorId == null ? text(item.actorType) : String(item.actorId),
+      note: typeof item.comment === "string" ? item.comment : undefined,
+      at: typeof item.createdAt === "string" ? item.createdAt : "",
+    };
+  });
+}
+
+function mapComments(value: unknown): ResourceRequest["comments"] {
+  if (!Array.isArray(value)) {
+    throw new Error(
+      "The backend returned an invalid request history response.",
+    );
+  }
+
+  return value.flatMap((entry, index) => {
+    const item = obj(entry);
+
+    if (typeof item.comment !== "string" || !item.comment) return [];
+
+    return [
       {
-        id: "c1",
-        author: DEFAULT_APPROVER,
-        type: "query",
-        message: "Is the batch number correct? Vendor quote shows a different one.",
-        createdAt: "2026-10-07T08:15:00Z",
+        id: text(item.id, String(index)),
+        author:
+          item.actorId == null ? text(item.actorType) : String(item.actorId),
+        type: /query/i.test(text(item.eventType))
+          ? ("query" as const)
+          : ("response" as const),
+        message: item.comment,
+        createdAt: typeof item.createdAt === "string" ? item.createdAt : "",
       },
-    ],
-    history: [
-      entry("Submitted", CURRENT_USER, undefined, "2026-10-06T09:00:00Z"),
-      entry("Assigned to approver", "System", DEFAULT_APPROVER, "2026-10-06T09:00:05Z"),
-      entry("Queried", DEFAULT_APPROVER, "Batch number clarification", "2026-10-07T08:15:00Z"),
-    ],
-    createdAt: "2026-10-06T09:00:00Z",
-  },
-];
-
-const delay = (ms = 500) => new Promise((r) => setTimeout(r, ms));
-
-// Set to true to test the error messages
-const SIMULATE_FAILURE = false;
-
-async function maybeFail() {
-  await delay();
-  if (SIMULATE_FAILURE) throw new Error("Network error");
+    ];
+  });
 }
 
-function find(id: string): ResourceRequest {
-  const r = requests.find((x) => x.id === id);
-  if (!r) throw new Error("Request not found");
-  return r;
+export type RequestListFilters = {
+  search?: string;
+  page?: number;
+  size?: number;
+  sort?: string;
+  direction?: "asc" | "desc";
+  status?: string;
+  teamId?: string;
+  projectId?: string;
+  assignedManagerId?: string;
+  needsReassignment?: boolean;
+  from?: string;
+  to?: string;
+};
+
+export async function getRequests(
+  filters: RequestListFilters = {},
+): Promise<ResourceRequest[]> {
+  const size = Math.min(100, Math.max(1, Math.floor(filters.size ?? 100)));
+  let page = Math.max(0, Math.floor(filters.page ?? 0));
+
+  const query = new URLSearchParams({
+    size: String(size),
+    sort: filters.sort ?? "createdAt",
+    direction: filters.direction ?? "desc",
+  });
+
+  for (const [key, value] of Object.entries(filters)) {
+    if (value !== undefined && value !== "" && value !== "all") {
+      if (key === "page" || key === "size") continue;
+
+      const normalized = String(value);
+
+      query.set(
+        key,
+        key === "status"
+          ? (statusCode[normalized] ?? normalized.toUpperCase())
+          : normalized,
+      );
+    }
+  }
+
+  const requests: ResourceRequest[] = [];
+
+  while (true) {
+    query.set("page", String(page));
+
+    const raw = await api<unknown>(`/requests?${query}`);
+    const response = obj(raw);
+
+    const values = Array.isArray(response.content) ? response.content : null;
+
+    if (
+      !values ||
+      typeof response.page !== "number" ||
+      typeof response.size !== "number" ||
+      typeof response.totalElements !== "number" ||
+      typeof response.totalPages !== "number" ||
+      response.page !== page ||
+      response.size < 1 ||
+      response.totalPages < 0
+    ) {
+      throw new Error(
+        "The backend returned an invalid paginated requests response.",
+      );
+    }
+
+    requests.push(...values.map(mapRequest));
+
+    if (response.totalPages === 0 || page + 1 >= response.totalPages) break;
+
+    page = response.page + 1;
+  }
+
+  // The list response may omit resource names that the detail response
+  // includes. Resolve only those rows, using the existing authenticated
+  // detail endpoint and preserving the backend's role-based request scope.
+  return Promise.all(
+    requests.map(async (request) => {
+      if (
+        request.requestedLineItems?.length &&
+        request.requestedLineItems.every((item) => item.name.trim())
+      ) {
+        return request;
+      }
+
+      const detailed = await getRequest(request.id);
+      if (!detailed) return request;
+
+      return {
+        ...request,
+        itemDescription: detailed.itemDescription || request.itemDescription,
+        requestedLineItems: detailed.requestedLineItems,
+        approvedLineItems: detailed.approvedLineItems,
+      };
+    }),
+  );
 }
 
-function save(updated: ResourceRequest): ResourceRequest {
-  requests = requests.map((r) => (r.id === updated.id ? updated : r));
+export async function getRequest(id: string): Promise<ResourceRequest | null> {
+  try {
+    const raw = await api<unknown>(`/requests/${encodeURIComponent(id)}`);
+    const request = mapRequest(raw);
+
+    const requestedLineItems = await Promise.all(
+      (request.requestedLineItems ?? []).map(async (item) => {
+        if (!item.resourceId || (item.name.trim() && !/^Resource(?: \d+)?$/.test(item.name))) {
+          return item;
+        }
+
+        try {
+          const response = obj(
+            await api<unknown>(
+              `/resources/${encodeURIComponent(item.resourceId)}`,
+            ),
+          );
+
+          const resource = obj(response.resource);
+          const name = firstText(response.name, resource.name);
+
+          return name ? { ...item, name } : item;
+        } catch {
+          return item;
+        }
+      }),
+    );
+
+    request.requestedLineItems = requestedLineItems;
+
+    request.itemDescription =
+      requestedLineItems[0]?.name || request.itemDescription;
+
+    request.resourceId =
+      requestedLineItems[0]?.resourceId || request.resourceId;
+
+    request.approvedLineItems = requestedLineItems.map((item, index) => ({
+      lineItemId: item.lineItemId,
+      name: item.name,
+      quantity: request.approvedLineItems?.[index]?.quantity ?? 0,
+    }));
+
+    const historyResponse = await api<unknown>(
+      `/requests/${encodeURIComponent(id)}/history`,
+    );
+
+    request.history = mapHistory(historyResponse);
+    request.comments = mapComments(historyResponse);
+
+    const oldestHistoryAt = request.history
+      .map((entry) => entry.at)
+      .filter((date) => date && !Number.isNaN(new Date(date).getTime()))
+      .sort(
+        (left, right) => new Date(left).getTime() - new Date(right).getTime(),
+      )[0];
+
+    if (
+      (!request.date || Number.isNaN(new Date(request.date).getTime())) &&
+      oldestHistoryAt
+    ) {
+      request.date = new Date(oldestHistoryAt).toISOString().slice(0, 10);
+    }
+
+    if (!request.createdAt && oldestHistoryAt) {
+      request.createdAt = oldestHistoryAt;
+    }
+
+    return request;
+  } catch (e) {
+    if (e instanceof Error && /\(404\)/.test(e.message)) return null;
+    throw e;
+  }
+}
+
+export async function createRequest(
+  input: RequestInput | { payload: NonNullable<RequestInput["payload"]> },
+): Promise<ResourceRequest> {
+  const p = input.payload;
+
+  if (!p) throw new Error("Request payload is missing.");
+
+  return mapRequest(
+    await api("/requests", {
+      method: "POST",
+      body: JSON.stringify(p),
+    }),
+  );
+}
+
+export async function updateRequest(
+  id: string,
+  input: RequestInput,
+): Promise<ResourceRequest> {
+  const p = input.payload;
+
+  if (!p) throw new Error("Request payload is missing.");
+
+  return mapRequest(
+    await api(`/requests/${encodeURIComponent(id)}`, {
+      method: "PUT",
+      body: JSON.stringify({
+        status: "PENDING",
+        comment: input.description,
+        lineItems: p.lineItems,
+      }),
+    }),
+  );
+}
+
+async function updateStatus(
+  id: string,
+  status: string,
+  extra: R = {},
+): Promise<ResourceRequest> {
+  return mapRequest(
+    await api(`/requests/${encodeURIComponent(id)}`, {
+      method: "PUT",
+      body: JSON.stringify({ status, ...extra }),
+    }),
+  );
+}
+
+export async function cancelRequest(id: string) {
+  return updateStatus(id, "CANCELLED");
+}
+
+export async function respondToQuery(id: string, message: string) {
+  return updateStatus(id, "PENDING", { comment: message });
+}
+
+export async function setPriority(
+  id: string,
+  priority: Priority,
+): Promise<ResourceRequest> {
+  return mapRequest(
+    await api(`/requests/${encodeURIComponent(id)}`, {
+      method: "PUT",
+      body: JSON.stringify({ priority: priority.toUpperCase() }),
+    }),
+  );
+}
+
+export async function approveRequest(
+  id: string,
+  decision: ApprovalDecision,
+): Promise<ResourceRequest> {
+  if (!decision.approvedQuantities.length) {
+    throw new Error("Approve at least one resource line before submitting.");
+  }
+
+  for (const item of decision.approvedQuantities) {
+    if (
+      !Number.isInteger(item.lineItemId) ||
+      item.lineItemId <= 0 ||
+      !Number.isInteger(item.quantity) ||
+      item.quantity <= 0
+    ) {
+      throw new Error(
+        "The approval contains an invalid line item or quantity.",
+      );
+    }
+
+    if (
+      item.approvedDurationDays !== undefined &&
+      (!Number.isInteger(item.approvedDurationDays) ||
+        item.approvedDurationDays <= 0)
+    ) {
+      throw new Error("Approved duration must be a positive whole number.");
+    }
+  }
+
+  return updateStatus(id, "APPROVED", {
+    approvedQuantities: decision.approvedQuantities.map((item) => ({
+      lineItemId: item.lineItemId,
+      quantity: item.quantity,
+      ...(item.expectedFulfillmentDate
+        ? { expectedFulfillmentDate: item.expectedFulfillmentDate }
+        : {}),
+      ...(item.approvedDurationDays !== undefined
+        ? { approvedDurationDays: item.approvedDurationDays }
+        : {}),
+    })),
+    ...(decision.commentApproval.trim()
+      ? { commentApproval: decision.commentApproval.trim() }
+      : {}),
+  });
+}
+
+export async function rejectRequest(id: string, reason: string) {
+  return updateStatus(id, "REJECTED", { commentApproval: reason });
+}
+
+export async function queryRequest(id: string, message: string) {
+  return updateStatus(id, "QUERIED", { commentApproval: message });
+}
+
+export async function waitlistRequest(
+  id: string,
+  message: string,
+): Promise<ResourceRequest> {
+  return updateStatus(id, "WAITLISTED", {
+    commentApproval: message,
+  });
+}
+
+export type RequestBudgetReview = {
+  departmentId: number;
+  budget: number;
+  committed: number;
+  remaining: number;
+  requestCost: number;
+  exceedsBudget: boolean;
+};
+
+export type StockReturnReview = {
+  returnId: number;
+  quantity: number;
+  condition: "USABLE" | "DAMAGED" | "LOST" | "QUARANTINED" | null;
+  status: "PENDING" | "VERIFIED" | "REJECTED";
+  returnedBy: number;
+  returnedAt: string | null;
+  verifiedBy: number | null;
+  verifiedAt: string | null;
+  note: string | null;
+};
+
+export type ReturnExtension = {
+  id: number;
+  issueId: number;
+  requestedReturnDate: string;
+  reason: string;
+  status: "PENDING" | "APPROVED" | "REJECTED";
+  decisionComment: string | null;
+  requestedBy: number;
+  decidedBy: number | null;
+  createdAt: string | null;
+  decidedAt: string | null;
+};
+
+export type StockIssue = {
+  issueId: number;
+  requestId: number;
+  requestNumber: string;
+  lineItemId: number;
+  resourceId: number;
+  teamId: number;
+  teamName: string;
+  quantity: number;
+  returnedQuantity: number;
+  outstandingQuantity: number;
+  expectedReturnDate: string | null;
+  returns: StockReturnReview[];
+  extensions: ReturnExtension[];
+};
+
+export type StockIssueRequest = {
+  lineItemId: number;
+  quantity: number;
+};
+
+export type IssueWorkflowRequest =
+  | {
+      action: "SUBMIT_RETURN";
+      issueId: number;
+      quantity: number;
+      note?: string;
+    }
+  | {
+      action: "VERIFY_RETURN";
+      issueId: number;
+      returnId: number;
+      condition: "USABLE" | "DAMAGED" | "LOST" | "QUARANTINED";
+      quantity?: number;
+      note?: string;
+    }
+  | {
+      action: "REQUEST_EXTENSION";
+      issueId: number;
+      newExpectedReturnDate: string;
+      reason: string;
+    }
+  | {
+      action: "DECIDE_EXTENSION";
+      issueId: number;
+      extensionId: number;
+      decision: "APPROVE" | "REJECT";
+      comment?: string;
+    };
+
+export async function getRequestHistory(
+  id: string,
+): Promise<ResourceRequest["history"]> {
+  return mapHistory(await api(`/requests/${encodeURIComponent(id)}/history`));
+}
+
+export async function getRequestBudget(
+  id: string,
+): Promise<RequestBudgetReview> {
+  const value = obj(
+    await api<unknown>(`/requests/${encodeURIComponent(id)}/budget`),
+  );
+
+  const numeric = [
+    "departmentId",
+    "budget",
+    "committed",
+    "remaining",
+    "requestCost",
+  ] as const;
+
+  if (
+    numeric.some((key) => typeof value[key] !== "number") ||
+    typeof value.exceedsBudget !== "boolean"
+  ) {
+    throw new Error("The backend returned an invalid budget review response.");
+  }
+
+  return value as RequestBudgetReview;
+}
+
+export async function getRequestIssues(id: string): Promise<StockIssue[]> {
+  const value = await api<unknown>(
+    `/requests/${encodeURIComponent(id)}/issues`,
+  );
+
+  if (!Array.isArray(value)) {
+    throw new Error("The backend returned an invalid issues response.");
+  }
+
+  return value.map((entry) => {
+    const issue = obj(entry);
+
+    const required = [
+      "issueId",
+      "requestId",
+      "lineItemId",
+      "resourceId",
+      "teamId",
+      "quantity",
+      "returnedQuantity",
+      "outstandingQuantity",
+    ];
+
+    if (
+      required.some((key) => typeof issue[key] !== "number") ||
+      !Array.isArray(issue.returns) ||
+      !Array.isArray(issue.extensions)
+    ) {
+      throw new Error("The backend returned an invalid stock issue record.");
+    }
+
+    return {
+      issueId: issue.issueId as number,
+      requestId: issue.requestId as number,
+      requestNumber: text(issue.requestNumber),
+      lineItemId: issue.lineItemId as number,
+      resourceId: issue.resourceId as number,
+      teamId: issue.teamId as number,
+      teamName: text(issue.teamName),
+      quantity: issue.quantity as number,
+      returnedQuantity: issue.returnedQuantity as number,
+      outstandingQuantity: issue.outstandingQuantity as number,
+      expectedReturnDate:
+        typeof issue.expectedReturnDate === "string"
+          ? issue.expectedReturnDate
+          : null,
+      returns: issue.returns.map((entry) => {
+        const item = obj(entry);
+
+        if (
+          typeof item.returnId !== "number" ||
+          typeof item.quantity !== "number" ||
+          typeof item.status !== "string" ||
+          typeof item.returnedBy !== "number"
+        ) {
+          throw new Error("The backend returned an invalid return review.");
+        }
+
+        return {
+          returnId: item.returnId,
+          quantity: item.quantity,
+          condition:
+            typeof item.condition === "string"
+              ? (item.condition as StockReturnReview["condition"])
+              : null,
+          status: item.status as StockReturnReview["status"],
+          returnedBy: item.returnedBy,
+          returnedAt:
+            typeof item.returnedAt === "string" ? item.returnedAt : null,
+          verifiedBy:
+            typeof item.verifiedBy === "number" ? item.verifiedBy : null,
+          verifiedAt:
+            typeof item.verifiedAt === "string" ? item.verifiedAt : null,
+          note: typeof item.note === "string" ? item.note : null,
+        };
+      }),
+      extensions: issue.extensions.map((entry) => {
+        const item = obj(entry);
+
+        if (
+          typeof item.id !== "number" ||
+          typeof item.issueId !== "number" ||
+          typeof item.requestedReturnDate !== "string" ||
+          typeof item.reason !== "string" ||
+          typeof item.status !== "string" ||
+          typeof item.requestedBy !== "number"
+        ) {
+          throw new Error("The backend returned an invalid return extension.");
+        }
+
+        return {
+          id: item.id,
+          issueId: item.issueId,
+          requestedReturnDate: item.requestedReturnDate,
+          reason: item.reason,
+          status: item.status as ReturnExtension["status"],
+          decisionComment:
+            typeof item.decisionComment === "string"
+              ? item.decisionComment
+              : null,
+          requestedBy: item.requestedBy,
+          decidedBy: typeof item.decidedBy === "number" ? item.decidedBy : null,
+          createdAt: typeof item.createdAt === "string" ? item.createdAt : null,
+          decidedAt: typeof item.decidedAt === "string" ? item.decidedAt : null,
+        };
+      }),
+    };
+  });
+}
+
+export async function createStockIssue(
+  id: string,
+  input: StockIssueRequest,
+): Promise<{
+  id: number;
+  requestId: number;
+  lineItemId: number;
+  resourceId: number;
+  quantity: number;
+  returnedQuantity: number;
+  receiver: { id: number; name: string } | null;
+  expectedReturnDate: string | null;
+}> {
+  const value = obj(
+    await api<unknown>(`/requests/${encodeURIComponent(id)}/issues`, {
+      method: "POST",
+      body: JSON.stringify(input),
+    }),
+  );
+
+  const fields = [
+    "id",
+    "requestId",
+    "lineItemId",
+    "resourceId",
+    "quantity",
+    "returnedQuantity",
+  ];
+
+  const receiver = value.receiver;
+
+  if (
+    fields.some((field) => typeof value[field] !== "number") ||
+    (receiver != null &&
+      (typeof receiver !== "object" || Array.isArray(receiver))) ||
+    !(
+      typeof value.expectedReturnDate === "string" ||
+      value.expectedReturnDate === null ||
+      value.expectedReturnDate === undefined
+    )
+  ) {
+    throw new Error(
+      "The backend returned an invalid stock issue creation response.",
+    );
+  }
+
+  const receiverValue = obj(receiver);
+
+  if (
+    receiver != null &&
+    (typeof receiverValue.id !== "number" ||
+      typeof receiverValue.name !== "string")
+  ) {
+    throw new Error("The backend returned an invalid issue receiver.");
+  }
+
+  return {
+    id: value.id as number,
+    requestId: value.requestId as number,
+    lineItemId: value.lineItemId as number,
+    resourceId: value.resourceId as number,
+    quantity: value.quantity as number,
+    returnedQuantity: value.returnedQuantity as number,
+    receiver:
+      receiver == null
+        ? null
+        : {
+            id: receiverValue.id as number,
+            name: receiverValue.name as string,
+          },
+    expectedReturnDate:
+      typeof value.expectedReturnDate === "string"
+        ? value.expectedReturnDate
+        : null,
+  };
+}
+
+export async function returnResource(
+  id: string,
+  input: ReturnInput,
+): Promise<ResourceRequest> {
+  const issue = (await getRequestIssues(id)).find(
+    (item) => item.outstandingQuantity > 0,
+  );
+
+  if (!issue) {
+    throw new Error("There is no issued quantity available to return.");
+  }
+
+  if (input.quantityReturned > issue.outstandingQuantity) {
+    throw new Error("Return quantity exceeds the outstanding issued quantity.");
+  }
+
+  await updateIssueWorkflow(id, {
+    action: "SUBMIT_RETURN",
+    issueId: issue.issueId,
+    quantity: input.quantityReturned,
+    ...(input.remarks ? { note: input.remarks } : {}),
+  });
+
+  const updated = await getRequest(id);
+
+  if (!updated) {
+    throw new Error(
+      "The return was submitted, but the request could not be reloaded.",
+    );
+  }
+
   return updated;
 }
 
-export async function getRequests(): Promise<ResourceRequest[]> {
-  await maybeFail();
-  return [...requests];
+export async function verifyStockReturn(
+  id: string,
+  input: Extract<IssueWorkflowRequest, { action: "VERIFY_RETURN" }>,
+): Promise<unknown> {
+  return updateIssueWorkflow(id, input);
 }
 
-export async function createRequest(input: RequestInput): Promise<ResourceRequest> {
-  await maybeFail();
-  const created: ResourceRequest = {
-    ...input,
-    id: `REQ-${String(nextNumber++).padStart(3, "0")}`,
-    status: "pending",
-    requester: CURRENT_USER,
-    assignedApprover: DEFAULT_APPROVER,
-    comments: [],
-    history: [
-      entry("Submitted", CURRENT_USER),
-      entry("Assigned to approver", "System", DEFAULT_APPROVER),
-    ],
-    createdAt: new Date().toISOString(),
-  };
-  requests = [created, ...requests];
-  return created;
+export async function requestReturnExtension(
+  id: string,
+  input: Extract<IssueWorkflowRequest, { action: "REQUEST_EXTENSION" }>,
+): Promise<unknown> {
+  return updateIssueWorkflow(id, input);
 }
 
-// Editing is only allowed when the request has been queried.
-// Saving resubmits it for review.
-export async function updateRequest(id: string, input: RequestInput): Promise<ResourceRequest> {
-  await maybeFail();
-  const existing = find(id);
-  if (existing.status !== "queried") {
-    throw new Error("Only queried requests can be edited");
+export async function decideReturnExtension(
+  id: string,
+  input: Extract<IssueWorkflowRequest, { action: "DECIDE_EXTENSION" }>,
+): Promise<unknown> {
+  return updateIssueWorkflow(id, input);
+}
+
+export async function updateIssueWorkflow(
+  id: string,
+  input: IssueWorkflowRequest,
+): Promise<unknown> {
+  const result = await api<unknown>(
+    `/requests/${encodeURIComponent(id)}/issue`,
+    {
+      method: "PUT",
+      body: JSON.stringify(input),
+    },
+  );
+
+  if (
+    result !== null &&
+    (typeof result !== "object" || Array.isArray(result))
+  ) {
+    throw new Error("The backend returned an invalid issue workflow response.");
   }
-  return save({
-    ...existing,
-    ...input,
-    status: "pending",
-    history: [...existing.history, entry("Edited and resubmitted", CURRENT_USER)],
-  });
-}
 
-// Team Lead replies to a manager's query
-export async function respondToQuery(id: string, message: string): Promise<ResourceRequest> {
-  await maybeFail();
-  const existing = find(id);
-  if (existing.status !== "queried") {
-    throw new Error("Can only respond to a queried request");
-  }
-  return save({
-    ...existing,
-    comments: [
-      ...existing.comments,
-      {
-        id: crypto.randomUUID(),
-        author: CURRENT_USER,
-        type: "response",
-        message,
-        createdAt: new Date().toISOString(),
-      },
-    ],
-    history: [...existing.history, entry("Responded to query", CURRENT_USER)],
-  });
-}
-
-export async function cancelRequest(id: string): Promise<ResourceRequest> {
-  await maybeFail();
-  const existing = find(id);
-  if (existing.status !== "pending" && existing.status !== "queried") {
-    throw new Error("Only pending or queried requests can be cancelled");
-  }
-  return save({
-    ...existing,
-    status: "cancelled",
-    history: [...existing.history, entry("Cancelled", CURRENT_USER)],
-  });
+  return result;
 }

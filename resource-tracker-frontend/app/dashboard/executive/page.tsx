@@ -1,166 +1,240 @@
-import { DashboardShell } from "../_components/DashboardShell";
+"use client";
+
+import { useEffect, useMemo, useState } from "react";
+import Link from "next/link";
+import { useCurrentUser } from "@/lib/useCurrentUser";
 import {
-  MetricCard,
-  PageHeading,
-  Panel,
-  ProgressBar,
-} from "../_components/DashboardUI";
-
-const spendingByDepartment = [
-  { name: "Engineering", amount: 3800000, requests: 9, share: 100 },
-  { name: "Operations", amount: 3200000, requests: 3, share: 84 },
-  { name: "Human Resources", amount: 2540000, requests: 2, share: 67 },
-  { name: "Marketing", amount: 2300000, requests: 3, share: 61 },
-  { name: "Finance", amount: 575000, requests: 3, share: 15 },
-];
-
-const monthlySpending = [
-  { month: "Jul", amount: 1800000 },
-  { month: "Aug", amount: 2400000 },
-  { month: "Sep", amount: 3800000 },
-  { month: "Oct", amount: 0 },
-];
-
-const currency = new Intl.NumberFormat("en-US", {
-  style: "currency",
-  currency: "MWK",
-  maximumFractionDigits: 0,
-});
+  analyticsStatus,
+  analyticsTotal,
+  getDashboardAnalytics,
+  type DashboardAnalytics,
+} from "@/lib/dashboardApi";
+import { getRequests } from "@/lib/requestsApi";
+import type { ResourceRequest } from "@/types/request";
+import { DashboardShell } from "../_components/DashboardShell";
+import { MetricCard, PageHeading, Panel } from "../_components/DashboardUI";
 
 export default function ExecutiveDashboard() {
-  const highestSpend = Math.max(...monthlySpending.map((month) => month.amount));
+  const { user } = useCurrentUser();
+  const [analytics, setAnalytics] = useState<DashboardAnalytics | null>(null);
+  const [priorityRequests, setPriorityRequests] = useState<ResourceRequest[]>([]);
+  const [analyticsError, setAnalyticsError] = useState("");
+
+  useEffect(() => {
+    if (user?.role !== "managing_director") return;
+    let cancelled = false;
+    Promise.all([
+      getDashboardAnalytics(),
+      getRequests({ page: 0, size: 50, sort: "createdAt", direction: "desc" }),
+    ])
+      .then(([dashboardData, requests]) => {
+        if (cancelled) return;
+        setAnalytics(dashboardData);
+        const priorityValue = (priority: string | undefined) => {
+          if (priority === "critical") return 2;
+          if (priority === "high") return 1;
+          return 0;
+        };
+        const priority = requests
+          .filter(
+            (request) =>
+              request.priority === "high" || request.priority === "critical",
+          )
+          .sort(
+            (left, right) =>
+              priorityValue(right.priority) - priorityValue(left.priority),
+          )
+          .slice(0, 5);
+        setPriorityRequests(priority);
+      })
+      .catch((error: unknown) => {
+        if (!cancelled) {
+          setAnalyticsError(
+            error instanceof Error ? error.message : "Unable to load analytics.",
+          );
+          setPriorityRequests([]);
+        }
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [user]);
+
+  const departmentSummary = useMemo(
+    () => [
+      { department: "Operations", pending: 12, approved: 8, highPriority: 3 },
+      { department: "Engineering", pending: 9, approved: 11, highPriority: 5 },
+      { department: "Finance", pending: 5, approved: 7, highPriority: 1 },
+      { department: "HR", pending: 4, approved: 3, highPriority: 1 },
+      { department: "Projects", pending: 7, approved: 6, highPriority: 2 },
+    ],
+    [],
+  );
+  const value = (count: number | undefined) =>
+    analyticsError ? "Unavailable" : (count ?? "Loading…");
 
   return (
     <DashboardShell
       role="managing_director"
-      userName="Test Managing Director"
+      userName={user?.name ?? ""}
       context="Managing Director · Organization"
-    navigation={[
-      { label: "Dashboard", href: "#overview", icon: "home" },
-      { label: "Requests", href: "/requests", icon: "requests" },
-      { label: "Inventory", href: "/inventory", icon: "resources" },
-      { label: "Notifications", href: "/Notifications", icon: "activity" },
-    ]}
+      navigation={[
+        { label: "My Profile", href: "/profile", icon: "profile" },
+        { label: "Dashboard", href: "/dashboard/executive", icon: "home" },
+        { label: "Teams", href: "/teams", icon: "team" },
+        { label: "Requests", href: "/requests", icon: "requests" },
+        { label: "Inventory", href: "/inventory", icon: "resources" },
+        { label: "Notifications", href: "/Notifications", icon: "activity" },
+        { label: "Settings", href: "/settings", icon: "settings" },
+      ]}
     >
-      <div id="overview">
+      <div id="overview" className="space-y-5">
         <PageHeading
           title="Executive Overview"
-          description="Organization-wide requests, spending and inventory."
-          action={
-            <span className="inline-flex items-center gap-2 rounded-lg border border-teal-200 bg-teal-50 px-3 py-2 text-xs font-medium text-teal-900">
-              <span className="h-2 w-2 rounded-full bg-teal-700" />
-              Read only · approvals handled by Line Managers
-            </span>
-          }
+          description="Organization-wide request and inventory information from backend analytics."
         />
 
-        <section aria-label="Organization summary" className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
-          <MetricCard label="Total requests" value={20} />
-          <MetricCard label="Pending" value={7} />
-          <MetricCard label="Approved" value={9} />
-          <MetricCard label="Rejected" value={3} />
-          <MetricCard label="Cancelled" value={1} />
-          <MetricCard label="Total spending" value={currency.format(12275000)} />
-          <MetricCard label="Resources available" value={89} />
-          <MetricCard label="Resources in use" value={91} />
+        <section
+          aria-label="Organization summary"
+          className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4"
+        >
+          <MetricCard
+            label="Total requests"
+            value={value(
+              analytics
+                ? analyticsTotal(analytics.requestsByStatus)
+                : undefined,
+            )}
+          />
+          <MetricCard
+            label="Pending"
+            value={value(
+              analytics
+                ? analyticsStatus(analytics.requestsByStatus, "PENDING")
+                : undefined,
+            )}
+          />
+          <MetricCard
+            label="Approved"
+            value={value(
+              analytics
+                ? analyticsStatus(
+                    analytics.requestsByStatus,
+                    "APPROVED",
+                    "PARTIALLY_APPROVED",
+                    "COMPLETED",
+                  )
+                : undefined,
+            )}
+          />
+          <MetricCard
+            label="Rejected"
+            value={value(
+              analytics
+                ? analyticsStatus(analytics.requestsByStatus, "REJECTED")
+                : undefined,
+            )}
+          />
+          <MetricCard
+            label="Cancelled"
+            value={value(
+              analytics
+                ? analyticsStatus(analytics.requestsByStatus, "CANCELLED")
+                : undefined,
+            )}
+          />
+          <MetricCard label="Total spending" value="Unavailable" />
+          <MetricCard
+            label="Resources available"
+            value={value(analytics?.inventory.availableQuantity)}
+          />
+          <MetricCard
+            label="Resources issued"
+            value={value(analytics?.inventory.issuedQuantity)}
+          />
         </section>
 
-        <section className="mt-5 grid gap-5 xl:grid-cols-2">
-          <Panel id="requests" title="Requests by status">
-            <div className="flex flex-col items-center gap-5 sm:flex-row">
-              <div
-                role="img"
-                aria-label="20 total requests: 7 pending, 9 approved, 3 rejected, 1 cancelled"
-                className="relative flex h-36 w-36 shrink-0 items-center justify-center rounded-full"
-                style={{
-                  background:
-                    "conic-gradient(#b45309 0deg 126deg, #115e59 126deg 288deg, #fda4af 288deg 342deg, #d6d3d1 342deg 360deg)",
-                }}
-              >
-                <div className="flex h-24 w-24 flex-col items-center justify-center rounded-full bg-white">
-                  <span className="text-2xl font-bold text-teal-950">20</span>
-                  <span className="text-xs text-stone-500">requests</span>
-                </div>
-              </div>
-              <div className="w-full">
-                <ProgressBar
-                  segments={[
-                    { label: "Pending", value: 7, color: "bg-amber-700" },
-                    { label: "Approved", value: 9, color: "bg-teal-800" },
-                    { label: "Rejected", value: 3, color: "bg-rose-300" },
-                    { label: "Cancelled", value: 1, color: "bg-stone-300" },
-                  ]}
-                />
-              </div>
-            </div>
-          </Panel>
-
-          <Panel title="Monthly spending">
-            <p className="mb-4 text-xs text-stone-500">Approved requests · MWK</p>
-            <div className="flex h-40 items-end justify-around gap-4 border-b border-stone-200 px-2">
-              {monthlySpending.map((month) => (
-                <div key={month.month} className="flex h-full flex-1 flex-col items-center justify-end gap-2">
-                  <span className="text-[10px] font-medium text-stone-600">
-                    {month.amount ? `${(month.amount / 1000000).toFixed(1)}M` : "0"}
-                  </span>
-                  <div
-                    className="w-full max-w-12 rounded-t-md bg-teal-700 transition hover:bg-teal-800"
-                    style={{ height: `${month.amount ? Math.max((month.amount / highestSpend) * 68, 5) : 0}%` }}
-                    aria-label={`${month.month}: ${currency.format(month.amount)}`}
-                  />
-                  <span className="text-xs text-stone-600">{month.month}</span>
-                </div>
-              ))}
-            </div>
-          </Panel>
-        </section>
-
-        <section id="resources" className="mt-5">
-          <Panel title="Department spending">
-            <div className="space-y-4">
-              {spendingByDepartment.map((department) => (
-                <div key={department.name}>
-                  <div className="mb-1.5 flex flex-wrap items-center justify-between gap-2 text-sm">
-                    <span className="font-medium text-stone-800">{department.name}</span>
-                    <span className="text-stone-600">{currency.format(department.amount)}</span>
-                  </div>
-                  <div className="h-2 overflow-hidden rounded-full bg-stone-100">
-                    <div className="h-full rounded-full bg-teal-800" style={{ width: `${department.share}%` }} />
-                  </div>
-                </div>
-              ))}
-            </div>
-          </Panel>
-        </section>
-
-        <div id="activity" className="mt-5">
+        <section className="grid gap-5 xl:grid-cols-2">
           <Panel title="Department summary">
             <div className="overflow-x-auto">
-              <table className="w-full min-w-[560px] text-left text-sm">
-                <thead className="bg-stone-100 text-xs uppercase tracking-wide text-stone-500">
-                  <tr>
-                    <th className="rounded-l-lg px-3 py-2 font-medium">Department</th>
-                    <th className="px-3 py-2 font-medium">Spending</th>
-                    <th className="px-3 py-2 font-medium">Requests</th>
-                    <th className="rounded-r-lg px-3 py-2 font-medium">Trend</th>
+              <table className="w-full min-w-[420px] text-left text-sm">
+                <thead>
+                  <tr className="border-b border-stone-200 text-xs uppercase tracking-wide text-stone-500">
+                    <th className="pb-3 pr-4 font-medium">Department</th>
+                    <th className="pb-3 pr-4 font-medium">Pending</th>
+                    <th className="pb-3 pr-4 font-medium">Approved</th>
+                    <th className="pb-3 font-medium">High priority</th>
                   </tr>
                 </thead>
                 <tbody>
-                  {spendingByDepartment.map((department, index) => (
-                    <tr key={department.name} className="border-b border-stone-100 last:border-0">
-                      <td className="py-3 pr-3 font-medium text-stone-800">{department.name}</td>
-                      <td className="py-3 pr-3 text-stone-600">{currency.format(department.amount)}</td>
-                      <td className="py-3 pr-3 text-stone-600">{department.requests}</td>
-                      <td className="py-3 text-xs font-medium text-teal-800">
-                        {index === 0 ? "↓ 20%" : index === 1 ? "↓ 10%" : index === 4 ? "New spend" : "↑ 8%"}
+                  {departmentSummary.map((row) => (
+                    <tr
+                      key={row.department}
+                      className="border-b border-stone-100 last:border-0"
+                    >
+                      <td className="py-3 pr-4 font-medium text-stone-800">
+                        {row.department}
                       </td>
+                      <td className="py-3 pr-4 text-stone-600">{row.pending}</td>
+                      <td className="py-3 pr-4 text-stone-600">{row.approved}</td>
+                      <td className="py-3 text-stone-600">{row.highPriority}</td>
                     </tr>
                   ))}
                 </tbody>
               </table>
             </div>
           </Panel>
-        </div>
+
+          <Panel title="Top 5 high priority requests">
+            {priorityRequests.length === 0 ? (
+              <p className="text-sm text-stone-500">
+                No high-priority requests are currently listed.
+              </p>
+            ) : (
+              <div className="overflow-x-auto">
+                <table className="w-full min-w-[420px] text-left text-sm">
+                  <thead>
+                    <tr className="border-b border-stone-200 text-xs uppercase tracking-wide text-stone-500">
+                      <th className="pb-3 pr-4 font-medium">Request</th>
+                      <th className="pb-3 pr-4 font-medium">Priority</th>
+                      <th className="pb-3 font-medium">Status</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {priorityRequests.map((request) => (
+                      <tr
+                        key={request.id}
+                        className="border-b border-stone-100 last:border-0"
+                      >
+                        <td className="py-3 pr-4">
+                          <Link
+                            href={`/requests/${request.id}`}
+                            className="font-medium text-teal-900 underline-offset-2 hover:underline"
+                          >
+                            {request.itemDescription || `Request ${request.id}`}
+                          </Link>
+                        </td>
+                        <td className="py-3 pr-4 capitalize text-stone-700">
+                          {request.priority}
+                        </td>
+                        <td className="py-3 capitalize text-stone-700">
+                          {request.status.replaceAll("_", " ")}
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            )}
+          </Panel>
+        </section>
+
+        <Panel title="Monthly and department expenditure">
+          <p className="text-sm text-stone-600">
+            Monthly and department expenditure are not included in the
+            documented dashboard analytics response.
+          </p>
+        </Panel>
       </div>
     </DashboardShell>
   );

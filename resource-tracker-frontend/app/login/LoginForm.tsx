@@ -1,7 +1,8 @@
 'use client';
 
 import { FormEvent, useState } from 'react';
-import { useRouter } from 'next/navigation';
+import Link from 'next/link';
+import { useRouter, useSearchParams } from 'next/navigation';
 import { login, dashboardFor } from '../../lib/auth';
 
 const inputBase =
@@ -11,6 +12,7 @@ const inputBase =
 
 export default function LoginForm() {
   const router = useRouter();
+  const params = useSearchParams();
 
   const [username, setUsername] = useState('');
   const [password, setPassword] = useState('');
@@ -42,7 +44,10 @@ export default function LoginForm() {
       return;
     }
 
-    router.replace(dashboardFor(result.user.role));
+    const next = params.get('next');
+    const safeNext =
+      next && next.startsWith('/') && !next.startsWith('//') ? next : null;
+    router.replace(safeNext ?? dashboardFor(result.user.role));
   }
 
   return (
@@ -82,7 +87,6 @@ export default function LoginForm() {
           </p>
         )}
       </div>
-
       <div className="mt-4">
         <label htmlFor="password" className="text-sm font-medium text-stone-800">
           Password
@@ -104,9 +108,25 @@ export default function LoginForm() {
             type="button"
             onClick={() => setShowPassword((s) => !s)}
             aria-pressed={showPassword}
-            className="absolute right-2 top-1/2 mt-0.5 -translate-y-1/2 rounded px-2 py-1 text-sm text-teal-800 hover:bg-stone-100 focus-visible:outline-2 focus-visible:outline-teal-700"
+            aria-label={showPassword ? 'Hide password' : 'Show password'}
+            title={showPassword ? 'Hide password' : 'Show password'}
+            className="absolute right-2 top-1/2 mt-0.5 -translate-y-1/2 rounded p-2 text-teal-800 hover:bg-stone-100 focus-visible:outline-2 focus-visible:outline-teal-700"
           >
-            {showPassword ? 'Hide' : 'Show'}
+            <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" className="h-5 w-5">
+              {showPassword ? (
+                <>
+                  <path d="M3 3l18 18" />
+                  <path d="M10.6 10.6a2 2 0 002.8 2.8" />
+                  <path d="M9.9 5.2A10.9 10.9 0 0112 5c6.4 0 10 7 10 7a14.8 14.8 0 01-3.1 3.8" />
+                  <path d="M6.6 6.6C3.6 8.4 2 12 2 12s3.6 7 10 7a10 10 0 004-.8" />
+                </>
+              ) : (
+                <>
+                  <path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12z" />
+                  <circle cx="12" cy="12" r="3" />
+                </>
+              )}
+            </svg>
           </button>
         </div>
         {passwordError && (
@@ -124,7 +144,9 @@ export default function LoginForm() {
         {submitting ? 'Logging in...' : 'Log in'}
       </button>
 
-      
+      <Link href="/password-setup" className="mt-4 block text-center text-sm text-teal-800 underline">
+        Set or reset your password
+      </Link>
     </form>
   );
 }

@@ -1,1 +1,102 @@
-@import "./styles/tokens.css";
+@import "tailwindcss";
+
+/* Makes dark: classes respond to the .dark class */
+@custom-variant dark (&:where(.dark, .dark *));
+
+:root {
+  /* base */
+  --background: 241 241 238;
+  --foreground: 31 42 38;
+  --surface: 255 253 249;
+  --surface-variant: 245 245 243;
+
+  /* brand */
+  --primary: 31 42 38;
+  --primary-foreground: 255 255 255;
+  --secondary: 241 245 249;
+  --secondary-foreground: 15 23 42;
+  --accent: 31 42 38;
+  --accent-foreground: 255 255 255;
+  --highlight: 181 105 74;
+  --avatar: 220 227 220;
+  --danger: 220 38 38;
+
+  /* neutral */
+  --border: 227 225 218;
+  --muted: 248 250 252;
+  --muted-foreground: 74 79 87;
+}
+
+.dark {
+  --background: 10 10 10;
+  --foreground: 237 237 237;
+  --surface: 20 20 20;
+  --surface-variant: 28 28 28;
+  --primary: 96 165 250;
+  --primary-foreground: 15 23 42;
+  --secondary: 30 41 59;
+  --secondary-foreground: 248 250 252;
+  --accent: 237 237 237;
+  --accent-foreground: 10 10 10;
+  --highlight: 214 140 110;
+  --avatar: 40 52 47;
+  --danger: 248 113 113;
+  --border: 51 65 85;
+  --muted: 30 41 59;
+  --muted-foreground: 160 166 175;
+  --forest-dark: #101a17;
+  --forest-medium: #1f302a;
+  --sidebar-active: #33483f;
+}
+
+.dark body { background: #101a17; color: #e8efe9; }
+.dark [class*="bg-white"], .dark [class*="bg-stone-50"], .dark [class*="bg-gray-50"] {
+  background-color: #1f2d29 !important;
+}
+.dark .bg-\[\#fdfcf8\], .dark .bg-\[\#f1f0ec\] { background-color: #1f2d29 !important; }
+.dark [class*="bg-stone-100"], .dark [class*="bg-gray-100"] {
+  background-color: #263630 !important;
+}
+.dark [class*="bg-teal-50"], .dark [class*="bg-green-50"], .dark [class*="bg-emerald-50"], .dark [class*="bg-blue-50"], .dark [class*="bg-amber-50"], .dark [class*="bg-yellow-50"], .dark [class*="bg-red-50"], .dark [class*="bg-rose-50"], .dark [class*="bg-orange-50"] {
+  background-color: #263630 !important;
+}
+.dark [class*="text-gray-900"], .dark [class*="text-stone-900"], .dark [class*="text-stone-800"], .dark [class*="text-gray-800"], .dark [class*="text-teal-950"] {
+  color: #e8efe9 !important;
+}
+.dark [class*="text-gray-700"], .dark [class*="text-stone-700"], .dark [class*="text-gray-600"], .dark [class*="text-stone-600"], .dark [class*="text-gray-500"], .dark [class*="text-stone-500"] {
+  color: #a3b5ac !important;
+}
+.dark [class*="border-gray-"], .dark [class*="border-stone-"], .dark [class*="border-white"] { border-color: #3f544c !important; }
+.dark .topbar { background: #101a17; border-color: #3f544c; }
+.dark .sidebar { background: #16211e; border-color: #3f544c; }
+.dark .profile__menu { background: #1f2d29; color: #e8efe9; border-color: #3f544c; }
+.dark .profile__menu a, .dark .profile__menu button { color: #e8efe9; }
+.dark .profile__menu a:hover, .dark .profile__menu button:hover { background: #263630; }
+
+@theme inline {
+  --color-background: rgb(var(--background));
+  --color-foreground: rgb(var(--foreground));
+  --color-surface: rgb(var(--surface));
+  --color-surface-variant: rgb(var(--surface-variant));
+  --color-primary: rgb(var(--primary));
+  --color-primary-foreground: rgb(var(--primary-foreground));
+  --color-secondary: rgb(var(--secondary));
+  --color-secondary-foreground: rgb(var(--secondary-foreground));
+  --color-accent: rgb(var(--accent));
+  --color-accent-foreground: rgb(var(--accent-foreground));
+  --color-highlight: rgb(var(--highlight));
+  --color-avatar: rgb(var(--avatar));
+  --color-danger: rgb(var(--danger));
+  --color-border: rgb(var(--border));
+  --color-muted: rgb(var(--muted));
+  --color-muted-foreground: rgb(var(--muted-foreground));
+
+  --font-sans: var(--font-geist-sans);
+  --font-mono: var(--font-geist-mono);
+}
+
+body {
+  background: rgb(var(--background));
+  color: rgb(var(--foreground));
+  font-family: Arial, Helvetica, sans-serif;
+}
