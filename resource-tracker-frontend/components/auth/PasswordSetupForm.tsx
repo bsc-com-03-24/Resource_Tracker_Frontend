@@ -6,11 +6,31 @@ import { requestPasswordCode, setPassword } from '@/lib/usersApi';
 
 function isStrongPassword(password: string): boolean {
   return (
-    password.length >= 8 &&
+    password.length >= 12 &&
     /[a-z]/.test(password) &&
     /[A-Z]/.test(password) &&
     /\d/.test(password) &&
     /[^A-Za-z0-9]/.test(password)
+  );
+}
+
+function VisibilityIcon({ visible }: { visible: boolean }) {
+  return (
+    <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" className="h-5 w-5">
+      {visible ? (
+        <>
+          <path d="M3 3l18 18" />
+          <path d="M10.6 10.6a2 2 0 002.8 2.8" />
+          <path d="M9.9 5.2A10.9 10.9 0 0112 5c6.4 0 10 7 10 7a14.8 14.8 0 01-3.1 3.8" />
+          <path d="M6.6 6.6C3.6 8.4 2 12 2 12s3.6 7 10 7a10 10 0 004-.8" />
+        </>
+      ) : (
+        <>
+          <path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12z" />
+          <circle cx="12" cy="12" r="3" />
+        </>
+      )}
+    </svg>
   );
 }
 
@@ -26,6 +46,8 @@ export function PasswordSetupForm({
   const [email, setEmail] = useState(initialEmail);
   const [password, setNewPassword] = useState('');
   const [confirm, setConfirm] = useState('');
+  const [showPassword, setShowPassword] = useState(false);
+  const [showConfirm, setShowConfirm] = useState(false);
   const [busy, setBusy] = useState(false);
   const [resending, setResending] = useState(false);
   const [error, setError] = useState('');
@@ -154,25 +176,49 @@ export function PasswordSetupForm({
           </div>
           <label className="flex flex-col gap-1.5 text-sm font-medium">
             New password
-            <input
-              required
-              type="password"
-              autoComplete="new-password"
-              value={password}
-              onChange={(event) => setNewPassword(event.target.value)}
-              className="w-full rounded-lg border border-border bg-surface px-3 py-2.5 text-sm"
-            />
+            <span className="relative block">
+              <input
+                required
+                minLength={12}
+                type={showPassword ? 'text' : 'password'}
+                autoComplete="new-password"
+                value={password}
+                onChange={(event) => setNewPassword(event.target.value)}
+                className="w-full rounded-lg border border-border bg-surface px-3 py-2.5 pr-11 text-sm"
+              />
+              <button
+                type="button"
+                onClick={() => setShowPassword((visible) => !visible)}
+                aria-label={showPassword ? 'Hide new password' : 'Show new password'}
+                aria-pressed={showPassword}
+                className="absolute inset-y-0 right-0 flex items-center px-3 text-muted-foreground hover:text-foreground"
+              >
+                <VisibilityIcon visible={showPassword} />
+              </button>
+            </span>
           </label>
           <label className="flex flex-col gap-1.5 text-sm font-medium">
             Confirm new password
-            <input
-              required
-              type="password"
-              autoComplete="new-password"
-              value={confirm}
-              onChange={(event) => setConfirm(event.target.value)}
-              className="w-full rounded-lg border border-border bg-surface px-3 py-2.5 text-sm"
-            />
+            <span className="relative block">
+              <input
+                required
+                minLength={12}
+                type={showConfirm ? 'text' : 'password'}
+                autoComplete="new-password"
+                value={confirm}
+                onChange={(event) => setConfirm(event.target.value)}
+                className="w-full rounded-lg border border-border bg-surface px-3 py-2.5 pr-11 text-sm"
+              />
+              <button
+                type="button"
+                onClick={() => setShowConfirm((visible) => !visible)}
+                aria-label={showConfirm ? 'Hide confirmation password' : 'Show confirmation password'}
+                aria-pressed={showConfirm}
+                className="absolute inset-y-0 right-0 flex items-center px-3 text-muted-foreground hover:text-foreground"
+              >
+                <VisibilityIcon visible={showConfirm} />
+              </button>
+            </span>
           </label>
           <p className="text-xs text-muted-foreground">
             At least 12 characters, including uppercase and lowercase letters, a number, and a symbol.
