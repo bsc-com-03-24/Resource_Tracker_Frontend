@@ -4,6 +4,7 @@
 import { ChangeEvent, FormEvent, ReactNode, useEffect, useState } from "react";
 import Link from "next/link";
 import { getTeams as fetchTeams } from "../api/teamsApi";
+import { getVendors, type VendorOption } from "../api/vendorsApi";
 import { fetchResourceRecord, fetchResources } from "../../lib/inventory/api";
 import type { Resource } from "../../lib/inventory/types";
 import type { SessionUser } from "../../lib/useCurrentUser";
@@ -17,10 +18,6 @@ import {
   type RequestPayload,
   type ResourceSource,
 } from "../../types/request";
-import {
-  getVendors,
-  type VendorOption,
-} from "../../lib/requestReference";
 
 // Internal stock request. Every field is a dropdown filled from the system's data,
 // except the description (typed) and the required date (date picker).
@@ -443,9 +440,9 @@ export default function RequestForm({
               resourceSource: sourceFor(nextResource.type),
               manufacturer: nextResource.manufacturer,
               vendorId:
-                nextResource.vendorId == null
+                nextResource.preferredVendorId == null
                   ? ""
-                  : String(nextResource.vendorId),
+                  : String(nextResource.preferredVendorId),
               quantity: "",
               requestedDurationDays: "",
               unitPrice: "",
@@ -484,9 +481,9 @@ export default function RequestForm({
             resourceSource: sourceFor(nextResource.type),
             manufacturer: nextResource.manufacturer,
             vendorId:
-              nextResource.vendorId == null
+              nextResource.preferredVendorId == null
                 ? ""
-                : String(nextResource.vendorId),
+                : String(nextResource.preferredVendorId),
             quantity: "",
             requestedDurationDays: "",
             unitPrice: "",
@@ -631,7 +628,7 @@ export default function RequestForm({
             teamId === undefined || project.teamId === teamId
         );
 
-        const vendors = await getVendors();
+        const vendors = await getVendors({ status: "ACTIVE" });
 
         let resources = list.content;
 

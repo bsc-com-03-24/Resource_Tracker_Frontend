@@ -5,7 +5,7 @@ import { useEffect, useState, type FormEvent } from 'react';
 import { useRouter } from 'next/navigation';
 import { useCurrentUser } from '@/lib/useCurrentUser';
 import { addResource } from '@/lib/inventory/api';
-import { getVendors, type VendorOption } from '@/lib/requestReference';
+import { getVendors, type VendorOption } from '@/app/api/vendorsApi';
 import {
   isResourceCategory,
   isResourceType,
