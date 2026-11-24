@@ -2,7 +2,7 @@
 
 import { FormEvent, useEffect, useRef, useState } from 'react';
 import { getAllDepartments, type DepartmentRecord } from '../../app/api/departmentsApi';
-import { getVendors, type VendorOption } from '../../lib/requestReference';
+import { getVendors, type VendorOption } from '../../app/api/vendorsApi';
 import {
   RESOURCE_CATEGORIES,
   RESOURCE_CATEGORY_UNITS,
