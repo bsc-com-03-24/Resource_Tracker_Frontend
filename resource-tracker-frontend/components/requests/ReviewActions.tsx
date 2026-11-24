@@ -381,21 +381,21 @@ export default function ReviewActions({
             />
           </div>
 
-          <button
-            type="button"
-            onClick={submitApproval}
-            disabled={busy}
-            className="rounded-md bg-green-700 px-4 py-2 text-sm text-white hover:bg-green-800 disabled:opacity-50"
-          >
-            {busy ? "Saving..." : "Submit approval"}
-          </button>
+          <div className="flex flex-nowrap items-center gap-2 overflow-x-auto border-t border-gray-200 pt-4">
+            <button
+              type="button"
+              onClick={submitApproval}
+              disabled={busy}
+              className="shrink-0 whitespace-nowrap rounded-md bg-teal-900 px-4 py-2 text-sm font-medium text-white hover:bg-teal-800 disabled:opacity-50"
+            >
+              {busy ? "Saving..." : "Submit approval"}
+            </button>
 
-          <div className="flex flex-wrap gap-2 border-t border-gray-200 pt-4">
             <button
               type="button"
               onClick={() => openPanel("reject")}
               disabled={busy}
-              className="rounded-md border border-red-300 px-4 py-2 text-sm text-red-700 hover:bg-red-50 disabled:opacity-50"
+              className="shrink-0 whitespace-nowrap rounded-md bg-teal-900 px-4 py-2 text-sm font-medium text-white hover:bg-teal-800 disabled:opacity-50"
             >
               Reject entire request
             </button>
@@ -404,7 +404,7 @@ export default function ReviewActions({
               type="button"
               onClick={() => openPanel("query")}
               disabled={busy}
-              className="rounded-md border border-gray-400 px-4 py-2 text-sm hover:bg-gray-50 disabled:opacity-50"
+              className="shrink-0 whitespace-nowrap rounded-md bg-teal-900 px-4 py-2 text-sm font-medium text-white hover:bg-teal-800 disabled:opacity-50"
             >
               Request clarification
             </button>
@@ -413,7 +413,7 @@ export default function ReviewActions({
               type="button"
               onClick={() => openPanel("waitlist")}
               disabled={busy}
-              className="rounded-md border border-amber-400 px-4 py-2 text-sm text-amber-800 hover:bg-amber-50 disabled:opacity-50"
+              className="shrink-0 whitespace-nowrap rounded-md bg-teal-900 px-4 py-2 text-sm font-medium text-white hover:bg-teal-800 disabled:opacity-50"
             >
               Waitlist request
             </button>

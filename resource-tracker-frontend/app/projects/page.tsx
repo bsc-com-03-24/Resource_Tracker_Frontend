@@ -89,10 +89,7 @@ export default function ProjectsPage() {
   const [total, setTotal] = useState(0);
   const [search, setSearch] = useState('');
   const [query, setQuery] = useState('');
-  const [departmentId, setDepartmentId] = useState('');
   const [active, setActive] = useState('');
-  const [startFrom, setStartFrom] = useState('');
-  const [startTo, setStartTo] = useState('');
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
@@ -107,11 +104,16 @@ export default function ProjectsPage() {
     setLoading(true);
     setError('');
     try {
+      if (user?.role === 'department_manager' && typeof user.departmentId !== 'number') {
+        setItems([]);
+        setTotal(0);
+        setPages(0);
+        throw new Error('Your profile does not include a department ID.');
+      }
       const filters: ProjectFilters = {
         search: query || undefined,
-        departmentId: departmentId ? Number(departmentId) : undefined,
+        departmentId: user?.role === 'department_manager' ? user.departmentId : undefined,
         active: active === '' ? undefined : active === 'true',
-        startFrom: startFrom || undefined, startTo: startTo || undefined,
       };
       const result = user?.role === 'team_lead'
         ? await getTeamProjectPage(user.teamIds ?? [], filters, page)
@@ -125,7 +127,7 @@ export default function ProjectsPage() {
     } finally {
       setLoading(false);
     }
-  }, [page, query, departmentId, active, startFrom, startTo, user]);
+  }, [page, query, active, user]);
 
   // eslint-disable-next-line react-hooks/set-state-in-effect
   useEffect(() => { if (user) void load(); }, [user, load]);
@@ -169,11 +171,8 @@ export default function ProjectsPage() {
     <section className="overflow-hidden rounded-xl border bg-white">
       <form onSubmit={e => { e.preventDefault(); setPage(0); setQuery(search.trim()); }} className="flex flex-wrap items-end gap-3 border-b p-4">
         <label className="grid gap-1 text-xs">Search name or code<input value={search} onChange={e => setSearch(e.target.value)} className={inputClass} placeholder="Search projects" /></label>
-        {user?.role !== 'team_lead' && <label className="grid gap-1 text-xs">Department ID<input type="number" min="1" value={departmentId} onChange={e => { setDepartmentId(e.target.value); setPage(0); }} className={inputClass} placeholder="All departments" /></label>}
         <label className="grid gap-1 text-xs">Active status<select value={active} onChange={e => { setActive(e.target.value); setPage(0); }} className={inputClass}><option value="">All</option><option value="true">Active</option><option value="false">Inactive</option></select></label>
-        <label className="grid gap-1 text-xs">Starts from<input type="date" value={startFrom} onChange={e => { setStartFrom(e.target.value); setPage(0); }} className={inputClass} /></label>
-        <label className="grid gap-1 text-xs">Starts to<input type="date" value={startTo} onChange={e => { setStartTo(e.target.value); setPage(0); }} className={inputClass} /></label>
-        <button className="rounded-lg border px-4 py-2 text-sm">Search</button><span className="ml-auto text-sm text-[#64716c]">{total} projects</span>
+        <span className="ml-auto text-sm text-[#64716c]">{total} projects</span>
       </form>
       {loading ? <p className="p-5">Loading projects…</p> : items.length === 0 ? <p className="p-5">No projects found.</p> : <div className="overflow-x-auto"><table className="w-full text-left text-sm"><thead><tr className="border-b bg-[#f8f8f5] text-[#64716c]"><th className="p-3">Project</th><th className="p-3">Code</th><th className="p-3">Department</th><th className="p-3">Dates</th><th className="p-3">Status</th><th className="p-3">Actions</th></tr></thead><tbody>{items.map(p => <tr key={p.id} className="border-b last:border-0"><td className="p-3 font-medium">{p.name}</td><td className="p-3">{p.code || '—'}</td><td className="p-3">{p.department.name || '—'}</td><td className="p-3">{p.startDate || '—'} – {p.endDate || '—'}</td><td className="p-3"><span className={p.active ? 'text-green-700' : 'text-[#64716c]'}>{p.active ? 'Active' : 'Inactive'}</span></td><td className="p-3"><button type="button" onClick={() => router.push(`/projects/${encodeURIComponent(p.id)}`)} className="rounded-md bg-[#1f3d36] px-2 py-1 text-xs font-medium text-white hover:bg-[#17312b]">View / edit</button></td></tr>)}</tbody></table></div>}
       <footer className="flex justify-between border-t p-3 text-sm"><span>Page {page + 1} of {Math.max(1, pages)}</span><div className="flex gap-2"><button disabled={loading || page <= 0} onClick={() => setPage(v => v - 1)} className="rounded border px-3 py-1 disabled:opacity-40">Previous</button><button disabled={loading || page >= pages - 1} onClick={() => setPage(v => v + 1)} className="rounded border px-3 py-1 disabled:opacity-40">Next</button></div></footer>

@@ -26,6 +26,9 @@ interface Props {
   compact?: boolean;
   showPriority?: boolean;
   showSummary?: boolean;
+  dashboardSummary?: boolean;
+  showDateFilters?: boolean;
+  tableView?: boolean;
   filterLayout?: "grid" | "row";
   action?: ReactNode;
 }
@@ -40,6 +43,9 @@ export default function RequestHistory({
   compact = false,
   showPriority = false,
   showSummary = true,
+  dashboardSummary = false,
+  showDateFilters = true,
+  tableView = false,
   filterLayout = "grid",
   action,
 }: Props) {
@@ -161,7 +167,12 @@ export default function RequestHistory({
 
       {!loading && !loadError && (
         <>
-          {showSummary && <StatsCards requests={scope} />}
+          {showSummary && (
+            <StatsCards
+              requests={scope}
+              dashboardStyle={dashboardSummary}
+            />
+          )}
 
           {compact ? (
             <section className="space-y-4">
@@ -202,6 +213,7 @@ export default function RequestHistory({
                     }}
                     teams={teams}
                     showDepartment={!department}
+                    showDateFilters={showDateFilters}
                     layout={filterLayout}
                   />
                 )}
@@ -233,7 +245,12 @@ export default function RequestHistory({
                   </button>
                 </nav>
               </div>
-              <RequestList requests={visibleRequests} hrefFor={hrefFor} showPriority={showPriority} />
+              <RequestList
+                requests={visibleRequests}
+                hrefFor={hrefFor}
+                showPriority={showPriority}
+                tableView={tableView}
+              />
             </section>
           )}
         </>
