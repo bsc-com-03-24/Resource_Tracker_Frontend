@@ -34,10 +34,12 @@ export type ProjectInput = {
   startDate: string;
   endDate: string | null;
 };
+export type CreateProjectInput = ProjectInput & { code: string };
 export type UpdateProjectInput = ProjectInput & { active?: boolean };
 
 export function generateProjectCode(): string {
-  return `PRJ-${crypto.randomUUID().slice(0, 8).toUpperCase()}`;
+  const suffix = crypto.randomUUID().replace(/-/g, '').slice(0, 17).toUpperCase();
+  return `PRJ${suffix}`;
 }
 
 const isRecord = (value: unknown): value is Record<string, unknown> =>
@@ -125,7 +127,7 @@ export async function getProject(id: number): Promise<Project> {
   return parseProject(await request(`/projects/${id}`));
 }
 
-export async function createProject(input: ProjectInput): Promise<Project> {
+export async function createProject(input: CreateProjectInput): Promise<Project> {
   return parseProject(await request('/projects', {
     method: 'POST',
     body: JSON.stringify(input),
