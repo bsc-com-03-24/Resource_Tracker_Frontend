@@ -6,6 +6,7 @@ import { useCurrentUser } from '../../lib/useCurrentUser';
 import { getTeams } from '../api/teamsApi';
 import {
   createProject,
+  generateProjectCode,
   getProject,
   getProjects,
   type Project,
@@ -73,13 +74,6 @@ async function getTeamProjectPage(
   };
 }
 
-function generateProjectCode() {
-  const now = new Date();
-  const datePart = now.toISOString().slice(0, 10).replace(/-/g, '');
-  const randomPart = Math.random().toString(36).slice(2, 8).toUpperCase();
-  return `PRJ-${datePart}-${randomPart}`;
-}
-
 export default function ProjectsPage() {
   const router = useRouter();
   const { user, loading: authLoading } = useCurrentUser();
@@ -95,6 +89,7 @@ export default function ProjectsPage() {
   const [notice, setNotice] = useState('');
   const [createOpen, setCreateOpen] = useState(false);
   const [name, setName] = useState('');
+  const [projectCode, setProjectCode] = useState('');
   const [startDate, setStartDate] = useState('');
   const [endDate, setEndDate] = useState('');
   const canManage = user?.role === 'department_manager';
@@ -138,10 +133,11 @@ export default function ProjectsPage() {
     setNotice('');
     if (!user?.departmentId) { setError('Your profile does not include a department ID.'); return; }
     if (endDate && endDate < startDate) { setError('End date must be on or after the start date.'); return; }
+    if (!projectCode) { setError('Project code is unavailable. Close and reopen the form to generate one.'); return; }
     try {
-      await createProject({ name: name.trim(), departmentId: user.departmentId, startDate, endDate: endDate || null });
+      await createProject({ name: name.trim(), code: projectCode, departmentId: user.departmentId, startDate, endDate: endDate || null });
       setCreateOpen(false);
-      setName(''); setStartDate(''); setEndDate('');
+      setName(''); setProjectCode(''); setStartDate(''); setEndDate('');
       setNotice('Project created.');
       setPage(0);
       if (page === 0) await load();
@@ -156,13 +152,14 @@ export default function ProjectsPage() {
   return <main className="w-full space-y-4 p-3 md:space-y-5 md:p-4">
     <header className="flex flex-wrap items-end justify-between gap-3">
       <div><p className="text-sm text-[#64716c]">{user?.department ?? 'Department'}</p><h1 className="text-3xl font-semibold">Projects</h1><p className="mt-1 text-sm text-[#64716c]">{user?.role === 'team_lead' ? 'Projects assigned to your team.' : 'Create and manage department projects.'}</p></div>
-      {canManage && <button onClick={() => { setCreateOpen(v => !v); setError(''); }} className="rounded-lg bg-[#1f3d36] px-4 py-2.5 text-sm font-medium text-white">{createOpen ? 'Cancel' : 'Create project'}</button>}
+      {canManage && <button onClick={() => { const opening = !createOpen; setCreateOpen(opening); setError(''); setProjectCode(opening ? generateProjectCode() : ''); }} className="rounded-lg bg-[#1f3d36] px-4 py-2.5 text-sm font-medium text-white">{createOpen ? 'Cancel' : 'Create project'}</button>}
     </header>
     {error && <p role="alert" className="rounded-lg bg-red-50 p-3 text-sm text-red-800">{error}</p>}
     {notice && <p role="status" className="rounded-lg bg-green-50 p-3 text-sm text-green-800">{notice}</p>}
     {createOpen && <form onSubmit={submitCreate} className="grid gap-3 rounded-xl border bg-white p-5 md:grid-cols-3">
       <h2 className="text-lg font-semibold md:col-span-3">New project</h2>
       <label className="grid gap-1 text-sm">Project name<input required maxLength={120} value={name} onChange={e => setName(e.target.value)} className={inputClass} /></label>
+      <label className="grid gap-1 text-sm">Project code<input value={projectCode} readOnly className={inputClass} /></label>
       <p className="self-end pb-2 text-sm">Department: {user?.department ?? `#${user?.departmentId ?? '—'}`}</p>
       <label className="grid gap-1 text-sm">Start date<input required type="date" value={startDate} onChange={e => setStartDate(e.target.value)} className={inputClass}/></label>
       <label className="grid gap-1 text-sm">End date (optional)<input type="date" min={startDate || undefined} value={endDate} onChange={e => setEndDate(e.target.value)} className={inputClass}/></label>

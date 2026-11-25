@@ -251,6 +251,9 @@ export async function getTeam(id: number): Promise<TeamRecord> {
 }
 export async function createTeam(input: {
   name: string;
+  departmentId: number;
+  managerId: number;
+  projectIds: number[];
   description?: string;
   memberUsernames?: string[];
 }): Promise<TeamRecord> {
