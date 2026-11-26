@@ -98,6 +98,7 @@ export default function TeamsPage() {
   const [memberPickerSearch, setMemberPickerSearch] = useState("");
   const isManager = user?.role === "department_manager";
   const isAdmin = user?.role === "admin";
+  const isTeamLead = user?.role === "team_lead";
   const canSeeMembers = [
     "admin",
     "team_lead",
@@ -140,19 +141,47 @@ export default function TeamsPage() {
     setLoading(true);
     setError("");
     try {
-      const response = await getTeams({
-        page,
-        size: 20,
+      const filters = {
         search: query || undefined,
         departmentId: effectiveDepartment,
         isActive: activeFilter === "" ? undefined : activeFilter === "true",
         sort,
         direction,
-      });
-      setItems(response.content);
-      setPage(response.page);
-      setTotal(response.totalElements);
-      setPages(response.totalPages);
+      };
+      if (user.role === "team_lead") {
+        const teamIds = new Set(user.teamIds ?? []);
+        if (teamIds.size === 0) {
+          setItems([]);
+          setPage(0);
+          setTotal(0);
+          setPages(0);
+          return;
+        }
+
+        const firstPage = await getTeams({ ...filters, page: 0, size: 100 });
+        const remainingPages = firstPage.totalPages > 1
+          ? await Promise.all(
+              Array.from({ length: firstPage.totalPages - 1 }, (_, index) =>
+                getTeams({ ...filters, page: index + 1, size: 100 }),
+              ),
+            )
+          : [];
+        const visibleTeams = [firstPage, ...remainingPages]
+          .flatMap((teamPage) => teamPage.content)
+          .filter((team) => teamIds.has(team.id));
+        const visiblePages = Math.ceil(visibleTeams.length / 20);
+        const visiblePage = visiblePages === 0 ? 0 : Math.min(page, visiblePages - 1);
+        setItems(visibleTeams.slice(visiblePage * 20, visiblePage * 20 + 20));
+        setPage(visiblePage);
+        setTotal(visibleTeams.length);
+        setPages(visiblePages);
+      } else {
+        const response = await getTeams({ ...filters, page, size: 20 });
+        setItems(response.content);
+        setPage(response.page);
+        setTotal(response.totalElements);
+        setPages(response.totalPages);
+      }
     } catch (e) {
       setError(e instanceof Error ? e.message : "Unable to load teams.");
     } finally {
@@ -696,7 +725,7 @@ export default function TeamsPage() {
                   <th className="p-3">Manager</th>
                   <th className="p-3">Projects</th>
                   <th className="p-3">Status</th>
-                  <th className="p-3">Details</th>
+                  {!isTeamLead && <th className="p-3">Details</th>}
                 </tr>
               </thead>
               <tbody>
@@ -709,14 +738,16 @@ export default function TeamsPage() {
                       {t.projects.map((p) => p.name).join(", ") || "—"}
                     </td>
                     <td className="p-3">{t.active ? "Active" : "Inactive"}</td>
-                    <td className="p-3">
-                      <button
-                        className="underline"
-                        onClick={() => void openTeam(t.id)}
-                      >
-                        Edit
-                      </button>
-                    </td>
+                    {!isTeamLead && (
+                      <td className="p-3">
+                        <button
+                          className="underline"
+                          onClick={() => void openTeam(t.id)}
+                        >
+                          Edit
+                        </button>
+                      </td>
+                    )}
                   </tr>
                 ))}
               </tbody>

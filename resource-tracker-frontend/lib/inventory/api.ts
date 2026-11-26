@@ -28,6 +28,7 @@ function mapResource(value: unknown): Resource {
   const available = number(r.availableQuantity, quantity - number(r.reservedQuantity) - number(r.unavailableQuantity));
   return {
     id: String(r.id ?? ''), code: String(r.code ?? ''), name: String(r.name ?? ''), type: String(r.type ?? '').toUpperCase(),
+    trackingMethod: r.trackingMethod === 'QUANTITY' || r.trackingMethod === 'INDIVIDUAL' ? r.trackingMethod : undefined,
     category: String(r.category ?? ''), unitOfMeasure: String(r.unitOfMeasure ?? ''), description: String(r.description ?? ''),
     active: r.active !== false, manufacturer: '',
     total: quantity, available, reserved: number(r.reservedQuantity), unavailable: number(r.unavailableQuantity), reorderLevel: number(r.reorderLevel),

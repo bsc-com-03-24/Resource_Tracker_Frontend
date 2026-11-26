@@ -146,12 +146,11 @@ function mapRequest(value: unknown): ResourceRequest {
 
   const requestTeam = obj(request.team);
 
-  const teamId =
-    typeof request.teamId === "number"
-      ? String(request.teamId)
-      : typeof requestTeam.id === "number"
-        ? String(requestTeam.id)
-        : "";
+  const teamId = firstText(
+    request.teamId,
+    requestTeam.id,
+    requestPayload.teamId,
+  );
 
   const teamName = text(
     request.teamName,
@@ -321,6 +320,39 @@ export type RequestListFilters = {
   to?: string;
 };
 
+export type RequestPage = {
+  content: ResourceRequest[];
+  page: number;
+  size: number;
+  totalElements: number;
+  totalPages: number;
+};
+
+async function resolveRequestListNames(
+  requests: ResourceRequest[],
+): Promise<ResourceRequest[]> {
+  return Promise.all(
+    requests.map(async (request) => {
+      if (
+        request.requestedLineItems?.length &&
+        request.requestedLineItems.every((item) => item.name.trim())
+      ) {
+        return request;
+      }
+
+      const detailed = await getRequest(request.id);
+      if (!detailed) return request;
+
+      return {
+        ...request,
+        itemDescription: detailed.itemDescription || request.itemDescription,
+        requestedLineItems: detailed.requestedLineItems,
+        approvedLineItems: detailed.approvedLineItems,
+      };
+    }),
+  );
+}
+
 export async function getRequests(
   filters: RequestListFilters = {},
 ): Promise<ResourceRequest[]> {
@@ -380,29 +412,58 @@ export async function getRequests(
     page = response.page + 1;
   }
 
-  // The list response may omit resource names that the detail response
-  // includes. Resolve only those rows, using the existing authenticated
-  // detail endpoint and preserving the backend's role-based request scope.
-  return Promise.all(
-    requests.map(async (request) => {
-      if (
-        request.requestedLineItems?.length &&
-        request.requestedLineItems.every((item) => item.name.trim())
-      ) {
-        return request;
-      }
+  return resolveRequestListNames(requests);
+}
 
-      const detailed = await getRequest(request.id);
-      if (!detailed) return request;
+export async function getRequestPage(
+  filters: RequestListFilters = {},
+): Promise<RequestPage> {
+  const size = Math.min(100, Math.max(1, Math.floor(filters.size ?? 20)));
+  const page = Math.max(0, Math.floor(filters.page ?? 0));
+  const query = new URLSearchParams({
+    size: String(size),
+    sort: filters.sort ?? "createdAt",
+    direction: filters.direction ?? "desc",
+    page: String(page),
+  });
 
-      return {
-        ...request,
-        itemDescription: detailed.itemDescription || request.itemDescription,
-        requestedLineItems: detailed.requestedLineItems,
-        approvedLineItems: detailed.approvedLineItems,
-      };
-    }),
-  );
+  for (const [key, value] of Object.entries(filters)) {
+    if (value === undefined || value === "" || value === "all") continue;
+    if (key === "page" || key === "size") continue;
+
+    const normalized = String(value);
+    query.set(
+      key,
+      key === "status"
+        ? (statusCode[normalized] ?? normalized.toUpperCase())
+        : normalized,
+    );
+  }
+
+  const response = obj(await api<unknown>(`/requests?${query}`));
+  const values = Array.isArray(response.content) ? response.content : null;
+  if (
+    !values ||
+    typeof response.page !== "number" ||
+    typeof response.size !== "number" ||
+    typeof response.totalElements !== "number" ||
+    typeof response.totalPages !== "number" ||
+    response.page !== page ||
+    response.size < 1 ||
+    response.totalPages < 0
+  ) {
+    throw new Error(
+      "The backend returned an invalid paginated requests response.",
+    );
+  }
+
+  return {
+    content: await resolveRequestListNames(values.map(mapRequest)),
+    page: response.page,
+    size: response.size,
+    totalElements: response.totalElements,
+    totalPages: response.totalPages,
+  };
 }
 
 export async function getRequest(id: string): Promise<ResourceRequest | null> {
@@ -629,6 +690,7 @@ export type StockReturnReview = {
   verifiedBy: number | null;
   verifiedAt: string | null;
   note: string | null;
+  assetIds: number[];
 };
 
 export type ReturnExtension = {
@@ -649,12 +711,16 @@ export type StockIssue = {
   requestId: number;
   requestNumber: string;
   lineItemId: number;
-  resourceId: number;
+  resourceId: number | null;
+  resourceDescription: string;
+  fulfillmentPreference: "INTERNAL" | "EXTERNAL";
+  returnTrackingEnabled: boolean;
   teamId: number;
   teamName: string;
   quantity: number;
   returnedQuantity: number;
   outstandingQuantity: number;
+  assetIds: number[];
   expectedReturnDate: string | null;
   returns: StockReturnReview[];
   extensions: ReturnExtension[];
@@ -741,7 +807,6 @@ export async function getRequestIssues(id: string): Promise<StockIssue[]> {
       "issueId",
       "requestId",
       "lineItemId",
-      "resourceId",
       "teamId",
       "quantity",
       "returnedQuantity",
@@ -750,6 +815,13 @@ export async function getRequestIssues(id: string): Promise<StockIssue[]> {
 
     if (
       required.some((key) => typeof issue[key] !== "number") ||
+      !(
+        typeof issue.resourceId === "number" ||
+        issue.resourceId === null ||
+        issue.resourceId === undefined
+      ) ||
+      (issue.fulfillmentPreference !== "INTERNAL" &&
+        issue.fulfillmentPreference !== "EXTERNAL") ||
       !Array.isArray(issue.returns) ||
       !Array.isArray(issue.extensions)
     ) {
@@ -761,12 +833,21 @@ export async function getRequestIssues(id: string): Promise<StockIssue[]> {
       requestId: issue.requestId as number,
       requestNumber: text(issue.requestNumber),
       lineItemId: issue.lineItemId as number,
-      resourceId: issue.resourceId as number,
+      resourceId: typeof issue.resourceId === "number" ? issue.resourceId : null,
+      resourceDescription: text(issue.resourceDescription),
+      fulfillmentPreference: issue.fulfillmentPreference,
+      returnTrackingEnabled: issue.returnTrackingEnabled === true,
       teamId: issue.teamId as number,
       teamName: text(issue.teamName),
       quantity: issue.quantity as number,
       returnedQuantity: issue.returnedQuantity as number,
       outstandingQuantity: issue.outstandingQuantity as number,
+      assetIds: Array.isArray(issue.assetIds)
+        ? issue.assetIds.filter(
+            (assetId): assetId is number =>
+              typeof assetId === "number" && Number.isSafeInteger(assetId),
+          )
+        : [],
       expectedReturnDate:
         typeof issue.expectedReturnDate === "string"
           ? issue.expectedReturnDate
@@ -777,20 +858,29 @@ export async function getRequestIssues(id: string): Promise<StockIssue[]> {
         if (
           typeof item.returnId !== "number" ||
           typeof item.quantity !== "number" ||
-          typeof item.status !== "string" ||
+          (item.status !== "PENDING" &&
+            item.status !== "VERIFIED" &&
+            item.status !== "REJECTED") ||
           typeof item.returnedBy !== "number"
         ) {
           throw new Error("The backend returned an invalid return review.");
+        }
+        if (
+          item.condition !== null &&
+          item.condition !== undefined &&
+          item.condition !== "USABLE" &&
+          item.condition !== "DAMAGED" &&
+          item.condition !== "LOST" &&
+          item.condition !== "QUARANTINED"
+        ) {
+          throw new Error("The backend returned an invalid return condition.");
         }
 
         return {
           returnId: item.returnId,
           quantity: item.quantity,
-          condition:
-            typeof item.condition === "string"
-              ? (item.condition as StockReturnReview["condition"])
-              : null,
-          status: item.status as StockReturnReview["status"],
+          condition: item.condition ?? null,
+          status: item.status,
           returnedBy: item.returnedBy,
           returnedAt:
             typeof item.returnedAt === "string" ? item.returnedAt : null,
@@ -799,6 +889,12 @@ export async function getRequestIssues(id: string): Promise<StockIssue[]> {
           verifiedAt:
             typeof item.verifiedAt === "string" ? item.verifiedAt : null,
           note: typeof item.note === "string" ? item.note : null,
+          assetIds: Array.isArray(item.assetIds)
+            ? item.assetIds.filter(
+                (assetId): assetId is number =>
+                  typeof assetId === "number" && Number.isSafeInteger(assetId),
+              )
+            : [],
         };
       }),
       extensions: issue.extensions.map((entry) => {

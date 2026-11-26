@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { ReactNode, useEffect, useMemo, useState } from "react";
 import type { ResourceRequest } from "@/types/request";
-import { getRequests } from "@/lib/requestsApi";
+import { getRequestPage, getRequests } from "@/lib/requestsApi";
 import StatsCards from "./StatsCards";
 import RequestFilters from "./RequestFilters";
 import OverviewFilters, { OverviewFilterState, defaultOverviewFilters } from "./OverviewFilters";
@@ -28,7 +28,12 @@ interface Props {
   showSummary?: boolean;
   dashboardSummary?: boolean;
   showDateFilters?: boolean;
+  showTeam?: boolean;
   tableView?: boolean;
+  serverPagination?: boolean;
+  teamFilterOptions?: Array<{ id: number; name: string }>;
+  fallbackTeamId?: number;
+  fallbackTeamName?: string;
   filterLayout?: "grid" | "row";
   action?: ReactNode;
 }
@@ -45,7 +50,12 @@ export default function RequestHistory({
   showSummary = true,
   dashboardSummary = false,
   showDateFilters = true,
+  showTeam = true,
   tableView = false,
+  serverPagination = false,
+  teamFilterOptions,
+  fallbackTeamId,
+  fallbackTeamName,
   filterLayout = "grid",
   action,
 }: Props) {
@@ -54,9 +64,21 @@ export default function RequestHistory({
   const [loadError, setLoadError] = useState<string | null>(null);
   const [reloadKey, setReloadKey] = useState(0);
   const [page, setPage] = useState(0);
+  const [serverPageInfo, setServerPageInfo] = useState<{
+    totalElements: number;
+    totalPages: number;
+  } | null>(null);
+  const [debouncedSearch, setDebouncedSearch] = useState("");
   const [f, setF] = useState<OverviewFilterState>({ ...defaultOverviewFilters, status: initialStatus });
 
   useEffect(() => {
+    if (!serverPagination) return;
+    const timer = window.setTimeout(() => setDebouncedSearch(f.search), 300);
+    return () => window.clearTimeout(timer);
+  }, [f.search, serverPagination]);
+
+  useEffect(() => {
+    if (serverPagination) return;
     let cancelled = false;
     getRequests({
       search: f.search || undefined,
@@ -85,7 +107,93 @@ export default function RequestHistory({
     return () => {
       cancelled = true;
     };
-  }, [reloadKey, f.search, f.from, f.to, f.sort]);
+  }, [reloadKey, f.search, f.from, f.to, f.sort, serverPagination]);
+
+  const selectedTeamId = teamFilterOptions?.find(
+    (team) => team.name === f.team,
+  )?.id;
+  const useServerPage =
+    serverPagination &&
+    f.priority === "all" &&
+    (f.team === "all" || selectedTeamId !== undefined);
+  const requestPage = useServerPage ? page : 0;
+  const requestSearch = serverPagination ? debouncedSearch : f.search;
+
+  useEffect(() => {
+    if (!serverPagination) return;
+    let cancelled = false;
+
+    const load = async () => {
+      try {
+        if (useServerPage) {
+          const result = await getRequestPage({
+            search: requestSearch || undefined,
+            status: f.status,
+            teamId: f.team === "all" ? undefined : String(selectedTeamId),
+            from: f.from || undefined,
+            to: f.to || undefined,
+            sort: "createdAt",
+            direction: f.sort === "oldest" ? "asc" : "desc",
+            page: requestPage,
+            size: REQUESTS_PER_PAGE,
+          });
+          if (cancelled) return;
+          setRequests(result.content);
+          setServerPageInfo({
+            totalElements: result.totalElements,
+            totalPages: result.totalPages,
+          });
+        } else {
+          const result = await getRequests({
+            search: requestSearch || undefined,
+            teamId:
+              f.team !== "all" && selectedTeamId !== undefined
+                ? String(selectedTeamId)
+                : undefined,
+            from: f.from || undefined,
+            to: f.to || undefined,
+            sort: "createdAt",
+            direction: f.sort === "oldest" ? "asc" : "desc",
+            page: 0,
+            size: 100,
+          });
+          if (cancelled) return;
+          setRequests(result);
+          setServerPageInfo(null);
+        }
+        setLoadError(null);
+      } catch (error: unknown) {
+        if (!cancelled) {
+          setLoadError(
+            error instanceof Error
+              ? error.message
+              : "Failed to load requests. Please try again.",
+          );
+          setServerPageInfo(null);
+        }
+      } finally {
+        if (!cancelled) setLoading(false);
+      }
+    };
+
+    void load();
+    return () => {
+      cancelled = true;
+    };
+  }, [
+    f.from,
+    f.priority,
+    f.sort,
+    f.status,
+    f.team,
+    f.to,
+    reloadKey,
+    requestPage,
+    requestSearch,
+    selectedTeamId,
+    serverPagination,
+    useServerPage,
+  ]);
 
   function retry() {
     setLoading(true);
@@ -101,9 +209,16 @@ export default function RequestHistory({
     [requests]
   );
 
-  const teams = useMemo(() => Array.from(new Set(scope.map((r) => r.team).filter(Boolean))).sort(), [scope]);
+  const teams = useMemo(
+    () =>
+      teamFilterOptions
+        ? teamFilterOptions.map((team) => team.name).sort()
+        : Array.from(new Set(scope.map((r) => r.team).filter(Boolean))).sort(),
+    [scope, teamFilterOptions],
+  );
 
   const filtered = useMemo(() => {
+    if (serverPageInfo) return scope;
     const q = f.search.trim().toLowerCase();
     const list = scope.filter((r) => {
       if (f.status !== "all" && r.status !== f.status) return false;
@@ -128,13 +243,19 @@ export default function RequestHistory({
         : +new Date(b.createdAt) - +new Date(a.createdAt)
     );
     return list;
-  }, [scope, f]);
-  const totalPages = Math.max(1, Math.ceil(filtered.length / REQUESTS_PER_PAGE));
-  const currentPage = Math.min(page, totalPages - 1);
-  const visibleRequests = filtered.slice(
-    currentPage * REQUESTS_PER_PAGE,
-    (currentPage + 1) * REQUESTS_PER_PAGE
+  }, [scope, f, serverPageInfo]);
+  const totalPages = Math.max(
+    1,
+    serverPageInfo?.totalPages ?? Math.ceil(filtered.length / REQUESTS_PER_PAGE),
   );
+  const currentPage = Math.min(page, totalPages - 1);
+  const visibleRequests = serverPageInfo
+    ? filtered
+    : filtered.slice(
+        currentPage * REQUESTS_PER_PAGE,
+        (currentPage + 1) * REQUESTS_PER_PAGE,
+      );
+  const resultCount = serverPageInfo?.totalElements ?? filtered.length;
 
   const recent = useMemo(
     () => [...scope].sort((a, b) => +new Date(b.createdAt) - +new Date(a.createdAt)).slice(0, 5),
@@ -186,6 +307,7 @@ export default function RequestHistory({
                 requests={recent}
                 hrefFor={hrefFor}
                 showPriority={showPriority}
+                showTeam={showTeam}
                 emptyMessage="No requests yet."
               />
             </section>
@@ -220,14 +342,20 @@ export default function RequestHistory({
               </div>
               <div className="flex flex-wrap items-center justify-between gap-3 text-sm text-gray-500">
                 <p>
-                  Showing {filtered.length === 0 ? 0 : currentPage * REQUESTS_PER_PAGE + 1}
-                  –{Math.min((currentPage + 1) * REQUESTS_PER_PAGE, filtered.length)} of {filtered.length} requests
+                  Showing {resultCount === 0 ? 0 : currentPage * REQUESTS_PER_PAGE + 1}
+                  –{Math.min((currentPage + 1) * REQUESTS_PER_PAGE, resultCount)} of {resultCount} requests
                 </p>
                 <nav aria-label="Request pages" className="flex items-center gap-2">
                   <button
                     type="button"
                     disabled={currentPage === 0}
-                    onClick={() => setPage(currentPage - 1)}
+                    onClick={() => {
+                      if (serverPageInfo) {
+                        setLoading(true);
+                        setLoadError(null);
+                      }
+                      setPage(currentPage - 1);
+                    }}
                     className="rounded border border-gray-300 px-3 py-1.5 disabled:opacity-50"
                   >
                     Previous
@@ -238,7 +366,13 @@ export default function RequestHistory({
                   <button
                     type="button"
                     disabled={currentPage >= totalPages - 1}
-                    onClick={() => setPage(currentPage + 1)}
+                    onClick={() => {
+                      if (serverPageInfo) {
+                        setLoading(true);
+                        setLoadError(null);
+                      }
+                      setPage(currentPage + 1);
+                    }}
                     className="rounded border border-gray-300 px-3 py-1.5 disabled:opacity-50"
                   >
                     Next
@@ -249,7 +383,10 @@ export default function RequestHistory({
                 requests={visibleRequests}
                 hrefFor={hrefFor}
                 showPriority={showPriority}
+                showTeam={showTeam}
                 tableView={tableView}
+                fallbackTeamId={fallbackTeamId}
+                fallbackTeamName={fallbackTeamName}
               />
             </section>
           )}

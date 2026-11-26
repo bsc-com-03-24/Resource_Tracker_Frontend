@@ -4,7 +4,7 @@
 import Link from "next/link";
 import { useEffect, useState } from "react";
 import RequestForm from "@/app/requests/RequestForm";
-import { getTeam as getTeamById } from "@/app/api/teamsApi";
+import { getTeams } from "@/app/api/teamsApi";
 import { getProject } from "@/lib/projectsApi";
 import {
   applyRequestReviewSnapshot,
@@ -46,6 +46,24 @@ type ExternalRequestNames = {
   project: string;
   department: string;
 };
+
+async function getTeamFromList(id: number) {
+  const pageSize = 100;
+  const firstPage = await getTeams({ page: 0, size: pageSize });
+  const firstMatch = firstPage.content.find((team) => team.id === id);
+  if (firstMatch || firstPage.totalPages <= 1) return firstMatch ?? null;
+
+  const remainingPages = await Promise.all(
+    Array.from({ length: firstPage.totalPages - 1 }, (_, index) =>
+      getTeams({ page: index + 1, size: pageSize }),
+    ),
+  );
+  return (
+    remainingPages
+      .flatMap((page) => page.content)
+      .find((team) => team.id === id) ?? null
+  );
+}
 
 // One request on its own page. What you can do here depends on your role.
 export default function RequestDetailPage({ id, user }: Props) {
@@ -110,7 +128,7 @@ export default function RequestDetailPage({ id, user }: Props) {
 
         const [teamResult, projectResult] = await Promise.allSettled([
           /^\d+$/.test(r.teamId)
-            ? getTeamById(Number(r.teamId))
+            ? getTeamFromList(Number(r.teamId))
             : Promise.resolve(null),
           /^\d+$/.test(r.projectId)
             ? getProject(Number(r.projectId))
