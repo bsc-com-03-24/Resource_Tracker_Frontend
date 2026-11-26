@@ -14,6 +14,7 @@ export default function ReturnsQueue({ department }: { department?: string }) {
   const [busyId, setBusyId] = useState<number | null>(null);
   const [condition, setCondition] = useState<(typeof CONDITIONS)[number]>("USABLE");
   const [actionError, setActionError] = useState<string | null>(null);
+  const [selectedAssets, setSelectedAssets] = useState<Record<number, number[]>>({});
 
   useEffect(() => {
     let cancelled = false;
@@ -58,6 +59,12 @@ export default function ReturnsQueue({ department }: { department?: string }) {
   const completed = visibleEntries.filter((entry) => entry.returned.status !== "PENDING");
 
   async function verify(entry: QueueEntry) {
+    const assetIds =
+      selectedAssets[entry.returned.returnId] ?? entry.returned.assetIds;
+    if (entry.returned.assetIds.length > 0 && assetIds.length === 0) {
+      setActionError("Select at least one asset to verify.");
+      return;
+    }
     setBusyId(entry.returned.returnId);
     setActionError(null);
     try {
@@ -66,7 +73,9 @@ export default function ReturnsQueue({ department }: { department?: string }) {
         issueId: entry.issue.issueId,
         returnId: entry.returned.returnId,
         condition,
-        quantity: entry.returned.quantity,
+        ...(entry.returned.assetIds.length > 0
+          ? { quantity: assetIds.length, assetIds }
+          : { quantity: entry.returned.quantity }),
       });
       setLoading(true);
       setReloadKey((key) => key + 1);
@@ -122,6 +131,34 @@ export default function ReturnsQueue({ department }: { department?: string }) {
                     <p className="text-sm">
                       Returned quantity: {entry.returned.quantity} · Condition: <span className="capitalize">{entry.returned.condition ?? "Unknown"}</span>
                     </p>
+                    {entry.returned.assetIds.length > 0 && (
+                      <fieldset className="space-y-2">
+                        <legend className="text-sm font-medium">Assets to accept</legend>
+                        {entry.returned.assetIds.map((assetId) => {
+                          const checkedAssets =
+                            selectedAssets[entry.returned.returnId] ?? entry.returned.assetIds;
+                          return (
+                            <label key={assetId} className="flex items-center gap-2 text-sm">
+                              <input
+                                type="checkbox"
+                                checked={checkedAssets.includes(assetId)}
+                                onChange={(event) => setSelectedAssets((current) => {
+                                  const selected =
+                                    current[entry.returned.returnId] ?? entry.returned.assetIds;
+                                  return {
+                                    ...current,
+                                    [entry.returned.returnId]: event.target.checked
+                                      ? [...selected, assetId]
+                                      : selected.filter((id) => id !== assetId),
+                                  };
+                                })}
+                              />
+                              Asset #{assetId}
+                            </label>
+                          );
+                        })}
+                      </fieldset>
+                    )}
                     <label className="block text-sm text-gray-600">
                       Condition
                       <select

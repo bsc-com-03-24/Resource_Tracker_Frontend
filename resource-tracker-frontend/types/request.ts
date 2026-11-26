@@ -104,6 +104,8 @@ export interface ResourceReturn {
 
 export interface ReturnInput {
   quantityReturned: number;
+  issueId?: number;
+  assetIds?: number[];
   remarks?: string;
 }
 

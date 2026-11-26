@@ -145,7 +145,7 @@ export default function LoginForm() {
       </button>
 
       <Link href="/password-setup" className="mt-4 block text-center text-sm text-teal-800 underline">
-        Set or reset your password
+        Forgot Password / Set Up Password
       </Link>
     </form>
   );

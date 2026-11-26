@@ -11,6 +11,8 @@ export type ManagedRole =
   | 'DEPARTMENT_MANAGER'
   | 'MANAGING_DIRECTOR';
 
+export type CreatableRole = ManagedRole | 'MEMBER';
+
 export type UserRole = 'ADMIN' | 'MEMBER' | ManagedRole;
 
 const USER_ROLES: readonly UserRole[] = [
@@ -350,7 +352,7 @@ export type CreateUserInput = {
   phone?: string;
   address?: string;
   title?: string;
-  role: ManagedRole;
+  role: CreatableRole;
   departmentId?: number;
   teamIds: number[];
 };
@@ -366,7 +368,7 @@ export async function createUser(input: CreateUserInput): Promise<ManagedUser> {
     phone?: string;
     address?: string;
     title?: string;
-    role: ManagedRole;
+    role: CreatableRole;
     departmentId?: number;
     teamIds?: number[];
   } = {
