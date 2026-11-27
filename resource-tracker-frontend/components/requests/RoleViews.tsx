@@ -7,7 +7,6 @@ import type { Role } from "@/lib/auth";
 import { createRequest } from "@/lib/requestsApi";
 import { type SessionUser, useCurrentUser } from "@/lib/useCurrentUser";
 import type { RequestInput } from "@/types/request";
-import AssignedResources from "./AssignedResources";
 import RequestDetailPage from "./RequestDetailPage";
 import RequestForm from "@/app/requests/RequestForm";
 import RequestHistory from "./RequestHistory";
@@ -69,9 +68,6 @@ export function RequestsHome() {
                 showSummary={false}
                 action={
                   <div className="flex flex-wrap gap-3">
-                    <Link href="/requests/resources" className={secondaryLink}>
-                      Team resources
-                    </Link>
                     <Link href="/requests/new" className={primaryLink}>
                       + New request
                     </Link>
@@ -136,20 +132,6 @@ export function NewRequestView() {
             onSubmit={handleCreate}
             onCancel={() => router.push("/requests")}
           />
-        </div>
-      )}
-    </Gate>
-  );
-}
-
-// /requests/resources (Team Lead)
-export function TeamResourcesView() {
-  return (
-    <Gate allow={["team_lead"]}>
-      {() => (
-        <div className="space-y-8">
-          <BackLink href="/requests">← Back to my requests</BackLink>
-          <AssignedResources />
         </div>
       )}
     </Gate>

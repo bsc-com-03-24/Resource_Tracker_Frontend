@@ -9,6 +9,7 @@ import type { ListParams, ResourceList } from '../../lib/inventory/types';
 import { useCurrentUser } from '../../lib/useCurrentUser';
 import FilterBar, { type Change } from './FilterBar';
 import ResourceTable from './ResourceTable';
+import InventoryReturnWorkflow from './InventoryReturnWorkflow';
 import { useSelectedResources } from './useSelectedResources';
 import { getAllDepartments, type DepartmentRecord } from '../../app/api/departmentsApi';
 import PageSkeleton from '@/components/ui/PageSkeleton';
@@ -39,6 +40,7 @@ export default function InventoryView({ expectedRole }: { expectedRole?: Invento
   const [result, setResult] = useState<Result | null>(null);
   const [departments, setDepartments] = useState<DepartmentRecord[]>([]);
   const [departmentError, setDepartmentError] = useState('');
+  const [showManagerReturns, setShowManagerReturns] = useState(false);
 
   const paramsString = params.toString();
   const filters = parseFilters(params);
@@ -133,15 +135,48 @@ export default function InventoryView({ expectedRole }: { expectedRole?: Invento
                 : '. Showing all departments.'}
             </p>
           </div>
-          {rule.actions.includes('addResource') && (
-            <Link
-              href="/inventory/managing-director/add"
-              className="rounded-lg bg-[#1f3d36] px-4 py-2.5 text-sm font-medium text-white hover:bg-[#2a4d45]"
-            >
-              Add resource
-            </Link>
-          )}
+          <div className="flex flex-wrap items-center gap-2">
+            {isTeamLead && (
+              <InventoryReturnWorkflow
+                user={user}
+                onUpdated={(text) => {
+                  setNotice({ text, id: '' });
+                  setReload((current) => current + 1);
+                }}
+              />
+            )}
+            {user.role === 'department_manager' && (
+              <button
+                type="button"
+                onClick={() => setShowManagerReturns(true)}
+                className="rounded-lg bg-[#1f3d36] px-4 py-2.5 text-sm font-medium text-white hover:bg-[#2a4d45]"
+              >
+                Confirm Resource Return
+              </button>
+            )}
+            {rule.actions.includes('addResource') && (
+              <Link
+                href="/inventory/managing-director/add"
+                className="rounded-lg bg-[#1f3d36] px-4 py-2.5 text-sm font-medium text-white hover:bg-[#2a4d45]"
+              >
+                Add resource
+              </Link>
+            )}
+          </div>
         </div>
+        {user.role === 'department_manager' && showManagerReturns && (
+          <InventoryReturnWorkflow
+            user={user}
+            inlineOpen={showManagerReturns}
+            onClose={() => setShowManagerReturns(false)}
+            onUpdated={(text) => {
+              setNotice({ text, id: '' });
+              setReload((current) => current + 1);
+            }}
+          />
+        )}
+        {!(user.role === 'department_manager' && showManagerReturns) && (
+          <>
         {isTeamLead && (
           <section className="relative mt-4 rounded-xl border border-[#e3e0d8] bg-[#fdfcf8] p-4" aria-labelledby="selected-resources">
             <div>
@@ -285,6 +320,8 @@ export default function InventoryView({ expectedRole }: { expectedRole?: Invento
                 </button>
               </span>
             </div>
+          </>
+        )}
           </>
         )}
       </main>
