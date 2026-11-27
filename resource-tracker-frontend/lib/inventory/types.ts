@@ -87,7 +87,6 @@ export type Resource = {
   department: string;
   updatedAt: string;
   type: string;
-  trackingMethod?: 'QUANTITY' | 'INDIVIDUAL';
   unitOfMeasure: string;
   description: string;
   active: boolean;

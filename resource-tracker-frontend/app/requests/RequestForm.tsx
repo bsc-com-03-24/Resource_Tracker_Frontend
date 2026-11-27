@@ -423,16 +423,60 @@ export default function RequestForm({
   ]);
 
   useEffect(() => {
-    const nextResource = getActiveQueuedResource(
-      queuedResources,
-      activeQueuedResourceId
-    );
+    let active = true;
+    queueMicrotask(() => {
+      if (!active) return;
+      const nextResource = getActiveQueuedResource(
+        queuedResources,
+        activeQueuedResourceId
+      );
 
-    if (nextResource?.id === activeQueuedResourceId) {
+      if (nextResource?.id === activeQueuedResourceId) {
+        setValues((current) =>
+          current.resourceId === nextResource.id
+            ? current
+            : {
+                ...current,
+                resourceName: nextResource.name,
+                resourceId: nextResource.id,
+                resourceSource: sourceFor(nextResource.type),
+                manufacturer: nextResource.manufacturer,
+                vendorId:
+                  nextResource.preferredVendorId == null
+                    ? ""
+                    : String(nextResource.preferredVendorId),
+                quantity: "",
+                requestedDurationDays: "",
+                unitPrice: "",
+                category: "",
+                batchNumber: "",
+                unitOfMeasure:
+                  nextResource.unitOfMeasure || "unit",
+              }
+        );
+
+        setErrors((previous) => ({
+          ...previous,
+          resourceName: undefined,
+          resourceId: undefined,
+          resourceSource: undefined,
+          manufacturer: undefined,
+          vendorId: undefined,
+          quantity: undefined,
+          requestedDurationDays: undefined,
+          unitPrice: undefined,
+          category: undefined,
+          batchNumber: undefined,
+          unitOfMeasure: undefined,
+        }));
+
+        setFormError(null);
+        return;
+      }
+
       setValues((current) =>
-        current.resourceId === nextResource.id
-          ? current
-          : {
+        nextResource
+          ? {
               ...current,
               resourceName: nextResource.name,
               resourceId: nextResource.id,
@@ -447,9 +491,24 @@ export default function RequestForm({
               unitPrice: "",
               category: "",
               batchNumber: "",
-              unitOfMeasure:
-                nextResource.unitOfMeasure || "unit",
+              unitOfMeasure: "unit",
             }
+          : current.resourceId === activeQueuedResourceId
+            ? {
+                ...current,
+                resourceName: "",
+                resourceId: "",
+                resourceSource: "",
+                manufacturer: "",
+                vendorId: "",
+                quantity: "",
+                requestedDurationDays: "",
+                unitPrice: "",
+                category: "",
+                batchNumber: "",
+                unitOfMeasure: "unit",
+              }
+            : current
       );
 
       setErrors((previous) => ({
@@ -460,7 +519,6 @@ export default function RequestForm({
         manufacturer: undefined,
         vendorId: undefined,
         quantity: undefined,
-        requestedDurationDays: undefined,
         unitPrice: undefined,
         category: undefined,
         batchNumber: undefined,
@@ -468,62 +526,9 @@ export default function RequestForm({
       }));
 
       setFormError(null);
-      return;
-    }
-
-    setValues((current) =>
-      nextResource
-        ? {
-            ...current,
-            resourceName: nextResource.name,
-            resourceId: nextResource.id,
-            resourceSource: sourceFor(nextResource.type),
-            manufacturer: nextResource.manufacturer,
-            vendorId:
-              nextResource.preferredVendorId == null
-                ? ""
-                : String(nextResource.preferredVendorId),
-            quantity: "",
-            requestedDurationDays: "",
-            unitPrice: "",
-            category: "",
-            batchNumber: "",
-            unitOfMeasure: "unit",
-          }
-        : current.resourceId === activeQueuedResourceId
-          ? {
-              ...current,
-              resourceName: "",
-              resourceId: "",
-              resourceSource: "",
-              manufacturer: "",
-              vendorId: "",
-              quantity: "",
-              requestedDurationDays: "",
-              unitPrice: "",
-              category: "",
-              batchNumber: "",
-              unitOfMeasure: "unit",
-            }
-          : current
-    );
-
-    setErrors((previous) => ({
-      ...previous,
-      resourceName: undefined,
-      resourceId: undefined,
-      resourceSource: undefined,
-      manufacturer: undefined,
-      vendorId: undefined,
-      quantity: undefined,
-      unitPrice: undefined,
-      category: undefined,
-      batchNumber: undefined,
-      unitOfMeasure: undefined,
-    }));
-
-    setFormError(null);
-    setActiveQueuedResourceId(nextResource?.id ?? null);
+      setActiveQueuedResourceId(nextResource?.id ?? null);
+    });
+    return () => { active = false; };
   }, [activeQueuedResourceId, queuedResources]);
 
   // The dropdown contents come from Inventory, Teams, Projects and Vendors.
@@ -682,39 +687,44 @@ export default function RequestForm({
 
   useEffect(() => {
     if (!refs || requestResources.length > 0) return;
+    let active = true;
 
-    const assignedTeams = refs.teams.filter((team) =>
-      user.teamIds?.includes(Number(team.id))
-    );
+    queueMicrotask(() => {
+      if (!active) return;
+      const assignedTeams = refs.teams.filter((team) =>
+        user.teamIds?.includes(Number(team.id))
+      );
 
-    setValues((prev) => ({
-      ...prev,
-      teamId:
-        prev.teamId ||
-        (assignedTeams.length === 1
-          ? String(assignedTeams[0].id)
-          : ""),
-      projectId: (() => {
-        const teamId =
+      setValues((prev) => ({
+        ...prev,
+        teamId:
           prev.teamId ||
           (assignedTeams.length === 1
             ? String(assignedTeams[0].id)
-            : "");
+            : ""),
+        projectId: (() => {
+          const teamId =
+            prev.teamId ||
+            (assignedTeams.length === 1
+              ? String(assignedTeams[0].id)
+              : "");
 
-        const teamProjects =
-          assignedTeams.find(
-            (team) => team.id === Number(teamId)
-          )?.projects ?? refs.projects;
+          const teamProjects =
+            assignedTeams.find(
+              (team) => team.id === Number(teamId)
+            )?.projects ?? refs.projects;
 
-        return teamProjects.some(
-          (project) => project.id === prev.projectId
-        )
-          ? prev.projectId
-          : teamProjects.length === 1
-            ? teamProjects[0].id
-            : "";
-      })(),
-    }));
+          return teamProjects.some(
+            (project) => project.id === prev.projectId
+          )
+            ? prev.projectId
+            : teamProjects.length === 1
+              ? teamProjects[0].id
+              : "";
+        })(),
+      }));
+    });
+    return () => { active = false; };
   }, [refs, user.teamIds, values.resourceSource, requestResources.length]);
 
   if (loadError) {

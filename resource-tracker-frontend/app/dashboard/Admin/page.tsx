@@ -3,7 +3,7 @@
 import { useEffect, useState } from 'react';
 import Link from 'next/link';
 
-import { getAllUsers } from '@/lib/Users/api';
+import { getAllUsers } from '@/lib/users/api';
 import { getAuditEntries } from '@/lib/audit/api';
 
 import type { ManagedUser } from '@/types/users';

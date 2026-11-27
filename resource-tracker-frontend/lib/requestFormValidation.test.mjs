@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { requestFormValidation, requestValidationSummary } from './requestFormValidation.ts';
 
-const resources = [{ id: 'r1', type: 'INTERNAL', available: 8 }];
+const resources = [{ id: 'r1', name: 'Laptop', type: 'INTERNAL', available: 8 }];
 const teams = [{ id: 4, name: 'Team' }];
 const projects = [{ id: '9', name: 'Project', teamId: 4 }];
 const valid = {
@@ -32,7 +32,7 @@ test('accepts valid internal request data and returns no summary', () => {
 
 test('duration and fulfilment preference are conditional for external resources', () => {
   const external = { ...valid, resourceId: 'external1', resourceSource: 'external', requestedDurationDays: '', fulfilmentPreference: '', unitPrice: '0', category: 'OTHER', unitOfMeasure: 'unit' };
-  const errors = requestFormValidation(external, 'IT', [{ id: 'external1', type: 'EXTERNAL', available: 0 }], undefined, teams, projects);
+  const errors = requestFormValidation(external, 'IT', [{ id: 'external1', name: 'External laptop', type: 'EXTERNAL', available: 0 }], undefined, teams, projects);
   assert.equal(errors.requestedDurationDays, undefined);
   assert.equal(errors.fulfilmentPreference, undefined);
   assert.match(errors.vendorId, /Choose a vendor/);

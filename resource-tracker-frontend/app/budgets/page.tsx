@@ -50,14 +50,16 @@ export default function BudgetsPage() {
   const isDepartmentManager = user?.role === 'department_manager';
   const canView = isDirector || isDepartmentManager;
 
-  // eslint-disable-next-line react-hooks/set-state-in-effect
   useEffect(() => {
+    let active = true;
     if (new URLSearchParams(window.location.search).get('created') === '1') {
-      setNotice('Budget created successfully.');
+      queueMicrotask(() => {
+        if (active) setNotice('Budget created successfully.');
+      });
     }
+    return () => { active = false; };
   }, []);
 
-  // eslint-disable-next-line react-hooks/set-state-in-effect
   useEffect(() => {
     if (!user || !canView) return;
     let cancelled = false;
@@ -87,7 +89,6 @@ export default function BudgetsPage() {
     return () => { cancelled = true; };
   }, [user, canView, isDirector, isDepartmentManager]);
 
-  // eslint-disable-next-line react-hooks/set-state-in-effect
   useEffect(() => {
     if (!isDepartmentManager || !user?.departmentId) return;
     let cancelled = false;

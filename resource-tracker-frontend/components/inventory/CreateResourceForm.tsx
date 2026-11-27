@@ -63,8 +63,6 @@ export default function CreateResourceForm() {
   useEffect(() => {
     if (!isExternal) return;
     let active = true;
-    setVendorsLoading(true);
-    setVendorsError('');
     getVendors()
       .then((result) => {
         if (active) setVendors(result);
@@ -85,6 +83,10 @@ export default function CreateResourceForm() {
   }, [isExternal]);
 
   function updateValue(name: keyof typeof values, value: string) {
+    if (name === 'type') {
+      setVendorsLoading(value === 'EXTERNAL');
+      setVendorsError('');
+    }
     setValues((current) => ({
       ...current,
       [name]: value,

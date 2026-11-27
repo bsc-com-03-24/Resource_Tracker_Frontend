@@ -106,10 +106,19 @@ function mapRequest(value: unknown): ResourceRequest {
 
   const requestPayload = obj(request.payload);
 
-  const justification = firstText(
+  const rawJustification = firstText(
     request.justification,
     requestPayload.justification,
   );
+  const justificationSeparator = rawJustification.indexOf(":");
+  const justification =
+    justificationSeparator < 0
+      ? rawJustification
+      : rawJustification.slice(0, justificationSeparator).trim();
+  const descriptionFromJustification =
+    justificationSeparator < 0
+      ? ""
+      : rawJustification.slice(justificationSeparator + 1).trim();
 
   const payloadLineItems = Array.isArray(requestPayload.lineItems)
     ? requestPayload.lineItems.map(obj)
@@ -159,6 +168,7 @@ function mapRequest(value: unknown): ResourceRequest {
     first.fulfilmentPreference === "EXTERNAL";
 
   const requestTeam = obj(request.team);
+  const requestProject = obj(request.project);
 
   const teamId = firstText(
     request.teamId,
@@ -169,6 +179,12 @@ function mapRequest(value: unknown): ResourceRequest {
   const teamName = text(
     request.teamName,
     typeof request.team === "string" ? request.team : text(requestTeam.name),
+  );
+  const projectName = text(
+    request.projectName,
+    typeof request.project === "string"
+      ? request.project
+      : text(requestProject.name),
   );
 
   const requesterObject = obj(request.requester);
@@ -227,7 +243,11 @@ function mapRequest(value: unknown): ResourceRequest {
     id: String(request.requestId),
     requestNumber,
     itemDescription: requestedLineItems[0]?.name ?? requestNumber,
-    description: text(request.description, text(requestPayload.description)),
+    description: firstText(
+      request.description,
+      requestPayload.description,
+      descriptionFromJustification,
+    ),
     justification: justification as ResourceRequest["justification"],
     quantity: items.reduce((sum, item) => sum + num(item.quantity), 0),
     resourceId: firstResourceId,
@@ -235,8 +255,12 @@ function mapRequest(value: unknown): ResourceRequest {
     manufacturer: text(first.manufacturer),
     vendorId: text(first.vendorId),
     vendor: "",
-    projectId: "",
-    project: "",
+    projectId: firstText(
+      request.projectId,
+      requestProject.id,
+      requestPayload.projectId,
+    ),
+    project: projectName,
     teamId,
     team: teamName,
     department: "",

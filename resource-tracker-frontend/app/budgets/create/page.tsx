@@ -18,18 +18,16 @@ export default function CreateBudgetPage() {
   const [periodEnd, setPeriodEnd] = useState('');
   const [amount, setAmount] = useState('');
   const [active, setActive] = useState(true);
-  const [loadingDepartments, setLoadingDepartments] = useState(false);
+  const [loadingDepartments, setLoadingDepartments] = useState(true);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState('');
   const [success, setSuccess] = useState('');
   const redirectTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const isDirector = user?.role === 'managing_director';
 
-  // eslint-disable-next-line react-hooks/set-state-in-effect
   useEffect(() => {
     if (!isDirector) return;
     let cancelled = false;
-    setLoadingDepartments(true);
     getAllDepartments()
       .then((result) => {
         if (!cancelled) setDepartments(result.filter((department) => department.status.toUpperCase() === 'ACTIVE'));

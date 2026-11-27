@@ -95,20 +95,21 @@ export function useRequestHandoff(userId: number) {
   const [loaded, setLoaded] = useState(false);
 
   useEffect(() => {
-    const saved = window.sessionStorage.getItem(storageKey);
-    if (!saved) {
+    let active = true;
+    queueMicrotask(() => {
+      if (!active) return;
+      const saved = window.sessionStorage.getItem(storageKey);
+      if (saved) {
+        try {
+          const handoff = JSON.parse(saved) as Resource[];
+          if (Array.isArray(handoff)) setResources(handoff);
+        } catch {
+          window.sessionStorage.removeItem(storageKey);
+        }
+      }
       setLoaded(true);
-      return;
-    }
-    try {
-      const handoff = JSON.parse(saved) as Resource[];
-      // Restore the one-time handoff from session storage after mount.
-      // eslint-disable-next-line react-hooks/set-state-in-effect
-      if (Array.isArray(handoff)) setResources(handoff);
-    } catch {
-      window.sessionStorage.removeItem(storageKey);
-    }
-    setLoaded(true);
+    });
+    return () => { active = false; };
   }, [storageKey]);
 
   return { resources, loaded };

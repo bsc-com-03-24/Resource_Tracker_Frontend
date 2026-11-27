@@ -69,7 +69,13 @@ export default function DepartmentsPage() {
     finally { setLoading(false); }
   }, [filters]);
 
-  useEffect(() => { if (isDirector || isAdmin) void loadDepartments(); }, [isDirector, isAdmin, loadDepartments]);
+  useEffect(() => {
+    if (!isDirector && !isAdmin) return;
+    const timer = window.setTimeout(() => {
+      void loadDepartments();
+    }, 0);
+    return () => window.clearTimeout(timer);
+  }, [isDirector, isAdmin, loadDepartments]);
 
   useEffect(() => {
     if (!isDirector) return;
@@ -91,24 +97,39 @@ export default function DepartmentsPage() {
   useEffect(() => {
     if (!isDepartmentManager || !user?.departmentId) return;
     let cancelled = false;
-    setLoading(true); setError("");
-    getDepartment(user.departmentId).then(value => { if (!cancelled) setDepartment(value); })
-      .catch(e => { if (!cancelled) setError(e instanceof Error ? e.message : "Unable to load your department."); })
-      .finally(() => { if (!cancelled) setLoading(false); });
-    return () => { cancelled = true; };
+    const departmentId = user.departmentId;
+    const timer = window.setTimeout(() => {
+      if (cancelled) return;
+      setLoading(true);
+      setError("");
+      getDepartment(departmentId).then(value => { if (!cancelled) setDepartment(value); })
+        .catch(e => { if (!cancelled) setError(e instanceof Error ? e.message : "Unable to load your department."); })
+        .finally(() => { if (!cancelled) setLoading(false); });
+    }, 0);
+    return () => {
+      cancelled = true;
+      window.clearTimeout(timer);
+    };
   }, [isDepartmentManager, user?.departmentId]);
 
+  const departmentId = user?.departmentId;
   const loadTeams = useCallback(async () => {
-    if (!isDepartmentManager || !user?.departmentId) return;
+    if (!isDepartmentManager || typeof departmentId !== "number") return;
     setTeamLoading(true); setError("");
     try {
       // The department filter comes only from the authenticated profile, never from a control or URL parameter.
-      const result = await getTeams({ page: teamPage, size: 20, search: teamQuery || undefined, departmentId: user.departmentId, sort: "name", direction: "asc" });
+      const result = await getTeams({ page: teamPage, size: 20, search: teamQuery || undefined, departmentId, sort: "name", direction: "asc" });
       setTeams(result.content); setTeamPage(result.page); setTeamPages(result.totalPages); setTeamTotal(result.totalElements);
     } catch (e) { setError(e instanceof Error ? e.message : "Unable to load department teams."); }
     finally { setTeamLoading(false); }
-  }, [isDepartmentManager, user?.departmentId, teamPage, teamQuery]);
-  useEffect(() => { void loadTeams(); }, [loadTeams]);
+  }, [isDepartmentManager, departmentId, teamPage, teamQuery]);
+  useEffect(() => {
+    if (!isDepartmentManager || typeof departmentId !== "number") return;
+    const timer = window.setTimeout(() => {
+      void loadTeams();
+    }, 0);
+    return () => window.clearTimeout(timer);
+  }, [departmentId, isDepartmentManager, loadTeams]);
 
   async function submitCreate(event: FormEvent) {
     event.preventDefault(); setSaving(true); setError(""); setNotice("");
