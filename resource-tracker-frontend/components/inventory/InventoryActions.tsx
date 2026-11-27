@@ -2,12 +2,13 @@
 
 import { useState } from 'react';
 import {
-  correctStock,
+  correctInventory,
   editResource,
 } from '../../lib/inventory/api';
 import { can, type InventoryAction } from '../../lib/inventory/permissions';
 import {
   type Resource,
+  type ResourceAsset,
   type ResourceInput,
 } from '../../lib/inventory/types';
 import type { SessionUser } from '../../lib/useCurrentUser';
@@ -28,10 +29,11 @@ const BUTTONS: ButtonDef[] = [
 type Props = {
   user: SessionUser;
   resource?: Resource;
+  assets?: ResourceAsset[];
   onDone: (message: string, saved: Resource) => void;
 };
 
-export default function InventoryActions({ user, resource, onDone }: Props) {
+export default function InventoryActions({ user, resource, assets = [], onDone }: Props) {
   const [mode, setMode] = useState<DialogMode | null>(null);
 
   // Only the actions this role is allowed to take are shown.
@@ -53,8 +55,6 @@ export default function InventoryActions({ user, resource, onDone }: Props) {
         unitOfMeasure: text('unitOfMeasure'),
         description: text('description'),
         location: text('location'),
-        quantity: n('quantity'),
-        departmentId: text('departmentId') ? n('departmentId') : null,
         preferredVendorId: text('preferredVendorId') ? n('preferredVendorId') : null,
         active: text('active') === 'true',
         reorderLevel: n('reorderLevel'),
@@ -64,7 +64,28 @@ export default function InventoryActions({ user, resource, onDone }: Props) {
     }
 
     if (!resource) throw new Error('No resource selected.');
-    const saved = await correctStock(resource.id, n('newQuantity'), text('reason'), user);
+    const saved = await correctInventory(
+      resource.id,
+      resource.trackingMethod === 'INDIVIDUAL'
+        ? {
+            trackingMethod: 'INDIVIDUAL',
+            assets: assets.flatMap((asset) =>
+              values[`correctAsset-${asset.id}`] === 'true'
+                ? [{
+                    assetId: asset.id,
+                    status: values[`assetStatus-${asset.id}`] as ResourceAsset['status'],
+                  }]
+                : [],
+            ),
+            reason: text('reason'),
+          }
+        : {
+            trackingMethod: 'QUANTITY',
+            newQuantity: n('newQuantity'),
+            reason: text('reason'),
+          },
+      user,
+    );
     return { saved, message: `${saved.name} stock quantity corrected.` };
   }
 
@@ -91,7 +112,9 @@ export default function InventoryActions({ user, resource, onDone }: Props) {
                 : 'rounded-lg border border-[#1f3d36] bg-white px-4 py-2.5 text-sm text-[#1f3d36] hover:bg-[#f7f5ef]'
             }
           >
-            {b.label}
+            {b.mode === 'correction' && resource?.trackingMethod === 'INDIVIDUAL'
+              ? 'Correct assets'
+              : b.label}
           </button>
         ))}
       </div>
@@ -100,6 +123,7 @@ export default function InventoryActions({ user, resource, onDone }: Props) {
           key={mode}
           mode={mode}
           resource={resource}
+          assets={assets}
           onClose={() => setMode(null)}
           onSubmit={handleSubmit}
         />

@@ -10,6 +10,11 @@ import {
   getRequests,
   type StockIssue,
 } from "@/lib/requestsApi";
+import {
+  fetchResourceAssets,
+  fetchResourceRecord,
+} from "@/lib/inventory/api";
+import type { ResourceAsset, TrackingMethod } from "@/lib/inventory/types";
 import type { ResourceRequest } from "@/types/request";
 
 type IssueLine = NonNullable<ResourceRequest["approvedLineItems"]>[number];
@@ -17,6 +22,7 @@ type IssueLine = NonNullable<ResourceRequest["approvedLineItems"]>[number];
 type QueueEntry = {
   request: ResourceRequest;
   issues: StockIssue[];
+  resourcesById: Record<string, { trackingMethod: TrackingMethod; assets: ResourceAsset[] }>;
 };
 
 const ISSUABLE_STATUSES = [
@@ -28,6 +34,12 @@ function issuedQuantity(issues: StockIssue[], lineItemId: number) {
   return issues
     .filter((issue) => issue.lineItemId === lineItemId)
     .reduce((sum, issue) => sum + issue.quantity, 0);
+}
+
+function resourceIdForLine(request: ResourceRequest, lineItemId: number) {
+  return request.requestedLineItems?.find(
+    (item) => item.lineItemId === lineItemId,
+  )?.resourceId ?? "";
 }
 
 // Only include approved line items linked to an internal resource.
@@ -63,6 +75,7 @@ function IssueQueue() {
   const [loadError, setLoadError] = useState<string | null>(null);
   const [busyId, setBusyId] = useState<string | null>(null);
   const [messages, setMessages] = useState<Record<string, string>>({});
+  const [selectedAssetIds, setSelectedAssetIds] = useState<Record<string, number[]>>({});
 
   const load = useCallback(async () => {
     setLoadError(null);
@@ -98,6 +111,24 @@ function IssueQueue() {
         })
       );
 
+      const resourceIds = Array.from(new Set(
+        checked.flatMap(({ request }) =>
+          getInternalApprovedLines(request)
+            .map((line) => line.lineItemId == null ? "" : resourceIdForLine(request, line.lineItemId))
+            .filter(Boolean),
+        ),
+      ));
+      const resourceDetails = await Promise.all(
+        resourceIds.map(async (resourceId) => {
+          const resource = await fetchResourceRecord(resourceId);
+          const assets = resource.trackingMethod === "INDIVIDUAL"
+            ? await fetchResourceAssets(resource.id)
+            : [];
+          return [resourceId, { trackingMethod: resource.trackingMethod, assets }] as const;
+        }),
+      );
+      const resourcesById = Object.fromEntries(resourceDetails);
+
       const waiting = checked.filter(({ request, issues }) => {
         if (!ISSUABLE_STATUSES.includes(
           request.status as (typeof ISSUABLE_STATUSES)[number]
@@ -116,7 +147,7 @@ function IssueQueue() {
         });
       });
 
-      setEntries(waiting);
+      setEntries(waiting.map((entry) => ({ ...entry, resourcesById })));
     } catch (cause) {
       setLoadError(
         cause instanceof Error
@@ -187,10 +218,38 @@ function IssueQueue() {
           continue;
         }
 
+        const resourceId = resourceIdForLine(request, lineId);
+        const resourceInfo = entry.resourcesById[resourceId];
+        let assetIds: number[] | undefined;
+        let quantityToIssue = remaining;
+        if (resourceInfo?.trackingMethod === "INDIVIDUAL") {
+          const availableAssets = resourceInfo.assets.filter(
+            (asset) => asset.status === "AVAILABLE",
+          );
+          const selectionKey = `${request.id}:${lineId}`;
+          assetIds = selectedAssetIds[selectionKey] ?? [];
+          if (
+            assetIds.length === 0 ||
+            assetIds.length > remaining ||
+            new Set(assetIds).size !== assetIds.length ||
+            assetIds.some(
+              (assetId) => !availableAssets.some((asset) => asset.id === assetId),
+            )
+          ) {
+            failed.push({
+              line,
+              reason: `Select between 1 and ${remaining} currently available assets.`,
+            });
+            continue;
+          }
+          quantityToIssue = assetIds.length;
+        }
+
         try {
           await createStockIssue(request.id, {
             lineItemId: lineId,
-            quantity: remaining,
+            quantity: quantityToIssue,
+            ...(assetIds ? { assetIds } : {}),
           });
 
           successful.push(line);
@@ -200,9 +259,7 @@ function IssueQueue() {
           try {
             const reconciled = await getRequestIssues(request.id);
 
-            if (
-              issuedQuantity(reconciled, lineId) >= line.quantity
-            ) {
+            if (issuedQuantity(reconciled, lineId) >= already + quantityToIssue) {
               successful.push(line);
             } else {
               failed.push({
@@ -223,6 +280,13 @@ function IssueQueue() {
         }
       }
 
+      const finalIssues = await getRequestIssues(request.id);
+      const incomplete = lines.flatMap((line) => {
+        if (line.lineItemId == null) return [];
+        const left = Math.max(0, line.quantity - issuedQuantity(finalIssues, line.lineItemId));
+        return left > 0 ? [`${line.name} (${left} remaining)`] : [];
+      });
+
       if (failed.length) {
         const succeededNames =
           successful.map((line) => line.name).join(", ") || "none";
@@ -237,6 +301,11 @@ function IssueQueue() {
             `Partial issue. Successfully issued: ${succeededNames}. ` +
             `Not confirmed: ${failedNames}. Retry will check issue records before submitting remaining quantities.`,
         }));
+      } else if (incomplete.length) {
+        setMessages((prior) => ({
+          ...prior,
+          [request.id]: `Issued the selected stock. Remaining approved items: ${incomplete.join(", ")}.`,
+        }));
       } else {
         setMessages((prior) => ({
           ...prior,
@@ -245,6 +314,13 @@ function IssueQueue() {
         }));
       }
 
+      setSelectedAssetIds((current) =>
+        Object.fromEntries(
+          Object.entries(current).filter(
+            ([key]) => !key.startsWith(`${request.id}:`),
+          ),
+        ),
+      );
       await load();
     } catch (cause) {
       setMessages((prior) => ({
@@ -304,7 +380,7 @@ function IssueQueue() {
 
       {!loading &&
         !loadError &&
-        entries.map(({ request, issues }) => {
+        entries.map(({ request, issues, resourcesById }) => {
           const lines = getInternalApprovedLines(request);
 
           return (
@@ -355,6 +431,18 @@ function IssueQueue() {
                     0,
                     item.quantity - issued
                   );
+                  const resourceId =
+                    item.lineItemId == null
+                      ? ""
+                      : resourceIdForLine(request, item.lineItemId);
+                  const resourceInfo = resourcesById[resourceId];
+                  const availableAssets =
+                    resourceInfo?.trackingMethod === "INDIVIDUAL"
+                      ? resourceInfo.assets.filter((asset) => asset.status === "AVAILABLE")
+                      : [];
+                  const selectionKey = `${request.id}:${item.lineItemId ?? index}`;
+                  const chosenAssetIds =
+                    selectedAssetIds[selectionKey] ?? [];
 
                   return (
                     <li
@@ -374,6 +462,35 @@ function IssueQueue() {
                           Remaining: {remaining}
                         </span>
                       </span>
+                      {resourceInfo?.trackingMethod === "INDIVIDUAL" && remaining > 0 && (
+                        <fieldset className="w-full space-y-2 rounded-md bg-stone-50 p-3">
+                          <legend className="text-xs font-semibold">
+                            Select assets to issue ({chosenAssetIds.length} selected, {remaining} approved units remaining)
+                          </legend>
+                          {availableAssets.length === 0 ? (
+                            <p className="text-xs text-stone-600">No available assets are registered for this resource.</p>
+                          ) : availableAssets.map((asset) => {
+                            const checked = chosenAssetIds.includes(asset.id);
+                            return (
+                              <label key={asset.id} className="flex items-center gap-2 text-sm">
+                                <input
+                                  type="checkbox"
+                                  checked={checked}
+                                  disabled={!checked && chosenAssetIds.length >= remaining}
+                                  onChange={(event) => setSelectedAssetIds((current) => ({
+                                    ...current,
+                                    [selectionKey]: event.target.checked
+                                      ? [...chosenAssetIds, asset.id]
+                                      : chosenAssetIds.filter((id) => id !== asset.id),
+                                  }))}
+                                />
+                                {asset.assetCode}
+                                {asset.serialNumber ? ` · ${asset.serialNumber}` : ""}
+                              </label>
+                            );
+                          })}
+                        </fieldset>
+                      )}
                     </li>
                   );
                 })}
@@ -381,14 +498,14 @@ function IssueQueue() {
 
               <button
                 onClick={() =>
-                  void issueRequest({ request, issues })
+                  void issueRequest({ request, issues, resourcesById })
                 }
                 disabled={busyId !== null}
                 className="mt-5 rounded-lg bg-teal-900 px-4 py-2 text-sm font-medium text-white hover:bg-teal-800 disabled:cursor-not-allowed disabled:bg-stone-300 disabled:text-stone-600"
               >
                 {busyId === request.id
                   ? "Issuing…"
-                  : "Issue Remaining Approved Items"}
+                  : "Issue Selected Approved Items"}
               </button>
 
               {messages[request.id] && (
