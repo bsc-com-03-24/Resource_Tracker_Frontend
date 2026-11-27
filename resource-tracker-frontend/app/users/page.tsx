@@ -11,6 +11,7 @@ import {
   setUserActive,
   updateUser,
   updateUserRole,
+  type CreatableRole,
   type CreateUserInput,
   type DepartmentOption,
   type ManagedRole,
@@ -25,6 +26,11 @@ const ROLE_OPTIONS: Array<{ value: ManagedRole; label: string }> = [
   { value: 'TEAM_LEAD', label: 'Team Lead' },
   { value: 'DEPARTMENT_MANAGER', label: 'Department Manager' },
   { value: 'MANAGING_DIRECTOR', label: 'Managing Director' },
+];
+
+const CREATE_ROLE_OPTIONS: Array<{ value: CreatableRole; label: string }> = [
+  { value: 'MEMBER', label: 'Member' },
+  ...ROLE_OPTIONS,
 ];
 
 const INITIAL_FORM: CreateUserInput = {
@@ -91,10 +97,14 @@ function isManagedRole(value: string): value is ManagedRole {
   return ROLE_OPTIONS.some((role) => role.value === value);
 }
 
+function isCreatableRole(value: string): value is CreatableRole {
+  return CREATE_ROLE_OPTIONS.some((role) => role.value === value);
+}
+
 function roleLabel(role: string): string {
   if (role.toUpperCase() === 'ADMIN') return 'Administrator';
   return (
-    ROLE_OPTIONS.find((option) => option.value === role.toUpperCase())?.label ??
+    CREATE_ROLE_OPTIONS.find((option) => option.value === role.toUpperCase())?.label ??
     role.replaceAll('_', ' ')
   );
 }
@@ -132,6 +142,9 @@ export default function UsersPage() {
 
   const admin = user?.role === 'admin' || user?.role === 'managing_director';
   const currentUserId = user?.id;
+  const departmentTeams = form.departmentId === undefined
+    ? []
+    : teams.filter((team) => team.departmentId === form.departmentId);
 
   const loadData = useCallback(async () => {
     setLoading(true);
@@ -217,12 +230,15 @@ export default function UsersPage() {
     event.preventDefault();
     setError('');
     setNotice('');
-    if (form.role === 'TEAM_LEAD' && form.teamIds.length === 0) {
-      setError('Select at least one team for the team lead.');
+    if (
+      (form.role === 'TEAM_LEAD' || form.role === 'DEPARTMENT_MANAGER') &&
+      !form.departmentId
+    ) {
+      setError('Select a department for this role.');
       return;
     }
-    if (form.role === 'DEPARTMENT_MANAGER' && !form.departmentId) {
-      setError('Select a department for the department manager.');
+    if (form.role === 'TEAM_LEAD' && form.teamIds.length === 0) {
+      setError('Select a team for the team lead.');
       return;
     }
     setSaving(true);
@@ -472,7 +488,7 @@ export default function UsersPage() {
                 value={form.role}
                 onChange={(event) => {
                   const role = event.target.value;
-                  if (isManagedRole(role)) {
+                  if (isCreatableRole(role)) {
                     setForm((current) => ({
                       ...current,
                       role,
@@ -483,14 +499,14 @@ export default function UsersPage() {
                 }}
                 className="rounded-lg border border-border bg-surface px-3 py-2.5 font-normal"
               >
-                {ROLE_OPTIONS.map((role) => (
+                {CREATE_ROLE_OPTIONS.map((role) => (
                   <option key={role.value} value={role.value}>
                     {role.label}
                   </option>
                 ))}
               </select>
             </label>
-            {form.role === 'DEPARTMENT_MANAGER' && (
+            {(form.role === 'TEAM_LEAD' || form.role === 'DEPARTMENT_MANAGER') && (
               <>
                 <label className="flex flex-col gap-1.5 text-sm font-medium">
                   Department
@@ -504,6 +520,7 @@ export default function UsersPage() {
                         departmentId: event.target.value
                           ? Number(event.target.value)
                           : undefined,
+                        teamIds: [],
                       }))
                     }
                     className="rounded-lg border border-border bg-surface px-3 py-2.5 font-normal"
@@ -528,25 +545,35 @@ export default function UsersPage() {
             {form.role === 'TEAM_LEAD' && (
               <>
                 <label className="flex flex-col gap-1.5 text-sm font-medium">
-                  Teams
+                  Team
                   <select
                     required
-                    multiple
-                    aria-label="Teams assigned to the team lead"
-                    value={form.teamIds.map(String)}
-                    disabled={teamsLoading || Boolean(teamsError) || teams.length === 0}
+                    aria-label="Team assigned to the team lead"
+                    value={form.teamIds[0]?.toString() ?? ''}
+                    disabled={
+                      !form.departmentId ||
+                      teamsLoading ||
+                      Boolean(teamsError) ||
+                      departmentTeams.length === 0
+                    }
                     onChange={(event) =>
                       setForm((current) => ({
                         ...current,
-                        teamIds: Array.from(
-                          event.target.selectedOptions,
-                          (option) => Number(option.value)
-                        ),
+                        teamIds: event.target.value ? [Number(event.target.value)] : [],
                       }))
                     }
-                    className="min-h-28 rounded-lg border border-border bg-surface px-3 py-2.5 font-normal"
+                    className="rounded-lg border border-border bg-surface px-3 py-2.5 font-normal"
                   >
-                    {teams.map((team) => (
+                    <option value="">
+                      {!form.departmentId
+                        ? 'Select a department first'
+                        : teamsLoading
+                          ? 'Loading teams…'
+                          : teamsError
+                            ? 'Teams unavailable'
+                            : 'Select a team'}
+                    </option>
+                    {departmentTeams.map((team) => (
                       <option key={team.id} value={team.id}>
                         {team.name}
                       </option>
@@ -555,9 +582,11 @@ export default function UsersPage() {
                   <span className="text-xs font-normal text-muted-foreground">
                     {teamsLoading
                       ? 'Loading teams…'
-                      : teams.length === 0 && !teamsError
-                        ? 'No active teams are available.'
-                        : 'Select one or more teams.'}
+                      : !form.departmentId
+                        ? 'Choose the team lead’s department first.'
+                        : departmentTeams.length === 0 && !teamsError
+                          ? 'No active teams are available in this department.'
+                          : 'Select a team for the team lead.'}
                   </span>
                 </label>
                 {teamsError && <p role="alert" className="text-sm text-danger md:col-span-2">Could not load teams: {teamsError}</p>}

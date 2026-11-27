@@ -50,7 +50,16 @@ export default function ResourceTable({ items, highlightId, dimmed, selectedIds,
               <td className={`${cell} font-medium`}>
                 {r.name}
                 <span className="ml-2 rounded border border-[#b9b5aa] px-1.5 py-0.5 text-xs font-normal text-[#5f6b66]">{r.type || 'UNKNOWN'}</span>
-                <span className="ml-2 text-xs font-normal text-[#5f6b66]">{r.type === 'EXTERNAL' ? 'Shared catalogue' : `${r.available} available`}</span>
+                {r.type === 'INTERNAL' && (
+                  <span className="ml-2 rounded border border-[#b9b5aa] px-1.5 py-0.5 text-xs font-normal text-[#5f6b66]">
+                    {r.trackingMethod === 'INDIVIDUAL' ? 'Individually tracked' : 'Quantity tracked'}
+                  </span>
+                )}
+                <span className="ml-2 text-xs font-normal text-[#5f6b66]">
+                  {r.type === 'EXTERNAL'
+                    ? 'Shared catalogue'
+                    : `${r.available}${r.trackingMethod === 'INDIVIDUAL' ? ' assets' : ''} available`}
+                </span>
                 {isLowStock(r) && (
                   <span className="ml-2 rounded border border-[#9a4a2f] bg-[#f6e3db] px-2 py-0.5 text-xs font-normal text-[#9a4a2f]">
                     Low stock

@@ -2,8 +2,8 @@
 "use client";
 
 import { ChangeEvent, FormEvent, ReactNode, useEffect, useState } from "react";
-import Link from "next/link";
 import { getTeams as fetchTeams } from "../api/teamsApi";
+import { getVendors, type VendorOption } from "../api/vendorsApi";
 import { fetchResourceRecord, fetchResources } from "../../lib/inventory/api";
 import type { Resource } from "../../lib/inventory/types";
 import type { SessionUser } from "../../lib/useCurrentUser";
@@ -17,10 +17,6 @@ import {
   type RequestPayload,
   type ResourceSource,
 } from "../../types/request";
-import {
-  getVendors,
-  type VendorOption,
-} from "../../lib/requestReference";
 
 // Internal stock request. Every field is a dropdown filled from the system's data,
 // except the description (typed) and the required date (date picker).
@@ -443,9 +439,9 @@ export default function RequestForm({
               resourceSource: sourceFor(nextResource.type),
               manufacturer: nextResource.manufacturer,
               vendorId:
-                nextResource.vendorId == null
+                nextResource.preferredVendorId == null
                   ? ""
-                  : String(nextResource.vendorId),
+                  : String(nextResource.preferredVendorId),
               quantity: "",
               requestedDurationDays: "",
               unitPrice: "",
@@ -484,9 +480,9 @@ export default function RequestForm({
             resourceSource: sourceFor(nextResource.type),
             manufacturer: nextResource.manufacturer,
             vendorId:
-              nextResource.vendorId == null
+              nextResource.preferredVendorId == null
                 ? ""
-                : String(nextResource.vendorId),
+                : String(nextResource.preferredVendorId),
             quantity: "",
             requestedDurationDays: "",
             unitPrice: "",
@@ -631,7 +627,7 @@ export default function RequestForm({
             teamId === undefined || project.teamId === teamId
         );
 
-        const vendors = await getVendors();
+        const vendors = await getVendors({ status: "ACTIVE" });
 
         let resources = list.content;
 
@@ -1500,7 +1496,7 @@ export default function RequestForm({
           )}
 
           <Field
-            label="Required Date"
+            label="Date Required"
             htmlFor="requiredDate"
             error={errors.requiredDate}
             action={sharedFieldAction()}
@@ -1601,15 +1597,6 @@ export default function RequestForm({
 
         <div className="mt-6 space-y-4">
           <div className="flex flex-wrap items-center gap-3">
-            {draftStorageKey && (
-              <Link
-                href="/inventory/team-lead"
-                className="inline-flex rounded-lg border border-teal-950 px-5 py-2.5 text-sm font-semibold text-teal-950 hover:bg-teal-50"
-              >
-                Choose more resources from Inventory
-              </Link>
-            )}
-
             <button
               type="button"
               onClick={addResource}

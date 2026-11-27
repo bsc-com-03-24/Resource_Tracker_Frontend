@@ -27,6 +27,20 @@ const firstText = (...values: unknown[]) =>
   values.map((value) => text(value)).find((value) => value.trim()) ?? "";
 const num = (v: unknown, fallback = 0) =>
   typeof v === "number" ? v : fallback;
+const integerIds = (value: unknown, label: string): number[] => {
+  if (value === undefined || value === null) return [];
+  if (!Array.isArray(value)) {
+    throw new Error(`The backend returned invalid ${label}.`);
+  }
+  const ids: number[] = [];
+  for (const id of value) {
+    if (typeof id !== "number" || !Number.isSafeInteger(id) || id <= 0) {
+      throw new Error(`The backend returned invalid ${label}.`);
+    }
+    ids.push(id);
+  }
+  return ids;
+};
 
 const statuses: Record<string, RequestStatus> = {
   PENDING: "pending",
@@ -146,12 +160,11 @@ function mapRequest(value: unknown): ResourceRequest {
 
   const requestTeam = obj(request.team);
 
-  const teamId =
-    typeof request.teamId === "number"
-      ? String(request.teamId)
-      : typeof requestTeam.id === "number"
-        ? String(requestTeam.id)
-        : "";
+  const teamId = firstText(
+    request.teamId,
+    requestTeam.id,
+    requestPayload.teamId,
+  );
 
   const teamName = text(
     request.teamName,
@@ -321,6 +334,39 @@ export type RequestListFilters = {
   to?: string;
 };
 
+export type RequestPage = {
+  content: ResourceRequest[];
+  page: number;
+  size: number;
+  totalElements: number;
+  totalPages: number;
+};
+
+async function resolveRequestListNames(
+  requests: ResourceRequest[],
+): Promise<ResourceRequest[]> {
+  return Promise.all(
+    requests.map(async (request) => {
+      if (
+        request.requestedLineItems?.length &&
+        request.requestedLineItems.every((item) => item.name.trim())
+      ) {
+        return request;
+      }
+
+      const detailed = await getRequest(request.id);
+      if (!detailed) return request;
+
+      return {
+        ...request,
+        itemDescription: detailed.itemDescription || request.itemDescription,
+        requestedLineItems: detailed.requestedLineItems,
+        approvedLineItems: detailed.approvedLineItems,
+      };
+    }),
+  );
+}
+
 export async function getRequests(
   filters: RequestListFilters = {},
 ): Promise<ResourceRequest[]> {
@@ -380,29 +426,58 @@ export async function getRequests(
     page = response.page + 1;
   }
 
-  // The list response may omit resource names that the detail response
-  // includes. Resolve only those rows, using the existing authenticated
-  // detail endpoint and preserving the backend's role-based request scope.
-  return Promise.all(
-    requests.map(async (request) => {
-      if (
-        request.requestedLineItems?.length &&
-        request.requestedLineItems.every((item) => item.name.trim())
-      ) {
-        return request;
-      }
+  return resolveRequestListNames(requests);
+}
 
-      const detailed = await getRequest(request.id);
-      if (!detailed) return request;
+export async function getRequestPage(
+  filters: RequestListFilters = {},
+): Promise<RequestPage> {
+  const size = Math.min(100, Math.max(1, Math.floor(filters.size ?? 20)));
+  const page = Math.max(0, Math.floor(filters.page ?? 0));
+  const query = new URLSearchParams({
+    size: String(size),
+    sort: filters.sort ?? "createdAt",
+    direction: filters.direction ?? "desc",
+    page: String(page),
+  });
 
-      return {
-        ...request,
-        itemDescription: detailed.itemDescription || request.itemDescription,
-        requestedLineItems: detailed.requestedLineItems,
-        approvedLineItems: detailed.approvedLineItems,
-      };
-    }),
-  );
+  for (const [key, value] of Object.entries(filters)) {
+    if (value === undefined || value === "" || value === "all") continue;
+    if (key === "page" || key === "size") continue;
+
+    const normalized = String(value);
+    query.set(
+      key,
+      key === "status"
+        ? (statusCode[normalized] ?? normalized.toUpperCase())
+        : normalized,
+    );
+  }
+
+  const response = obj(await api<unknown>(`/requests?${query}`));
+  const values = Array.isArray(response.content) ? response.content : null;
+  if (
+    !values ||
+    typeof response.page !== "number" ||
+    typeof response.size !== "number" ||
+    typeof response.totalElements !== "number" ||
+    typeof response.totalPages !== "number" ||
+    response.page !== page ||
+    response.size < 1 ||
+    response.totalPages < 0
+  ) {
+    throw new Error(
+      "The backend returned an invalid paginated requests response.",
+    );
+  }
+
+  return {
+    content: await resolveRequestListNames(values.map(mapRequest)),
+    page: response.page,
+    size: response.size,
+    totalElements: response.totalElements,
+    totalPages: response.totalPages,
+  };
 }
 
 export async function getRequest(id: string): Promise<ResourceRequest | null> {
@@ -629,6 +704,7 @@ export type StockReturnReview = {
   verifiedBy: number | null;
   verifiedAt: string | null;
   note: string | null;
+  assetIds: number[];
 };
 
 export type ReturnExtension = {
@@ -649,12 +725,16 @@ export type StockIssue = {
   requestId: number;
   requestNumber: string;
   lineItemId: number;
-  resourceId: number;
+  resourceId: number | null;
+  resourceDescription: string;
+  fulfillmentPreference: "INTERNAL" | "EXTERNAL";
+  returnTrackingEnabled: boolean;
   teamId: number;
   teamName: string;
   quantity: number;
   returnedQuantity: number;
   outstandingQuantity: number;
+  assetIds: number[];
   expectedReturnDate: string | null;
   returns: StockReturnReview[];
   extensions: ReturnExtension[];
@@ -663,6 +743,7 @@ export type StockIssue = {
 export type StockIssueRequest = {
   lineItemId: number;
   quantity: number;
+  assetIds?: number[];
 };
 
 export type IssueWorkflowRequest =
@@ -670,6 +751,7 @@ export type IssueWorkflowRequest =
       action: "SUBMIT_RETURN";
       issueId: number;
       quantity: number;
+      assetIds?: number[];
       note?: string;
     }
   | {
@@ -678,6 +760,7 @@ export type IssueWorkflowRequest =
       returnId: number;
       condition: "USABLE" | "DAMAGED" | "LOST" | "QUARANTINED";
       quantity?: number;
+      assetIds?: number[];
       note?: string;
     }
   | {
@@ -741,7 +824,6 @@ export async function getRequestIssues(id: string): Promise<StockIssue[]> {
       "issueId",
       "requestId",
       "lineItemId",
-      "resourceId",
       "teamId",
       "quantity",
       "returnedQuantity",
@@ -750,6 +832,13 @@ export async function getRequestIssues(id: string): Promise<StockIssue[]> {
 
     if (
       required.some((key) => typeof issue[key] !== "number") ||
+      !(
+        typeof issue.resourceId === "number" ||
+        issue.resourceId === null ||
+        issue.resourceId === undefined
+      ) ||
+      (issue.fulfillmentPreference !== "INTERNAL" &&
+        issue.fulfillmentPreference !== "EXTERNAL") ||
       !Array.isArray(issue.returns) ||
       !Array.isArray(issue.extensions)
     ) {
@@ -761,7 +850,10 @@ export async function getRequestIssues(id: string): Promise<StockIssue[]> {
       requestId: issue.requestId as number,
       requestNumber: text(issue.requestNumber),
       lineItemId: issue.lineItemId as number,
-      resourceId: issue.resourceId as number,
+      resourceId: typeof issue.resourceId === "number" ? issue.resourceId : null,
+      resourceDescription: text(issue.resourceDescription),
+      fulfillmentPreference: issue.fulfillmentPreference,
+      returnTrackingEnabled: issue.returnTrackingEnabled === true,
       teamId: issue.teamId as number,
       teamName: text(issue.teamName),
       quantity: issue.quantity as number,
@@ -777,20 +869,29 @@ export async function getRequestIssues(id: string): Promise<StockIssue[]> {
         if (
           typeof item.returnId !== "number" ||
           typeof item.quantity !== "number" ||
-          typeof item.status !== "string" ||
+          (item.status !== "PENDING" &&
+            item.status !== "VERIFIED" &&
+            item.status !== "REJECTED") ||
           typeof item.returnedBy !== "number"
         ) {
           throw new Error("The backend returned an invalid return review.");
+        }
+        if (
+          item.condition !== null &&
+          item.condition !== undefined &&
+          item.condition !== "USABLE" &&
+          item.condition !== "DAMAGED" &&
+          item.condition !== "LOST" &&
+          item.condition !== "QUARANTINED"
+        ) {
+          throw new Error("The backend returned an invalid return condition.");
         }
 
         return {
           returnId: item.returnId,
           quantity: item.quantity,
-          condition:
-            typeof item.condition === "string"
-              ? (item.condition as StockReturnReview["condition"])
-              : null,
-          status: item.status as StockReturnReview["status"],
+          condition: item.condition ?? null,
+          status: item.status,
           returnedBy: item.returnedBy,
           returnedAt:
             typeof item.returnedAt === "string" ? item.returnedAt : null,
@@ -799,6 +900,12 @@ export async function getRequestIssues(id: string): Promise<StockIssue[]> {
           verifiedAt:
             typeof item.verifiedAt === "string" ? item.verifiedAt : null,
           note: typeof item.note === "string" ? item.note : null,
+          assetIds: Array.isArray(item.assetIds)
+            ? item.assetIds.filter(
+                (assetId): assetId is number =>
+                  typeof assetId === "number" && Number.isSafeInteger(assetId),
+              )
+            : [],
         };
       }),
       extensions: issue.extensions.map((entry) => {
@@ -831,6 +938,7 @@ export async function getRequestIssues(id: string): Promise<StockIssue[]> {
           decidedAt: typeof item.decidedAt === "string" ? item.decidedAt : null,
         };
       }),
+      assetIds: integerIds(issue.assetIds, "issue asset IDs"),
     };
   });
 }
@@ -842,11 +950,12 @@ export async function createStockIssue(
   id: number;
   requestId: number;
   lineItemId: number;
-  resourceId: number;
+  resourceId: number | null;
   quantity: number;
   returnedQuantity: number;
   receiver: { id: number; name: string } | null;
   expectedReturnDate: string | null;
+  assetIds: number[];
 }> {
   const value = obj(
     await api<unknown>(`/requests/${encodeURIComponent(id)}/issues`, {
@@ -859,7 +968,6 @@ export async function createStockIssue(
     "id",
     "requestId",
     "lineItemId",
-    "resourceId",
     "quantity",
     "returnedQuantity",
   ];
@@ -868,6 +976,7 @@ export async function createStockIssue(
 
   if (
     fields.some((field) => typeof value[field] !== "number") ||
+    !(typeof value.resourceId === "number" || value.resourceId === null || value.resourceId === undefined) ||
     (receiver != null &&
       (typeof receiver !== "object" || Array.isArray(receiver))) ||
     !(
@@ -895,7 +1004,7 @@ export async function createStockIssue(
     id: value.id as number,
     requestId: value.requestId as number,
     lineItemId: value.lineItemId as number,
-    resourceId: value.resourceId as number,
+    resourceId: typeof value.resourceId === "number" ? value.resourceId : null,
     quantity: value.quantity as number,
     returnedQuantity: value.returnedQuantity as number,
     receiver:
@@ -909,6 +1018,7 @@ export async function createStockIssue(
       typeof value.expectedReturnDate === "string"
         ? value.expectedReturnDate
         : null,
+    assetIds: integerIds(value.assetIds, "issued asset IDs"),
   };
 }
 
@@ -916,11 +1026,12 @@ export async function returnResource(
   id: string,
   input: ReturnInput,
 ): Promise<ResourceRequest> {
-  const issue = (await getRequestIssues(id)).find(
-    (item) => item.outstandingQuantity > 0,
-  );
+  const issues = await getRequestIssues(id);
+  const issue = input.issueId
+    ? issues.find((item) => item.issueId === input.issueId)
+    : issues.find((item) => item.outstandingQuantity > 0);
 
-  if (!issue) {
+  if (!issue || issue.outstandingQuantity <= 0) {
     throw new Error("There is no issued quantity available to return.");
   }
 
@@ -928,10 +1039,31 @@ export async function returnResource(
     throw new Error("Return quantity exceeds the outstanding issued quantity.");
   }
 
+  const assetIds = input.assetIds ?? [];
+  if (issue.assetIds.length > 0) {
+    const alreadyReturnedAssetIds = new Set(
+      issue.returns.flatMap((returned) => returned.assetIds),
+    );
+    if (
+      assetIds.length !== input.quantityReturned ||
+      new Set(assetIds).size !== assetIds.length ||
+      assetIds.some(
+        (assetId) =>
+          !issue.assetIds.includes(assetId) ||
+          alreadyReturnedAssetIds.has(assetId),
+      )
+    ) {
+      throw new Error("Select the exact issued assets being returned.");
+    }
+  } else if (assetIds.length > 0) {
+    throw new Error("This issue does not support individual asset returns.");
+  }
+
   await updateIssueWorkflow(id, {
     action: "SUBMIT_RETURN",
     issueId: issue.issueId,
     quantity: input.quantityReturned,
+    ...(assetIds.length ? { assetIds } : {}),
     ...(input.remarks ? { note: input.remarks } : {}),
   });
 

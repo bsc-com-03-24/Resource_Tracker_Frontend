@@ -16,6 +16,36 @@ import {
   type TeamRecord,
 } from "../api/teamsApi";
 import { getDepartmentUsers, type ManagedUser } from "@/lib/usersApi";
+import { getProjects, type Project } from "@/lib/projectsApi";
+
+const PROJECT_PAGE_SIZE = 100;
+
+async function getDepartmentProjects(departmentId: number): Promise<Project[]> {
+  const first = await getProjects({
+    page: 0,
+    size: PROJECT_PAGE_SIZE,
+    departmentId,
+    active: true,
+    sort: "name",
+    direction: "asc",
+  });
+  const remaining = first.totalPages > 1
+    ? await Promise.all(
+        Array.from({ length: first.totalPages - 1 }, (_, index) =>
+          getProjects({
+            page: index + 1,
+            size: PROJECT_PAGE_SIZE,
+            departmentId,
+            active: true,
+            sort: "name",
+            direction: "asc",
+          }),
+        ),
+      )
+    : [];
+  return [...first.content, ...remaining.flatMap((page) => page.content)]
+    .filter((project) => project.department.id === departmentId && project.active);
+}
 
 export default function TeamsPage() {
   const { user, loading: authLoading } = useCurrentUser();
@@ -47,6 +77,12 @@ export default function TeamsPage() {
   const [selectedMembers, setSelectedMembers] = useState<ManagedUser[]>([]);
   const [memberSearchInput, setMemberSearchInput] = useState("");
   const [showMemberDropdown, setShowMemberDropdown] = useState(false);
+  const [projects, setProjects] = useState<Project[]>([]);
+  const [selectedProjects, setSelectedProjects] = useState<Project[]>([]);
+  const [projectSearchInput, setProjectSearchInput] = useState("");
+  const [showProjectDropdown, setShowProjectDropdown] = useState(false);
+  const [projectOptionsLoading, setProjectOptionsLoading] = useState(false);
+  const [projectOptionsError, setProjectOptionsError] = useState("");
   const [showCreate, setShowCreate] = useState(false);
   const [editName, setEditName] = useState("");
   const [editDescription, setEditDescription] = useState("");
@@ -62,6 +98,7 @@ export default function TeamsPage() {
   const [memberPickerSearch, setMemberPickerSearch] = useState("");
   const isManager = user?.role === "department_manager";
   const isAdmin = user?.role === "admin";
+  const isTeamLead = user?.role === "team_lead";
   const canSeeMembers = [
     "admin",
     "team_lead",
@@ -70,24 +107,81 @@ export default function TeamsPage() {
   ].includes(user?.role ?? "");
   const canSeeHistory = isAdmin;
   const effectiveDepartment = isManager ? user?.departmentId : undefined;
+  const departmentId = isManager ? user?.departmentId : undefined;
+  const availableCreateMembers = users.filter(
+    (member) =>
+      member.active === true &&
+      typeof departmentId === "number" &&
+      member.department?.id === departmentId &&
+      !selectedMembers.some((selectedMember) => selectedMember.id === member.id) &&
+      `${member.fullName} ${member.username}`
+        .toLowerCase()
+        .includes(memberSearchInput.trim().toLowerCase()),
+  );
+  const availableCreateProjects = projects.filter(
+    (project) =>
+      !selectedProjects.some((selectedProject) => selectedProject.id === project.id) &&
+      `${project.name} ${project.code}`
+        .toLowerCase()
+        .includes(projectSearchInput.trim().toLowerCase()),
+  );
+  const availableEditMembers = users.filter(
+    (member) =>
+      member.active === true &&
+      typeof departmentId === "number" &&
+      member.department?.id === departmentId &&
+      !allMembers.some((currentMember) => currentMember.username === member.username) &&
+      !editSelectedMembers.some((selectedMember) => selectedMember.id === member.id) &&
+      `${member.fullName} ${member.username}`
+        .toLowerCase()
+        .includes(editMemberSearch.trim().toLowerCase()),
+  );
   const load = useCallback(async () => {
     if (!user) return;
     setLoading(true);
     setError("");
     try {
-      const response = await getTeams({
-        page,
-        size: 20,
+      const filters = {
         search: query || undefined,
         departmentId: effectiveDepartment,
         isActive: activeFilter === "" ? undefined : activeFilter === "true",
         sort,
         direction,
-      });
-      setItems(response.content);
-      setPage(response.page);
-      setTotal(response.totalElements);
-      setPages(response.totalPages);
+      };
+      if (user.role === "team_lead") {
+        const teamIds = new Set(user.teamIds ?? []);
+        if (teamIds.size === 0) {
+          setItems([]);
+          setPage(0);
+          setTotal(0);
+          setPages(0);
+          return;
+        }
+
+        const firstPage = await getTeams({ ...filters, page: 0, size: 100 });
+        const remainingPages = firstPage.totalPages > 1
+          ? await Promise.all(
+              Array.from({ length: firstPage.totalPages - 1 }, (_, index) =>
+                getTeams({ ...filters, page: index + 1, size: 100 }),
+              ),
+            )
+          : [];
+        const visibleTeams = [firstPage, ...remainingPages]
+          .flatMap((teamPage) => teamPage.content)
+          .filter((team) => teamIds.has(team.id));
+        const visiblePages = Math.ceil(visibleTeams.length / 20);
+        const visiblePage = visiblePages === 0 ? 0 : Math.min(page, visiblePages - 1);
+        setItems(visibleTeams.slice(visiblePage * 20, visiblePage * 20 + 20));
+        setPage(visiblePage);
+        setTotal(visibleTeams.length);
+        setPages(visiblePages);
+      } else {
+        const response = await getTeams({ ...filters, page, size: 20 });
+        setItems(response.content);
+        setPage(response.page);
+        setTotal(response.totalElements);
+        setPages(response.totalPages);
+      }
     } catch (e) {
       setError(e instanceof Error ? e.message : "Unable to load teams.");
     } finally {
@@ -145,6 +239,33 @@ export default function TeamsPage() {
     };
   }, [isManager, user?.departmentId]);
 
+  useEffect(() => {
+    const managerDepartmentId = user?.departmentId;
+    if (!isManager || !showCreate || typeof managerDepartmentId !== "number") return;
+    let cancelled = false;
+    void Promise.resolve().then(async () => {
+      if (cancelled) return;
+      setProjectOptionsLoading(true);
+      setProjectOptionsError("");
+      try {
+        const departmentProjects = await getDepartmentProjects(managerDepartmentId);
+        if (!cancelled) setProjects(departmentProjects);
+      } catch (e) {
+        if (!cancelled) {
+          setProjects([]);
+          setProjectOptionsError(
+            e instanceof Error ? e.message : "Unable to load department projects.",
+          );
+        }
+      } finally {
+        if (!cancelled) setProjectOptionsLoading(false);
+      }
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [isManager, showCreate, user?.departmentId]);
+
   async function loadMembers(id: number, p = 0) {
     const result = await getTeamMembers(id);
     setAllMembers(result);
@@ -198,11 +319,25 @@ export default function TeamsPage() {
       setError("Enter a team name.");
       return;
     }
+    if (
+      !user ||
+      !Number.isSafeInteger(user.id) ||
+      user.id <= 0 ||
+      typeof user.departmentId !== "number" ||
+      !Number.isSafeInteger(user.departmentId) ||
+      user.departmentId <= 0
+    ) {
+      setError("Your authenticated profile is missing a valid manager or department ID.");
+      return;
+    }
     setSavingCreate(true);
     try {
       await createTeam({
         name: formName.trim(),
-        description: formDescription.trim(),
+        departmentId: user.departmentId,
+        managerId: user.id,
+        projectIds: selectedProjects.map((project) => project.id),
+        ...(formDescription.trim() ? { description: formDescription.trim() } : {}),
         memberUsernames:
           selectedMembers.length > 0
             ? selectedMembers.map((member) => member.username)
@@ -214,6 +349,9 @@ export default function TeamsPage() {
       setSelectedMembers([]);
       setMemberSearchInput("");
       setShowMemberDropdown(false);
+      setSelectedProjects([]);
+      setProjectSearchInput("");
+      setShowProjectDropdown(false);
       setPage(0);
       await load();
       setNotice("Team created.");
@@ -346,56 +484,149 @@ export default function TeamsPage() {
               className="box-border h-10 w-full resize-none rounded border p-2 text-sm"
             />
           </label>
-          <label className="relative grid gap-1 text-sm">
-            Add members (optional)
-            <input
-              value={memberSearchInput}
-              onChange={(e) => {
-                setMemberSearchInput(e.target.value);
-                setShowMemberDropdown(true);
-              }}
-              onFocus={() => setShowMemberDropdown(true)}
-              placeholder="Search members..."
-              className="box-border h-10 w-full rounded border p-2 text-sm"
-            />
-            {selectedMembers.length > 0 && (
-              <div className="flex flex-wrap gap-1">
+          <div className="relative grid gap-1 text-sm">
+            <span>Add projects (optional)</span>
+            <div className="box-border flex h-10 w-full items-center gap-2 rounded border bg-white px-2 focus-within:ring-2 focus-within:ring-accent/30">
+              <div className="flex min-w-0 flex-1 items-center gap-1 overflow-x-auto">
+                {selectedProjects.map((project) => (
+                  <span key={project.id} className="flex shrink-0 items-center gap-1 whitespace-nowrap rounded bg-muted px-1.5 py-0.5 text-sm">
+                    {project.name}
+                    <button
+                      type="button"
+                      onMouseDown={(event) => event.preventDefault()}
+                      onClick={(event) => {
+                        event.preventDefault();
+                        event.stopPropagation();
+                        setSelectedProjects((current) => current.filter((item) => item.id !== project.id));
+                      }}
+                      aria-label={`Remove ${project.name}`}
+                    >
+                      ×
+                    </button>
+                  </span>
+                ))}
+                <input
+                  aria-label="Search department projects"
+                  value={projectSearchInput}
+                  onChange={(e) => {
+                    setProjectSearchInput(e.target.value);
+                    setShowProjectDropdown(true);
+                  }}
+                  onFocus={() => setShowProjectDropdown(true)}
+                  placeholder={selectedProjects.length > 0 ? "Add another..." : "Search projects..."}
+                  className="box-border h-full min-w-20 flex-1 border-0 bg-transparent p-0 text-sm outline-none focus:ring-0"
+                />
+              </div>
+              <button
+                type="button"
+                aria-label={showProjectDropdown ? "Hide project suggestions" : "Show project suggestions"}
+                aria-expanded={showProjectDropdown}
+                onMouseDown={(event) => event.preventDefault()}
+                onClick={() => setShowProjectDropdown((open) => !open)}
+                className="flex size-7 shrink-0 items-center justify-center rounded text-muted-foreground hover:bg-muted"
+              >
+                <svg
+                  aria-hidden="true"
+                  viewBox="0 0 20 20"
+                  fill="none"
+                  className={`size-4 transition-transform ${showProjectDropdown ? "rotate-180" : ""}`}
+                >
+                  <path d="m5 7.5 5 5 5-5" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" />
+                </svg>
+              </button>
+            </div>
+            {showProjectDropdown && (
+              <div className="absolute top-full z-20 mt-1 max-h-48 w-full overflow-y-auto rounded border bg-surface shadow">
+                {projectOptionsLoading ? (
+                  <p className="p-3 text-sm text-muted-foreground">Loading department projects…</p>
+                ) : projectOptionsError ? (
+                  <p role="alert" className="p-3 text-sm text-red-700">{projectOptionsError}</p>
+                ) : availableCreateProjects.map((project) => (
+                  <button
+                    key={project.id}
+                    type="button"
+                    onClick={() => {
+                      setSelectedProjects((current) => [...current, project]);
+                      setProjectSearchInput("");
+                      setShowProjectDropdown(false);
+                    }}
+                    className="block w-full px-3 py-2 text-left text-sm hover:bg-muted"
+                  >
+                    {project.name}
+                  </button>
+                ))}
+                {!projectOptionsLoading && !projectOptionsError && availableCreateProjects.length === 0 && (
+                  <p className="p-3 text-sm text-muted-foreground">
+                    No matching active projects in your department.
+                  </p>
+                )}
+              </div>
+            )}
+          </div>
+          <div className="relative grid gap-1 text-sm">
+            <span>Add members (optional)</span>
+            <div className="box-border flex h-10 w-full items-center gap-2 rounded border bg-white px-2 focus-within:ring-2 focus-within:ring-accent/30">
+              <div className="flex min-w-0 flex-1 items-center gap-1 overflow-x-auto">
                 {selectedMembers.map((member) => (
-                  <span key={member.id} className="flex items-center gap-1 whitespace-nowrap rounded bg-muted px-1.5 py-0.5 text-xs">
+                  <span key={member.id} className="flex shrink-0 items-center gap-1 whitespace-nowrap rounded bg-muted px-1.5 py-0.5 text-sm">
                     {member.fullName}
                     <button
                       type="button"
-                      onClick={() => setSelectedMembers((current) => current.filter((item) => item.id !== member.id))}
+                      onMouseDown={(event) => event.preventDefault()}
+                      onClick={(event) => {
+                        event.preventDefault();
+                        event.stopPropagation();
+                        setSelectedMembers((current) => current.filter((item) => item.id !== member.id));
+                      }}
                       aria-label={`Remove ${member.fullName}`}
                     >
                       ×
                     </button>
                   </span>
                 ))}
+                <input
+                  aria-label="Search department users"
+                  value={memberSearchInput}
+                  onChange={(e) => {
+                    setMemberSearchInput(e.target.value);
+                    setShowMemberDropdown(true);
+                  }}
+                  onFocus={() => setShowMemberDropdown(true)}
+                  placeholder={selectedMembers.length > 0 ? "Add another..." : "Search members..."}
+                  className="box-border h-full min-w-20 flex-1 border-0 bg-transparent p-0 text-sm outline-none focus:ring-0"
+                />
               </div>
-            )}
+              <button
+                type="button"
+                aria-label={showMemberDropdown ? "Hide member suggestions" : "Show member suggestions"}
+                aria-expanded={showMemberDropdown}
+                onMouseDown={(event) => event.preventDefault()}
+                onClick={() => setShowMemberDropdown((open) => !open)}
+                className="flex size-7 shrink-0 items-center justify-center rounded text-muted-foreground hover:bg-muted"
+              >
+                <svg
+                  aria-hidden="true"
+                  viewBox="0 0 20 20"
+                  fill="none"
+                  className={`size-4 transition-transform ${showMemberDropdown ? "rotate-180" : ""}`}
+                >
+                  <path d="m5 7.5 5 5 5-5" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" />
+                </svg>
+              </button>
+            </div>
 
             {showMemberDropdown && (
               <div className="absolute top-full z-20 mt-1 max-h-48 w-full overflow-y-auto rounded border bg-surface shadow">
                 {userOptionsLoading ? (
                   <p className="p-3 text-sm text-muted-foreground">Loading department users…</p>
-                ) : users
-                  .filter(
-                    (u) =>
-                      u.active === true &&
-                      !selectedMembers.some((m) => m.id === u.id) &&
-                      `${u.fullName} ${u.username}`
-                        .toLowerCase()
-                        .includes(memberSearchInput.toLowerCase())
-                  )
-                  .map((u) => (
+                ) : availableCreateMembers.map((u) => (
                     <button
                       key={u.id}
                       type="button"
                       onClick={() => {
                         setSelectedMembers((current) => [...current, u]);
                         setMemberSearchInput("");
-                        setShowMemberDropdown(true);
+                        setShowMemberDropdown(false);
                       }}
                       className="block w-full px-3 py-2 text-left text-sm hover:bg-muted"
                     >
@@ -403,14 +634,7 @@ export default function TeamsPage() {
                     </button>
                   ))}
 
-                {!userOptionsLoading && users.filter(
-                  (u) =>
-                    u.active === true &&
-                    !selectedMembers.some((m) => m.id === u.id) &&
-                    `${u.fullName} ${u.username}`
-                      .toLowerCase()
-                      .includes(memberSearchInput.toLowerCase())
-                ).length === 0 && (
+                {!userOptionsLoading && availableCreateMembers.length === 0 && (
                   <p className="p-3 text-sm text-muted-foreground">
                     No matching members.
                   </p>
@@ -418,7 +642,7 @@ export default function TeamsPage() {
               </div>
             )}
 
-          </label>
+          </div>
           <button
             disabled={savingCreate}
             className="h-10 w-full self-end rounded bg-accent px-3 text-sm text-accent-foreground disabled:opacity-50 md:col-start-2"
@@ -501,7 +725,7 @@ export default function TeamsPage() {
                   <th className="p-3">Manager</th>
                   <th className="p-3">Projects</th>
                   <th className="p-3">Status</th>
-                  <th className="p-3">Details</th>
+                  {!isTeamLead && <th className="p-3">Details</th>}
                 </tr>
               </thead>
               <tbody>
@@ -514,14 +738,16 @@ export default function TeamsPage() {
                       {t.projects.map((p) => p.name).join(", ") || "—"}
                     </td>
                     <td className="p-3">{t.active ? "Active" : "Inactive"}</td>
-                    <td className="p-3">
-                      <button
-                        className="underline"
-                        onClick={() => void openTeam(t.id)}
-                      >
-                        Edit
-                      </button>
-                    </td>
+                    {!isTeamLead && (
+                      <td className="p-3">
+                        <button
+                          className="underline"
+                          onClick={() => void openTeam(t.id)}
+                        >
+                          Edit
+                        </button>
+                      </td>
+                    )}
                   </tr>
                 ))}
               </tbody>
@@ -597,81 +823,85 @@ export default function TeamsPage() {
           )}
           {isManager && (
             <div className="grid gap-3 md:grid-cols-2">
-              <label className="relative grid gap-1 text-xs">
-                Add members
-                <input
-                  value={editMemberSearch}
-                  onChange={(e) => {
-                    setEditMemberSearch(e.target.value);
-                    setShowEditMemberDropdown(true);
-                  }}
-                  onFocus={() => setShowEditMemberDropdown(true)}
-                  placeholder="Search department users..."
-                  className="box-border h-10 w-full rounded border p-2 text-sm"
-                />
-                {editSelectedMembers.length > 0 && (
-                  <div className="flex flex-wrap gap-1">
-                  {editSelectedMembers.map((member) => (
-                    <span key={member.id} className="flex items-center gap-1 whitespace-nowrap rounded bg-muted px-1.5 py-0.5 text-xs">
-                      {member.fullName}
-                      <button
-                        type="button"
-                        onClick={() => setEditSelectedMembers((current) => current.filter((item) => item.id !== member.id))}
-                        aria-label={`Remove ${member.fullName} from selection`}
-                      >
-                        ×
-                      </button>
-                    </span>
-                  ))}
+              <div className="relative grid gap-1 text-xs">
+                <span>Add members</span>
+                <div className="box-border flex h-10 w-full items-center gap-2 rounded border bg-white px-2 focus-within:ring-2 focus-within:ring-accent/30">
+                  <div className="flex min-w-0 flex-1 items-center gap-1 overflow-x-auto">
+                    {editSelectedMembers.map((member) => (
+                      <span key={member.id} className="flex shrink-0 items-center gap-1 whitespace-nowrap rounded bg-muted px-1.5 py-0.5 text-sm">
+                        {member.fullName}
+                        <button
+                          type="button"
+                          onMouseDown={(event) => event.preventDefault()}
+                          onClick={(event) => {
+                            event.preventDefault();
+                            event.stopPropagation();
+                            setEditSelectedMembers((current) => current.filter((item) => item.id !== member.id));
+                          }}
+                          aria-label={`Remove ${member.fullName} from selection`}
+                        >
+                          ×
+                        </button>
+                      </span>
+                    ))}
+                    <input
+                      aria-label="Search department users"
+                      value={editMemberSearch}
+                      onChange={(e) => {
+                        setEditMemberSearch(e.target.value);
+                        setShowEditMemberDropdown(true);
+                      }}
+                      onFocus={() => setShowEditMemberDropdown(true)}
+                      placeholder={editSelectedMembers.length > 0 ? "Add another..." : "Search department users..."}
+                      className="box-border h-full min-w-20 flex-1 border-0 bg-transparent p-0 text-sm outline-none focus:ring-0"
+                    />
                   </div>
-                )}
+                  <button
+                    type="button"
+                    aria-label={showEditMemberDropdown ? "Hide member suggestions" : "Show member suggestions"}
+                    aria-expanded={showEditMemberDropdown}
+                    onMouseDown={(event) => event.preventDefault()}
+                    onClick={() => setShowEditMemberDropdown((open) => !open)}
+                    className="flex size-7 shrink-0 items-center justify-center rounded text-muted-foreground hover:bg-muted"
+                  >
+                    <svg
+                      aria-hidden="true"
+                      viewBox="0 0 20 20"
+                      fill="none"
+                      className={`size-4 transition-transform ${showEditMemberDropdown ? "rotate-180" : ""}`}
+                    >
+                      <path d="m5 7.5 5 5 5-5" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" />
+                    </svg>
+                  </button>
+                </div>
                 {showEditMemberDropdown && (
                   <div className="absolute top-full z-20 mt-1 max-h-48 w-full overflow-y-auto rounded border bg-surface shadow">
                     {userOptionsLoading ? (
                       <p className="p-3 text-sm text-muted-foreground">Loading department users…</p>
                     ) : (
-                      users
-                        .filter(
-                          (member) =>
-                            member.active === true &&
-                            !allMembers.some((current) => current.username === member.username) &&
-                            !editSelectedMembers.some((current) => current.id === member.id) &&
-                            member.fullName
-                              .toLowerCase()
-                              .includes(editMemberSearch.trim().toLowerCase()),
-                        )
-                        .map((member) => (
-                          <button
-                            key={member.id}
-                            type="button"
-                            onClick={() => {
-                              setEditSelectedMembers((current) => [...current, member]);
-                              setEditMemberSearch("");
-                              setShowEditMemberDropdown(true);
-                            }}
-                            className="block w-full px-3 py-2 text-left text-sm hover:bg-muted"
-                          >
-                            {member.fullName}
-                          </button>
-                        ))
+                      availableEditMembers.map((member) => (
+                        <button
+                          key={member.id}
+                          type="button"
+                          onClick={() => {
+                            setEditSelectedMembers((current) => [...current, member]);
+                            setEditMemberSearch("");
+                            setShowEditMemberDropdown(false);
+                          }}
+                          className="block w-full px-3 py-2 text-left text-sm hover:bg-muted"
+                        >
+                          {member.fullName}
+                        </button>
+                      ))
                     )}
-                    {!userOptionsLoading &&
-                      users.filter(
-                        (member) =>
-                          member.active === true &&
-                          !allMembers.some((current) => current.username === member.username) &&
-                          !editSelectedMembers.some((current) => current.id === member.id) &&
-                          member.fullName
-                            .toLowerCase()
-                            .includes(editMemberSearch.trim().toLowerCase()),
-                      ).length === 0 && (
-                        <p className="p-3 text-sm text-muted-foreground">
-                          No matching department users.
-                        </p>
-                      )}
+                    {!userOptionsLoading && availableEditMembers.length === 0 && (
+                      <p className="p-3 text-sm text-muted-foreground">
+                        No matching department users.
+                      </p>
+                    )}
                   </div>
                 )}
-              </label>
+              </div>
               <button
                 type="button"
                 disabled={!editSelectedMembers.length || addingMembers}

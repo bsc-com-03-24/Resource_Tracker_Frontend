@@ -1,6 +1,5 @@
 "use client";
 
-import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 import type { Resource } from "@/lib/inventory/types";
@@ -23,6 +22,10 @@ function TeamLeadRequestContent({ user }: { user: Parameters<React.ComponentProp
   const router = useRouter();
   const selection = useSelectedResources(user.id);
   const { resources: handedOff, loaded: handoffLoaded } = useRequestHandoff(user.id);
+  const primaryTeamId = user.teamIds?.[0];
+  const primaryTeamName =
+    user.teams?.find((team) => team.id === primaryTeamId)?.name ??
+    (primaryTeamId === undefined ? user.teams?.[0]?.name : undefined);
   const draftStorageKey = `request-form-draft:${user.id}`;
   const [creating, setCreating] = useState(false);
   const [handoffQueue, setHandoffQueue] = useState<Resource[]>([]);
@@ -157,7 +160,7 @@ function TeamLeadRequestContent({ user }: { user: Parameters<React.ComponentProp
                   resourceId: activeResource.id,
                   resourceSource: activeResource.type === "EXTERNAL" ? "external" : activeResource.type === "INTERNAL" ? "internal" : undefined,
                   manufacturer: activeResource.manufacturer,
-                  vendorId: activeResource.vendorId ? String(activeResource.vendorId) : "",
+                  vendorId: activeResource.preferredVendorId ? String(activeResource.preferredVendorId) : "",
                   department: user.department ?? "",
                   teamId: String(user.teamIds?.[0] ?? ""),
                 }
@@ -175,14 +178,11 @@ function TeamLeadRequestContent({ user }: { user: Parameters<React.ComponentProp
           basePath="/requests"
           filters="basic"
           showSummary={false}
+          tableView
+          fallbackTeamId={primaryTeamId}
+          fallbackTeamName={primaryTeamName}
           action={
             <div className="flex flex-wrap gap-3">
-              <Link
-                href="/requests/resources"
-                className="rounded-md border border-gray-400 bg-white px-4 py-2 text-sm hover:bg-gray-50"
-              >
-                Team resources
-              </Link>
               <button
                 onClick={() => setCreating(true)}
                 className="rounded-md bg-teal-950 px-4 py-2 text-sm text-white hover:bg-teal-900"

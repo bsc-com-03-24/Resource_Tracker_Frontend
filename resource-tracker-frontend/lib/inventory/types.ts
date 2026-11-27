@@ -5,7 +5,75 @@ export type MovementType =
   | 'Allocated'
   | 'Received'
   | 'Issued'
-  | 'Returned';
+  | 'Returned'
+  | 'REGISTERED'
+  | 'RESERVED'
+  | 'RETURN_SUBMITTED'
+  | 'RETURNED'
+  | 'CORRECTED'
+  | 'TRANSFERRED'
+  | 'DISPOSED'
+  | (string & {});
+
+export type TrackingMethod = 'QUANTITY' | 'INDIVIDUAL';
+
+export type AssetStatus =
+  | 'AVAILABLE'
+  | 'RESERVED'
+  | 'ISSUED'
+  | 'RETURN_PENDING'
+  | 'DAMAGED'
+  | 'MISSING'
+  | 'DISPOSED';
+
+export type AssetCounts = {
+  totalRegistered: number;
+  available: number;
+  reserved: number;
+  issued: number;
+  damaged: number;
+  missing: number;
+  disposed: number;
+  returnPending: number;
+};
+
+export type ResourceAsset = {
+  id: number;
+  resourceId: number;
+  assetCode: string;
+  serialNumber: string | null;
+  status: AssetStatus;
+  location: string | null;
+  assignedUserId: number | null;
+  createdAt: string | null;
+};
+
+export type AssetMovement = {
+  id: number;
+  type: string;
+  previousStatus: AssetStatus | null;
+  newStatus: AssetStatus;
+  previousLocation: string | null;
+  newLocation: string | null;
+  reason: string;
+  actorId: number;
+  createdAt: string | null;
+  relatedIssueId: number | null;
+  relatedReturnId: number | null;
+  previousAssignedUserId: number | null;
+  newAssignedUserId: number | null;
+};
+
+export type AssetRegistrationInput = {
+  assetCode: string;
+  serialNumber?: string;
+  location?: string;
+};
+
+export type AssetStatusCorrection = {
+  assetId: number;
+  status: AssetStatus;
+};
 
 export type Resource = {
   id: string;
@@ -19,6 +87,7 @@ export type Resource = {
   department: string;
   updatedAt: string;
   type: string;
+  trackingMethod?: 'QUANTITY' | 'INDIVIDUAL';
   unitOfMeasure: string;
   description: string;
   active: boolean;
@@ -29,6 +98,8 @@ export type Resource = {
   status: string;
   preferredVendorId?: number | null;
   preferredVendor: string;
+  trackingMethod: TrackingMethod;
+  assetCounts: AssetCounts | null;
 };
 
 export type HistoryEntry = {
@@ -40,6 +111,15 @@ export type HistoryEntry = {
   party: string;
   recordedBy?: Role;
   department: string;
+  assetId?: number | null;
+  assetCode?: string | null;
+  reason?: string | null;
+  previousAssetStatus?: string | null;
+  newAssetStatus?: string | null;
+  previousLocation?: string | null;
+  newLocation?: string | null;
+  previousAssignedUserId?: number | null;
+  newAssignedUserId?: number | null;
 };
 
 export type Summary = {
@@ -72,6 +152,7 @@ export type ListParams = {
 export type ResourceWithHistory = {
   resource: Resource;
   history: HistoryEntry[];
+  assets: ResourceAsset[];
 };
 
 export type ResourceInput = {
@@ -80,9 +161,7 @@ export type ResourceInput = {
   category: string;
   unitOfMeasure: string;
   description: string;
-  location: string;
-  quantity: number;
-  departmentId?: number | null;
+  location?: string;
   preferredVendorId?: number | null;
   active: boolean;
   reorderLevel: number;
@@ -161,6 +240,7 @@ export const RESOURCE_CATEGORY_UNITS: Record<ResourceCategory, readonly UnitOfMe
 export type CreateResourceInput = {
   name: string;
   type: ResourceType;
+  trackingMethod: TrackingMethod;
   category: ResourceCategory;
   unitOfMeasure: UnitOfMeasure;
   quantity?: number;
